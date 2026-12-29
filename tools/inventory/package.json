@@ -1,0 +1,13 @@
+{
+  "name": "inventory",
+  "private": true,
+  "type": "module",
+  "description": "Reads the Node.js packages and writes the list of everything the Rust version must account for.",
+  "scripts": {
+    "generate": "node --max-old-space-size=6144 generate.mjs",
+    "usage": "node --max-old-space-size=6144 usage.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

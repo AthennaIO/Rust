@@ -1,0 +1,80 @@
+[
+ {
+  "template": "@shout()\nhello\n@end",
+  "output": "hello"
+ },
+ {
+  "template": "a\n@shout()\nhello\n@end\nb",
+  "output": "a\nhello\nb"
+ },
+ {
+  "template": "@twice()\nHi\n@end",
+  "output": "Hi\nHi"
+ },
+ {
+  "template": "@twice()\n{{ name }};\n@end",
+  "output": "undefined;\nundefined;"
+ },
+ {
+  "template": "@shout()\n  Done\n@end",
+  "output": "  Done"
+ },
+ {
+  "template": "@mark()\nDone",
+  "output": "*Done"
+ },
+ {
+  "template": "@hidden()\nDone",
+  "output": "Done"
+ },
+ {
+  "template": "@line\nX",
+  "output": "<hr>\nX"
+ },
+ {
+  "template": "@line()",
+  "output": "<hr>"
+ },
+ {
+  "template": "@year()\nX",
+  "output": "2026\nX"
+ },
+ {
+  "template": "A @year() B",
+  "output": "A @year() B"
+ },
+ {
+  "template": "@year() B",
+  "error": "Unexpected token \" B\"",
+  "line": 1,
+  "col": 7
+ },
+ {
+  "template": "@!shout()",
+  "output": ""
+ },
+ {
+  "template": "@!shout()\nX",
+  "output": "X"
+ },
+ {
+  "template": "@shout()\n@year()\n@end",
+  "output": "2026"
+ },
+ {
+  "template": "@shout()\n@let(x = 1)\n{{ x }}\n@end\n{{ typeof x }}",
+  "output": "1\nnumber"
+ },
+ {
+  "template": "@shout()~\nhello\n@end",
+  "output": "hello"
+ },
+ {
+  "template": "@shout()\n@if(true)\nin\n@end\n@end",
+  "output": "\nin"
+ },
+ {
+  "template": "@year(1, 2\n, 3)",
+  "output": "2026"
+ }
+]

@@ -1,0 +1,53 @@
+[package]
+name = "athenna-common"
+description = "Helpers shared by every Athenna crate."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# `Parser::array_to_csv()` and `Parser::csv_to_array()`.
+csv = ["dep:csv"]
+# `Parser::object_to_yaml_string()` and `Parser::yaml_string_to_object()`.
+yaml = ["dep:serde-saphyr"]
+# `HttpClient`, which sends HTTP requests.
+http-client = ["dep:reqwest", "dep:tokio-util"]
+# The fakes of the tests, such as `HttpClient::fake()`. The tests of a project turn it on in
+# `[dev-dependencies]`, so a normal build never has it.
+testing = []
+
+[dependencies]
+athenna-common-macros.workspace = true
+base64.workspace = true
+csv = { workspace = true, optional = true }
+futures-util.workspace = true
+getrandom.workspace = true
+globset.workspace = true
+http.workspace = true
+indexmap.workspace = true
+inventory.workspace = true
+mime_guess.workspace = true
+percent-encoding.workspace = true
+pluralizer.workspace = true
+reqwest = { workspace = true, optional = true }
+serde.workspace = true
+serde-saphyr = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
+tokio-util = { workspace = true, optional = true }
+ulid.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

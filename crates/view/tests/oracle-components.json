@@ -1,0 +1,944 @@
+[
+ {
+  "name": "html in slot escaped",
+  "template": "@component('alert')\n<b>&</b>\n@end",
+  "data": {},
+  "templates": {
+   "alert": "{{ $slots.main() }}"
+  },
+  "async": "[object Promise]",
+  "sync": "&lt;b&gt;&amp;&lt;/b&gt;"
+ },
+ {
+  "name": "html in slot raw",
+  "template": "@component('raw')\n<b>&</b>\n@end",
+  "data": {},
+  "templates": {
+   "raw": "{{{ await $slots.main() }}}"
+  },
+  "async": "<b>&</b>",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "raw",
+   "line": 1,
+   "col": 4
+  }
+ },
+ {
+  "name": "await slot",
+  "template": "@component('a')\nHi {{ name }}\n@end",
+  "data": {
+   "name": "Ana"
+  },
+  "templates": {
+   "a": "[{{ await $slots.main() }}]"
+  },
+  "async": "[Hi Ana]",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 4
+  }
+ },
+ {
+  "name": "empty slot async",
+  "template": "@component('a')\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{ $slots.main() }}][{{ typeof $slots.main() }}]"
+  },
+  "async": "[][string]",
+  "sync": "[][string]"
+ },
+ {
+  "name": "nonempty slot typeof",
+  "template": "@component('a')\nx\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{ typeof $slots.main() }}]"
+  },
+  "async": "[object]",
+  "sync": "[string]"
+ },
+ {
+  "name": "blank lines start",
+  "template": "@component('a')\n\n\n  Hello\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{{ await $slots.main() }}}]"
+  },
+  "async": "[\n\n  Hello]",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 5
+  }
+ },
+ {
+  "name": "slot first",
+  "template": "@component('a')\n@slot('t')\nT\n@end\n\nBody\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{{ await $slots.t() }}}][{{{ await $slots.main() }}}]"
+  },
+  "async": "[T][\nBody]",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 5
+  }
+ },
+ {
+  "name": "explicit main wins",
+  "template": "@component('a')\nignored\n@slot('main')\nM\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{{ await $slots.main() }}}]"
+  },
+  "async": "[M]",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 5
+  }
+ },
+ {
+  "name": "dup slot",
+  "template": "@component('a')\n@slot('t')\nA\n@end\n@slot('t')\nB\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": "[{{{ await $slots.t() }}}]"
+  },
+  "async": "[AB]",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 5
+  }
+ },
+ {
+  "name": "error in slot",
+  "template": "line1\n@component('a')\n  {{ user.name }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "x\n{{ await $slots.main() }}"
+  },
+  "async": {
+   "error": "Cannot read properties of undefined (reading 'name')",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 0
+  },
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 2,
+   "col": 3
+  }
+ },
+ {
+  "name": "error in slot unawaited",
+  "template": "line1\n@component('a')\n  {{ user.name }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "x\n{{ $slots.main() }}\ny"
+  },
+  "async": "line1x\n[object Promise]\ny",
+  "sync": {
+   "error": "Cannot read properties of undefined (reading 'name')",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 0
+  }
+ },
+ {
+  "name": "newError in slot",
+  "template": "line1\n@component('a')\n  @newError('boom')\n@end",
+  "data": {},
+  "templates": {
+   "a": "x\n{{ await $slots.main() }}"
+  },
+  "async": {
+   "error": "boom",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 12
+  },
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 2,
+   "col": 3
+  }
+ },
+ {
+  "name": "newError args",
+  "template": "@newError('boom', 'f.edge', 7, 3)",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "boom",
+   "filename": "f.edge",
+   "line": 7,
+   "col": 3
+  },
+  "sync": {
+   "error": "boom",
+   "filename": "f.edge",
+   "line": 7,
+   "col": 3
+  }
+ },
+ {
+  "name": "newError message only",
+  "template": "a\n  @newError('boom ' + 1)",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "boom 1",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 12
+  },
+  "sync": {
+   "error": "boom 1",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 12
+  }
+ },
+ {
+  "name": "broken component",
+  "template": "@component('a')\n@end",
+  "data": {},
+  "templates": {
+   "a": "one\n{{ x.y }}"
+  },
+  "async": {
+   "error": "Cannot read properties of undefined (reading 'y')",
+   "filename": "a",
+   "line": 2,
+   "col": 0
+  },
+  "sync": {
+   "error": "Cannot read properties of undefined (reading 'y')",
+   "filename": "a",
+   "line": 2,
+   "col": 0
+  }
+ },
+ {
+  "name": "missing component",
+  "template": "@component('nope')\n@end",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "\"default\" namespace is not mounted",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 0
+  },
+  "sync": {
+   "error": "\"default\" namespace is not mounted",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 0
+  }
+ },
+ {
+  "name": "component from slot broken",
+  "template": "@component('a')\n@component('b')\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": "{{ await $slots.main() }}",
+   "b": "one\ntwo {{ x.y }}"
+  },
+  "async": {
+   "error": "Cannot read properties of undefined (reading 'y')",
+   "filename": "b",
+   "line": 2,
+   "col": 0
+  },
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 3
+  }
+ },
+ {
+  "name": "props",
+  "template": "@!component('a', { title: 'T', n: 1 })",
+  "data": {},
+  "templates": {
+   "a": "{{ title }}|{{ n }}|{{ $props.get(\"title\") }}|{{ $props.has(\"n\") }}|{{ $props.has(\"z\") }}|{{ JSON.stringify($props.all()) }}|{{ JSON.stringify($props) }}"
+  },
+  "async": "T|1|T|true|false|{&quot;title&quot;:&quot;T&quot;,&quot;n&quot;:1}|{&quot;title&quot;:&quot;T&quot;,&quot;n&quot;:1}",
+  "sync": "T|1|T|true|false|{&quot;title&quot;:&quot;T&quot;,&quot;n&quot;:1}|{&quot;title&quot;:&quot;T&quot;,&quot;n&quot;:1}"
+ },
+ {
+  "name": "props toAttrs",
+  "template": "@!component('a', { class: ['a', { b: true, c: false }], id: 'x', disabled: true, hidden: false, title: '\"><b>', dataFoo: 'd', ariaLabel: 'L', htmlFor: 'f', n: 0, list: [1,2], accept: ['a','b'], onClick: 'go()' })",
+  "data": {},
+  "templates": {
+   "a": "<i {{ $props.toAttrs() }}>"
+  },
+  "async": "<i class=\"a b\" id=\"x\" disabled title=\"\"><b>\" data-foo=\"d\" aria-label=\"L\" for=\"f\" list=\"1 2\" accept=\"a,b\" onclick=\"go()\">",
+  "sync": "<i class=\"a b\" id=\"x\" disabled title=\"\"><b>\" data-foo=\"d\" aria-label=\"L\" for=\"f\" list=\"1 2\" accept=\"a,b\" onclick=\"go()\">"
+ },
+ {
+  "name": "props merge class string",
+  "template": "@!component('a', { class: 'x' })",
+  "data": {},
+  "templates": {
+   "a": "<i {{ $props.merge({ class: \"y\", id: \"d\" }).toAttrs() }}>"
+  },
+  "async": "<i class=\"class id x\" id=\"d\">",
+  "sync": "<i class=\"class id x\" id=\"d\">"
+ },
+ {
+  "name": "props merge class array",
+  "template": "@!component('a', { class: 'x' })",
+  "data": {},
+  "templates": {
+   "a": "<i {{ $props.merge({ class: [\"y\"], id: \"d\" }).toAttrs() }}>"
+  },
+  "async": "<i class=\"y x\" id=\"d\">",
+  "sync": "<i class=\"y x\" id=\"d\">"
+ },
+ {
+  "name": "props merge no class",
+  "template": "@!component('a', { id: 'p' })",
+  "data": {},
+  "templates": {
+   "a": "<i {{ $props.merge({ id: \"d\", type: \"t\" }).toAttrs() }}>"
+  },
+  "async": "<i id=\"p\" type=\"t\">",
+  "sync": "<i id=\"p\" type=\"t\">"
+ },
+ {
+  "name": "props mergeIf",
+  "template": "@!component('a', { id: 'p' })",
+  "data": {},
+  "templates": {
+   "a": "{{ $props.mergeIf(true, { t: 1 }).toAttrs() }}|{{ $props.mergeIf(false, { t: 1 }).toAttrs() }}|{{ $props.mergeUnless(false, { u: 1 }).toAttrs() }}"
+  },
+  "async": "t=\"1\" id=\"p\"|id=\"p\"|u=\"1\" id=\"p\"",
+  "sync": "t=\"1\" id=\"p\"|id=\"p\"|u=\"1\" id=\"p\""
+ },
+ {
+  "name": "props only except",
+  "template": "@!component('a', { a: 1, b: 2, c: 3 })",
+  "data": {},
+  "templates": {
+   "a": "{{ $props.only([\"a\", \"c\"]).toAttrs() }}|{{ $props.except([\"a\"]).toAttrs() }}|{{ JSON.stringify($props.only([\"a\"]).all()) }}"
+  },
+  "async": "a=\"1\" c=\"3\"|b=\"2\" c=\"3\"|{&quot;a&quot;:1}",
+  "sync": "a=\"1\" c=\"3\"|b=\"2\" c=\"3\"|{&quot;a&quot;:1}"
+ },
+ {
+  "name": "props path get",
+  "template": "@!component('a', { user: { name: 'Ana' } })",
+  "data": {},
+  "templates": {
+   "a": "{{ $props.get(\"user.name\") }}|{{ $props.get(\"user.age\", 9) }}|{{ $props.has(\"user.name\") }}"
+  },
+  "async": "Ana|9|true",
+  "sync": "Ana|9|true"
+ },
+ {
+  "name": "props shadow",
+  "template": "@!component('a', { get: 'mine' })",
+  "data": {},
+  "templates": {
+   "a": "{{ $props.get }}"
+  },
+  "async": "mine",
+  "sync": "mine"
+ },
+ {
+  "name": "props alpine",
+  "template": "@!component('a', { x: { data: '{open: false}', show: 'open' }, xOn: { click: 'open = true' }, xBind: { class: 'c' }, xTransition: { enterStart: 's' }, 'x-cloak': true })",
+  "data": {},
+  "templates": {
+   "a": "<i {{ $props.toAttrs() }}>"
+  },
+  "async": "<i x-data=\"{open: false}\" x-show=\"open\" x-on:click=\"open = true\" x-bind:class=\"c\" x-transition:enter-start=\"s\" x-cloak>",
+  "sync": "<i x-data=\"{open: false}\" x-show=\"open\" x-on:click=\"open = true\" x-bind:class=\"c\" x-transition:enter-start=\"s\" x-cloak>"
+ },
+ {
+  "name": "caller",
+  "template": "\n\n@!component('a')",
+  "data": {},
+  "templates": {
+   "a": "{{ $caller.filename }}|{{ $caller.line }}|{{ $caller.col }}"
+  },
+  "async": "eval.edge|3|0",
+  "sync": "eval.edge|3|0"
+ },
+ {
+  "name": "context top",
+  "template": "{{ typeof $context }}|{{ JSON.stringify($context) }}",
+  "data": {},
+  "templates": {},
+  "async": "object|{}",
+  "sync": "object|{}"
+ },
+ {
+  "name": "inject",
+  "template": "@component('a')\n{{ $context.foo }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "@inject({ foo: 'bar' })\n{{{ await $slots.main() }}}"
+  },
+  "async": "bar",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 2,
+   "col": 4
+  }
+ },
+ {
+  "name": "inject let",
+  "template": "@component('a')\n{{ $context.foo }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "@let(x = { foo: 'bar' })\n@inject(x)\n{{{ await $slots.main() }}}"
+  },
+  "async": "bar",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 3,
+   "col": 4
+  }
+ },
+ {
+  "name": "inject call",
+  "template": "@component('a')\n{{ $context.foo }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "@let(f = () => ({ foo: 'call' }))\n@inject(f())\n{{{ await $slots.main() }}}"
+  },
+  "async": "call",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 3,
+   "col": 4
+  }
+ },
+ {
+  "name": "inject outside",
+  "template": "@inject({ a: 1 })",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "Cannot use \"@inject\" outside of a component scope",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 0
+  },
+  "sync": {
+   "error": "Cannot use \"@inject\" outside of a component scope",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 0
+  }
+ },
+ {
+  "name": "inject bad",
+  "template": "@component('a')\n@end",
+  "data": {},
+  "templates": {
+   "a": "@inject('str')"
+  },
+  "async": {
+   "error": "\"('str')\" is not a valid key-value pair for the @inject tag",
+   "filename": "a",
+   "line": 1,
+   "col": 9
+  },
+  "sync": {
+   "error": "\"('str')\" is not a valid key-value pair for the @inject tag",
+   "filename": "a",
+   "line": 1,
+   "col": 9
+  }
+ },
+ {
+  "name": "context in component",
+  "template": "@eval($context.top = 1)\n@component('a')\n{{ $context.top }}|{{ $context.inner }}\n@end\n{{ $context.inner }}",
+  "data": {},
+  "templates": {
+   "a": "{{ $context.top }}\n@eval($context.c = 2)\n@inject({ inner: 'i' })\n{{{ await $slots.main() }}}"
+  },
+  "async": "11|i\nundefined",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 4,
+   "col": 4
+  }
+ },
+ {
+  "name": "isolated",
+  "template": "@let(x = 1)\n@component('a')\n@end",
+  "data": {
+   "username": "ana"
+  },
+  "templates": {
+   "a": "{{ username }}|{{ x }}"
+  },
+  "async": "undefined|undefined",
+  "sync": "undefined|undefined"
+ },
+ {
+  "name": "slot sees caller locals",
+  "template": "@let(x = 1)\n@component('a')\n{{ x }}-{{ username }}\n@end",
+  "data": {
+   "username": "ana"
+  },
+  "templates": {
+   "a": "{{ await $slots.main() }}"
+  },
+  "async": "1-ana",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 3
+  }
+ },
+ {
+  "name": "slot props",
+  "template": "@component('a')\n@slot('row', r)\n{{ r.n }}\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": "@each(n in [1,2])\n{{ await $slots.row({ n }) }}\n@end"
+  },
+  "async": "1\n2",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 2,
+   "col": 3
+  }
+ },
+ {
+  "name": "slot called twice",
+  "template": "@component('a')\n{{ i = (i || 0) + 1 }}\n@end",
+  "data": {},
+  "templates": {
+   "a": "{{ await $slots.main() }}{{ await $slots.main() }}"
+  },
+  "async": "12",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "a",
+   "line": 1,
+   "col": 3
+  }
+ },
+ {
+  "name": "component name expr",
+  "template": "@!component(name)",
+  "data": {
+   "name": "a"
+  },
+  "templates": {
+   "a": "A"
+  },
+  "async": "A",
+  "sync": "A"
+ },
+ {
+  "name": "component bad name",
+  "template": "@!component({ a: 1 })",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "\"LabeledStatement\" is not supported",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 14
+  },
+  "sync": {
+   "error": "\"LabeledStatement\" is not supported",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 14
+  }
+ },
+ {
+  "name": "component bad arg",
+  "template": "@!component(1 + 2)",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "\"1 + 2\" is not a valid argument type for the @component tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 12
+  },
+  "sync": {
+   "error": "\"1 + 2\" is not a valid argument type for the @component tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 12
+  }
+ },
+ {
+  "name": "component 3 args",
+  "template": "@!component('a', { t: 1 }, { u: 2 })",
+  "data": {},
+  "templates": {
+   "a": "{{ t }}|{{ u }}"
+  },
+  "async": "1|undefined",
+  "sync": "1|undefined"
+ },
+ {
+  "name": "slot outside",
+  "template": "@slot('a')\n@end",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "@slot tag must appear as top level tag inside the @component tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 6
+  },
+  "sync": {
+   "error": "@slot tag must appear as top level tag inside the @component tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 6
+  }
+ },
+ {
+  "name": "slot nested in if",
+  "template": "@component('a')\n@if(true)\n@slot('t')\nx\n@end\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": "{{ await $slots.t() }}"
+  },
+  "async": {
+   "error": "@slot tag must appear as top level tag inside the @component tag",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 6
+  },
+  "sync": {
+   "error": "@slot tag must appear as top level tag inside the @component tag",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 6
+  }
+ },
+ {
+  "name": "slot name not literal",
+  "template": "@component('a')\n@slot(name)\nx\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": ""
+  },
+  "async": {
+   "error": "\"name\" is not a valid argument type for the @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 6
+  },
+  "sync": {
+   "error": "\"name\" is not a valid argument type for the @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 6
+  }
+ },
+ {
+  "name": "slot 3 args",
+  "template": "@component('a')\n@slot('t', a, b)\nx\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": ""
+  },
+  "async": {
+   "error": "maximum of 2 arguments are allowed for @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 6
+  },
+  "sync": {
+   "error": "maximum of 2 arguments are allowed for @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 6
+  }
+ },
+ {
+  "name": "slot 2nd not identifier",
+  "template": "@component('a')\n@slot('t', 'b')\nx\n@end\n@end",
+  "data": {},
+  "templates": {
+   "a": ""
+  },
+  "async": {
+   "error": "\"'b'\" is not valid prop identifier for @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 11
+  },
+  "sync": {
+   "error": "\"'b'\" is not valid prop identifier for @slot tag",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 11
+  }
+ },
+ {
+  "name": "props not object",
+  "template": "@!component('a', 'str')",
+  "data": {},
+  "templates": {
+   "a": "{{ 0 }}|{{ JSON.stringify($props.all()) }}"
+  },
+  "async": "0|&quot;str&quot;",
+  "sync": "0|&quot;str&quot;"
+ },
+ {
+  "name": "props array",
+  "template": "@!component('a', [5, 6])",
+  "data": {},
+  "templates": {
+   "a": "{{ $props.get(\"0\") }}|{{ JSON.stringify($props.all()) }}"
+  },
+  "async": "5|[5,6]",
+  "sync": "5|[5,6]"
+ },
+ {
+  "name": "props null",
+  "template": "@!component('a', null)",
+  "data": {},
+  "templates": {
+   "a": "{{ JSON.stringify($props.all()) }}"
+  },
+  "async": "null",
+  "sync": "null"
+ },
+ {
+  "name": "props overrides globals",
+  "template": "@!component('a', { Math: 1 })",
+  "data": {},
+  "templates": {
+   "a": "{{ Math }}"
+  },
+  "async": "[object Math]",
+  "sync": "[object Math]"
+ },
+ {
+  "name": "slots object",
+  "template": "@component('a')\nx\n@end",
+  "data": {},
+  "templates": {
+   "a": "{{ Object.keys($slots).join(\",\") }}|{{ typeof $slots.$context }}"
+  },
+  "async": "$context,main|object",
+  "sync": "$context,main|object"
+ },
+ {
+  "name": "slot missing call",
+  "template": "@component('a')\n@end",
+  "data": {},
+  "templates": {
+   "a": "{{ $slots.nope() }}"
+  },
+  "async": {
+   "error": "$slots.nope is not a function",
+   "filename": "a",
+   "line": 1,
+   "col": 0
+  },
+  "sync": {
+   "error": "$slots.nope is not a function",
+   "filename": "a",
+   "line": 1,
+   "col": 0
+  }
+ },
+ {
+  "name": "self component",
+  "template": "@!component('a')",
+  "data": {},
+  "templates": {
+   "a": "@!component('a')"
+  },
+  "async": {
+   "error": "Maximum call stack size exceeded",
+   "filename": "a",
+   "line": 1,
+   "col": 0
+  },
+  "sync": {
+   "error": "Maximum call stack size exceeded",
+   "filename": "a",
+   "line": 1,
+   "col": 0
+  }
+ },
+ {
+  "name": "component props spread",
+  "template": "@!component('a', { ...data, b: 2 })",
+  "data": {
+   "data": {
+    "a": 1
+   }
+  },
+  "templates": {
+   "a": "{{ a }}{{ b }}"
+  },
+  "async": "12",
+  "sync": "12"
+ },
+ {
+  "name": "dollar in stack",
+  "template": "@stack('js')\n@pushTo('js')\n<script>var a = '$&' + \"$'\" + '$$'</script>\n@end\nafter",
+  "data": {},
+  "templates": {},
+  "async": "<script>var a = '<!-- @edge.stacks.js -->' + \"\n\nafter\" + '$'</script>\n\nafter",
+  "sync": "<script>var a = '<!-- @edge.stacks.js -->' + \"\n\nafter\" + '$'</script>\n\nafter"
+ },
+ {
+  "name": "stack twice",
+  "template": "@stack('js')\n@stack('js')",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "Cannot declare stack \"js\" for multiple times",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 0
+  },
+  "sync": {
+   "error": "Cannot declare stack \"js\" for multiple times",
+   "filename": "eval.edge",
+   "line": 2,
+   "col": 0
+  }
+ },
+ {
+  "name": "stack placeholder twice in text",
+  "template": "@stack('js')\n{{{ '<!-- @edge.stacks.js -->' }}}\n@pushTo('js')\nX\n@end",
+  "data": {},
+  "templates": {},
+  "async": "X\n<!-- @edge.stacks.js -->",
+  "sync": "X\n<!-- @edge.stacks.js -->"
+ },
+ {
+  "name": "push without stack",
+  "template": "@pushTo('js')\nX\n@end\nok",
+  "data": {},
+  "templates": {},
+  "async": "ok",
+  "sync": "ok"
+ },
+ {
+  "name": "push before stack",
+  "template": "@pushTo('js')\nX\n@end\n@stack('js')",
+  "data": {},
+  "templates": {},
+  "async": "X",
+  "sync": "X"
+ },
+ {
+  "name": "pushOnce loop",
+  "template": "@stack('js')\n@each(i in [1,2,3])\n@pushOnceTo('js')\nI{{ i }}\n@end\n@end",
+  "data": {},
+  "templates": {},
+  "async": "I1\n\n\n",
+  "sync": "I1\n\n\n"
+ },
+ {
+  "name": "stack sequence",
+  "template": "@stack('a', 'b')",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "\"'a', 'b'\" is not a valid argument type for the \"@stack\" tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 7
+  },
+  "sync": {
+   "error": "\"'a', 'b'\" is not a valid argument type for the \"@stack\" tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 7
+  }
+ },
+ {
+  "name": "push sequence",
+  "template": "@pushTo('a', 'b')\nx\n@end",
+  "data": {},
+  "templates": {},
+  "async": {
+   "error": "\"'a', 'b'\" is not a valid argument type for the \"@pushTo\" tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 8
+  },
+  "sync": {
+   "error": "\"'a', 'b'\" is not a valid argument type for the \"@pushTo\" tag",
+   "filename": "eval.edge",
+   "line": 1,
+   "col": 8
+  }
+ },
+ {
+  "name": "stack in component",
+  "template": "@!component('a')\n@pushTo('js')\nX\n@end",
+  "data": {},
+  "templates": {
+   "a": "@stack('js')"
+  },
+  "async": "X",
+  "sync": "X"
+ },
+ {
+  "name": "stack names",
+  "template": "@stack(n)\n@pushTo(n)\nX\n@end",
+  "data": {
+   "n": "k"
+  },
+  "templates": {},
+  "async": "X",
+  "sync": "X"
+ },
+ {
+  "name": "await in pushTo",
+  "template": "@stack('js')\n@pushTo('js')\n{{ await 1 }}\n@end",
+  "data": {},
+  "templates": {},
+  "async": "1",
+  "sync": {
+   "error": "Make sure to render template in async mode before using await expression",
+   "filename": "eval.edge",
+   "line": 3,
+   "col": 3
+  }
+ },
+ {
+  "name": "stack escaped name",
+  "template": "@stack('<x>')\n@pushTo('<x>')\nX\n@end",
+  "data": {},
+  "templates": {},
+  "async": "X",
+  "sync": "X"
+ }
+]

@@ -1,0 +1,9 @@
+/target
+node_modules
+.DS_Store
+.idea
+# Findings about published packages that are not fixed yet. Never commit them.
+/.private
+# What the Node.js version has and what happened to each item. It only guides the
+# port, so it stays on the machine.
+/inventory

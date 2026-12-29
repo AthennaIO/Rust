@@ -1,0 +1,61 @@
+[package]
+name = "athenna-http"
+description = "HTTP server, routes, controllers and middlewares."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+artisan = ["dep:athenna-artisan"]
+view = ["dep:athenna-view"]
+# `TestRequest` and `TestResponse`, for the tests of a project.
+testing = []
+# Swagger UI and the OpenAPI document of the routes, at `http.swagger.route_prefix`.
+swagger = []
+# The OpenAPI document in YAML: `Server::get_swagger_yaml()` and `/docs/yaml`.
+yaml = ["athenna-common/yaml"]
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-ioc = { workspace = true }
+athenna-logger = { workspace = true }
+athenna-validator = { workspace = true }
+athenna-http-macros = { workspace = true }
+athenna-artisan = { workspace = true, optional = true }
+athenna-view = { workspace = true, optional = true }
+bytes.workspace = true
+futures-util.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+linkme.workspace = true
+hyper = { workspace = true, features = ["server", "http1", "http2"] }
+hyper-util = { workspace = true, features = ["server", "server-auto", "server-graceful", "http1", "http2", "tokio"] }
+mime_guess.workspace = true
+percent-encoding.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "sync", "time", "fs", "macros"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+athenna-config = { workspace = true }
+athenna-http = { path = ".", features = ["testing", "swagger", "yaml"] }
+athenna-ioc = { workspace = true }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

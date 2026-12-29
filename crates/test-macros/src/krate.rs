@@ -1,0 +1,30 @@
+use proc_macro_crate::{FoundCrate, crate_name};
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
+
+/// Find how the project calls `athenna-test`.
+///
+/// It may be installed alone, through the `athenna` crate or with another name.
+pub(crate) fn test() -> TokenStream {
+    if let Ok(found) = crate_name("athenna-test") {
+        return path(found, "athenna_test");
+    }
+
+    match crate_name("athenna") {
+        Ok(found) => {
+            let athenna = path(found, "athenna");
+
+            quote!(#athenna::test)
+        }
+        Err(_) => quote!(::athenna_test),
+    }
+}
+
+fn path(found: FoundCrate, own_name: &str) -> TokenStream {
+    let name = match found {
+        FoundCrate::Itself => format_ident!("{own_name}"),
+        FoundCrate::Name(name) => format_ident!("{name}"),
+    };
+
+    quote!(::#name)
+}

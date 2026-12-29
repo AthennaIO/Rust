@@ -1,0 +1,396 @@
+[
+  {
+    "name": "components",
+    "files": {
+      "default/components/button.edge": "BTN[{{ text }}|{{{ await $slots.main() }}}]",
+      "default/components/form/input.edge": "INPUT",
+      "default/components/form/input/index.edge": "INPUT-INDEX",
+      "default/components/form/index.edge": "FORM-INDEX",
+      "default/components/user-card.edge": "CARD",
+      "default/components/user_card2.edge": "SNAKE",
+      "default/components/XMLHttp.edge": "XML",
+      "default/page.edge": "PAGE",
+      "admin/components/panel.edge": "ADMIN[{{ $props.get(\"title\") }}]",
+      "admin/components/form/index.edge": "ADMIN-FORM"
+    },
+    "cases": [
+      {
+        "name": "button",
+        "template": "@!button({ text: 'Hi' })",
+        "templates": {},
+        "tags": [],
+        "output": "BTN[Hi|]"
+      },
+      {
+        "name": "button block",
+        "template": "@button({ text: 'Hi' })\nSave\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "BTN[Hi|Save]"
+      },
+      {
+        "name": "button inside each",
+        "template": "@each(n in [1, 2])\n@!button({ text: n })\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "BTN[1|]\nBTN[2|]"
+      },
+      {
+        "name": "button with slot",
+        "template": "@button()\n@slot('main')\nMain\n@end\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "BTN[undefined|Main]"
+      },
+      {
+        "name": "form.input, the index wins",
+        "template": "@!form.input()",
+        "templates": {},
+        "tags": [],
+        "output": "INPUT-INDEX"
+      },
+      {
+        "name": "form",
+        "template": "@!form()",
+        "templates": {},
+        "tags": [],
+        "output": "FORM-INDEX"
+      },
+      {
+        "name": "index is dropped",
+        "template": "@!form.input.index()",
+        "templates": {},
+        "tags": [],
+        "output": "@!form.input.index()"
+      },
+      {
+        "name": "userCard",
+        "template": "@!userCard()",
+        "templates": {},
+        "tags": [],
+        "output": "CARD"
+      },
+      {
+        "name": "dashes are not tags",
+        "template": "@!user-card()",
+        "templates": {},
+        "tags": [],
+        "output": "@!user-card()"
+      },
+      {
+        "name": "digits end the tag",
+        "template": "@!userCard2()",
+        "templates": {},
+        "tags": [],
+        "error": "Missing token \"(\"",
+        "line": 1,
+        "col": 10
+      },
+      {
+        "name": "capitals",
+        "template": "@!xmlHttp()",
+        "templates": {},
+        "tags": [],
+        "output": "XML"
+      },
+      {
+        "name": "a disk",
+        "template": "@!admin.panel({ title: 'Users' })",
+        "templates": {},
+        "tags": [],
+        "output": "ADMIN[Users]"
+      },
+      {
+        "name": "a disk with index",
+        "template": "@!admin.form()",
+        "templates": {},
+        "tags": [],
+        "output": "ADMIN-FORM"
+      },
+      {
+        "name": "not a component",
+        "template": "@!page()",
+        "templates": {},
+        "tags": [],
+        "output": "@!page()"
+      },
+      {
+        "name": "missing",
+        "template": "@!nothing()",
+        "templates": {},
+        "tags": [],
+        "output": "@!nothing()"
+      },
+      {
+        "name": "escaped",
+        "template": "@@!button()",
+        "templates": {},
+        "tags": [],
+        "output": "@button()@endbutton"
+      },
+      {
+        "name": "props as a sequence",
+        "template": "@!button({ text: 'a' }, { text: 'b' })",
+        "templates": {},
+        "tags": [],
+        "output": "BTN[a|]"
+      },
+      {
+        "name": "memory",
+        "template": "@!emails.welcome()\n@!docsViewWelcome()\n@!userProfile()\n@!a.bC()",
+        "templates": {
+          "emails/welcome": "W",
+          "docs.view.welcome": "D",
+          "user-profile": "U",
+          "a/b-c": "ABC"
+        },
+        "tags": [],
+        "output": "W\nD\nU\nABC"
+      },
+      {
+        "name": "memory loses to a file",
+        "template": "@!form()\n@!button()",
+        "templates": {
+          "form/index": "MEM-FORM",
+          "button": "MEM-BUTTON"
+        },
+        "tags": [],
+        "output": "FORM-INDEX\nBTN[undefined|]"
+      },
+      {
+        "name": "memory index",
+        "template": "@!x.y()",
+        "templates": {
+          "x/index/y": "XIY"
+        },
+        "tags": [],
+        "output": "XIY"
+      },
+      {
+        "name": "memory with a slot",
+        "template": "@card()\nInside\n@end",
+        "templates": {
+          "card": "CARD[{{{ await $slots.main() }}}]"
+        },
+        "tags": [],
+        "output": "CARD[Inside]"
+      },
+      {
+        "name": "memory each",
+        "template": "@each(x in [1])\n{{ x }}\n@end",
+        "templates": {
+          "each": "EACH-COMPONENT"
+        },
+        "tags": [],
+        "output": "EACH-COMPONENT"
+      },
+      {
+        "name": "else component in a true if",
+        "template": "@if(true)\nA\n@else\nB\n@end",
+        "templates": {
+          "else": "ELSE"
+        },
+        "tags": [],
+        "output": "AELSE\nB"
+      },
+      {
+        "name": "else component in a false if",
+        "template": "@if(false)\nA\n@else\nB\n@end",
+        "templates": {
+          "else": "ELSE"
+        },
+        "tags": [],
+        "output": ""
+      },
+      {
+        "name": "elseif component in if",
+        "template": "@if(false)\nA\n@elseif(true)\nB\n@end",
+        "templates": {
+          "elseif": "ELSEIF"
+        },
+        "tags": [],
+        "output": ""
+      },
+      {
+        "name": "app tag loses to a component",
+        "template": "@!button()",
+        "templates": {},
+        "tags": [
+          [
+            "button",
+            false,
+            "APP-BUTTON"
+          ]
+        ],
+        "output": "BTN[undefined|]"
+      },
+      {
+        "name": "app tag loses to memory",
+        "template": "@hello()",
+        "templates": {
+          "hello": "MEM-HELLO"
+        },
+        "tags": [
+          [
+            "hello",
+            false,
+            "APP-HELLO"
+          ]
+        ],
+        "output": "MEM-HELLO"
+      },
+      {
+        "name": "app tag",
+        "template": "@hello()",
+        "templates": {},
+        "tags": [
+          [
+            "hello",
+            false,
+            "HELLO"
+          ]
+        ],
+        "output": "HELLO"
+      },
+      {
+        "name": "self closing app tag",
+        "template": "@!hello()",
+        "templates": {},
+        "tags": [
+          [
+            "hello",
+            false,
+            "HI"
+          ]
+        ],
+        "output": "HI"
+      },
+      {
+        "name": "app tag replaces if",
+        "template": "@if(true)\nyes\n@end",
+        "templates": {},
+        "tags": [
+          [
+            "if",
+            false,
+            "APP-IF"
+          ]
+        ],
+        "output": "APP-IF\nyes\n@end"
+      }
+    ]
+  },
+  {
+    "name": "tags of edge",
+    "files": {
+      "default/components/slot.edge": "SLOT-COMPONENT",
+      "default/components/if.edge": "IF-COMPONENT[{{{ await $slots.main() }}}]",
+      "default/components/card.edge": "CARD[{{{ await $slots.title() }}}|{{{ await $slots.main() }}}]",
+      "default/components/button.edge": "BTN",
+      "default/components/end.edge": "END",
+      "default/components/else.edge": "ELSE"
+    },
+    "cases": [
+      {
+        "name": "top if",
+        "template": "@if(true)\nyes\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "IF-COMPONENT[yes]"
+      },
+      {
+        "name": "nested if",
+        "template": "@each(x in [1])\n@if(true)\nyes\n@end\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "IF-COMPONENT[yes]"
+      },
+      {
+        "name": "self closing if",
+        "template": "@!if(true)",
+        "templates": {},
+        "tags": [],
+        "output": "IF-COMPONENT[]"
+      },
+      {
+        "name": "slot in a component",
+        "template": "@component('components/card')\n@slot('title')\nT\n@end\nM\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "CARD[T|M]"
+      },
+      {
+        "name": "button in each",
+        "template": "@each(x in [1])\n@!button()\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "BTN"
+      },
+      {
+        "name": "button in a slot",
+        "template": "@component('components/card')\n@slot('title')\n@!button()\n@end\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "CARD[BTN|]"
+      },
+      {
+        "name": "end",
+        "template": "@end",
+        "templates": {},
+        "tags": [],
+        "error": "Missing token \"(\"",
+        "line": 1,
+        "col": 4
+      },
+      {
+        "name": "else",
+        "template": "@else",
+        "templates": {},
+        "tags": [],
+        "output": "ELSE"
+      },
+      {
+        "name": "else in each with one item",
+        "template": "@each(x in [1])\nA\n@else\nB\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "AELSE\nB"
+      },
+      {
+        "name": "else in each with no item",
+        "template": "@each(x in [])\nA\n@else\nB\n@end",
+        "templates": {},
+        "tags": [],
+        "output": ""
+      },
+      {
+        "name": "else in each with two items",
+        "template": "@each(x in [1, 2])\nA\n@else\nB\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "A\nAELSE\nB"
+      },
+      {
+        "name": "else in a true if",
+        "template": "@if(true)\nA\n@else\nB\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "IF-COMPONENT[AELSE\nB]"
+      },
+      {
+        "name": "else in a false if",
+        "template": "@if(false)\nA\n@else\nB\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "IF-COMPONENT[AELSE\nB]"
+      },
+      {
+        "name": "include in each",
+        "template": "@each(x in [1])\n@include('components/button')\n@end",
+        "templates": {},
+        "tags": [],
+        "output": "BTN"
+      }
+    ]
+  }
+]

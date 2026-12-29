@@ -1,0 +1,150 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["The Athenna Framework"]
+homepage = "https://athenna.io"
+# Remove when the first release is decided. It prevents publishing by accident.
+publish = false
+
+# Every crate inherits these, so a rule is written once and is valid everywhere.
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+
+[workspace.lints.rustdoc]
+all = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+expect_used = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+panic = "deny"
+todo = "deny"
+unwrap_used = "deny"
+
+[workspace.dependencies]
+athenna-common = { path = "crates/common", version = "0.1.0" }
+athenna-common-macros = { path = "crates/common-macros", version = "0.1.0" }
+athenna-config = { path = "crates/config", version = "0.1.0" }
+athenna-config-macros = { path = "crates/config-macros", version = "0.1.0" }
+athenna-crypt = { path = "crates/crypt", version = "0.1.0" }
+athenna-ioc = { path = "crates/ioc", version = "0.1.0" }
+athenna-ioc-macros = { path = "crates/ioc-macros", version = "0.1.0" }
+athenna-test = { path = "crates/test", version = "0.1.0" }
+athenna-test-macros = { path = "crates/test-macros", version = "0.1.0" }
+athenna-logger = { path = "crates/logger", version = "0.1.0" }
+athenna-storage = { path = "crates/storage", version = "0.1.0" }
+athenna-cache = { path = "crates/cache", version = "0.1.0" }
+athenna-throttle = { path = "crates/throttle", version = "0.1.0" }
+athenna-validator = { path = "crates/validator", version = "0.1.0" }
+athenna-validator-macros = { path = "crates/validator-macros", version = "0.1.0" }
+athenna-view = { path = "crates/view", version = "0.1.0" }
+athenna-artisan = { path = "crates/artisan", version = "0.1.0" }
+athenna-artisan-macros = { path = "crates/artisan-macros", version = "0.1.0" }
+athenna-http = { path = "crates/http", version = "0.1.0" }
+athenna-http-macros = { path = "crates/http-macros", version = "0.1.0" }
+athenna-core = { path = "crates/core", version = "0.1.0" }
+athenna-database = { path = "crates/database", version = "0.1.0" }
+athenna-queue = { path = "crates/queue", version = "0.1.0" }
+athenna-event = { path = "crates/event", version = "0.1.0" }
+athenna-cron = { path = "crates/cron", version = "0.1.0" }
+athenna-otel = { path = "crates/otel", version = "0.1.0" }
+athenna-mcp = { path = "crates/mcp", version = "0.1.0" }
+athenna-vite = { path = "crates/vite", version = "0.1.0" }
+athenna-mail = { path = "crates/mail", version = "0.1.0" }
+athenna-resource = { path = "crates/resource", version = "0.1.0" }
+athenna-sentry = { path = "crates/sentry", version = "0.1.0" }
+
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
+base64 = "0.23"
+bytes = "1"
+# The parser of the arguments of artisan. Its help, errors and colors are off: artisan
+# writes its own, so a value never appears in a message.
+clap = { version = "4.6", default-features = false, features = ["std", "error-context", "suggestions", "string"] }
+csv = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+gethostname = "1"
+# The spinners of `self.logger` of `artisan`.
+indicatif = { version = "0.18", default-features = false, features = ["unicode-width"] }
+opentelemetry = { version = "0.33", default-features = false, features = ["logs", "trace"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["logs", "testing"] }
+globset = "0.4"
+heck = "0.5"
+hkdf = "0.13"
+hmac = "0.13"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+# The server of http: hyper reads and writes HTTP/1 and HTTP/2, and hyper-util accepts the
+# connections, with the limits of the headers and a graceful shutdown.
+hyper = { version = "1", default-features = false }
+hyper-util = { version = "0.1", default-features = false }
+icu_collator = "2"
+icu_locale_core = "2"
+indexmap = { version = "2", features = ["serde"] }
+inventory = "0.3.21"
+# Registers the sections of the configuration at compile time, in every crate that is linked.
+linkme = "0.3.40"
+mime_guess = "2"
+# The memory store of cache: entries with their own TTL, and a limit that drops the least
+# recently used.
+moka = { version = "0.12", features = ["future"] }
+# The S3 driver of storage: signs the requests and uploads in parts, with the reqwest and
+# rustls of common.
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
+percent-encoding = "2"
+pretty_assertions = "1"
+pluralizer = "0.6"
+proc-macro-crate = "3"
+proc-macro2 = "1"
+quote = "1"
+# The Redis store of cache, with a connection that comes back by itself and the rustls of
+# common for `rediss://`.
+redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "script", "tokio-rustls-comp", "tls-rustls-webpki-roots"] }
+# Only for the parser of `.env` files, which follows a regular expression of dotenv.
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
+# rustls is written in Rust, so the HTTP client needs no OpenSSL on the machine.
+reqwest = { version = "0.13", default-features = false, features = ["brotli", "cookies", "deflate", "gzip", "http2", "multipart", "rustls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "3"
+# `preserve_order` keeps the keys of a JSON object in the order they were written, as in
+# JavaScript. Cargo turns it on for every crate of a project that uses Athenna.
+# Only in tests: checks that what the validator accepts fits the schema it writes.
+jsonschema = { version = "0.67", default-features = false }
+schemars = { version = "1.2", default-features = false, features = ["std", "uuid1", "url2", "indexmap2", "preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+subtle = "2.6"
+syn = { version = "2", features = ["full"] }
+thiserror = "2"
+tokio = "1"
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "tracing-log"] }
+tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
+log = "0.4"
+ulid = { version = "3", default-features = false, features = ["std", "serde"] }
+unicode-normalization = "0.1"
+unicode-width = "0.2"
+# The questions of `self.prompt`. Only crossterm and the editor: no fuzzy search, as the
+# lists of inquirer have none.
+inquire = { version = "0.9", default-features = false, features = ["crossterm", "editor"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Argon2 without optimization takes about a second per password, in tests and in
+# `cargo run`. A project does the same in its own `Cargo.toml`, as the guide says.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

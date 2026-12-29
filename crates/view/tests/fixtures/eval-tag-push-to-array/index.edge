@@ -1,0 +1,4 @@
+@eval(users.push({ username: 'lima' }))
+@each(user in users)
+  - {{ user.username }}
+@end

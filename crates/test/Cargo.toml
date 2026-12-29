@@ -1,0 +1,32 @@
+[package]
+name = "athenna-test"
+description = "Assertions and helpers to test Athenna applications."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `testing` turns on the fakes and the mocks. This crate goes in `[dev-dependencies]`, so a
+# normal build never has them.
+athenna-common = { workspace = true, features = ["testing"] }
+athenna-config.workspace = true
+athenna-ioc = { workspace = true, features = ["testing"] }
+athenna-test-macros.workspace = true
+pretty_assertions.workspace = true
+# `\d` and `\w` in `assert_match!` need the Unicode tables.
+regex = { workspace = true, features = ["unicode"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+athenna-common = { workspace = true, features = ["http-client", "testing"] }
+tokio = { workspace = true, features = ["rt", "time"] }
+
+[lints]
+workspace = true

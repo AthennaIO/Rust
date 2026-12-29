@@ -1,0 +1,29 @@
+[package]
+name = "athenna-artisan-macros"
+description = "Macros of athenna-artisan. Install athenna-artisan instead."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro-crate.workspace = true
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[dev-dependencies]
+# Only for the examples. It has no version because the two crates need each other.
+athenna-artisan = { path = "../artisan" }
+athenna-common = { path = "../common" }
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

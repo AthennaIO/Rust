@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+  @include('partials/header')
+  <body>
+    <h1>Users:</h1>
+    @each(user in users)
+      <div>
+        <li>{{ user.id }}</li>
+        <li>{{ user.name }}</li>
+        <li>{{ user.email }}</li>
+      </div>
+    @end
+  </body>
+  @include('partials/footer')
+</html>

@@ -1,0 +1,68 @@
+//! The macros of [athenna-test](https://crates.io/crates/athenna-test).
+//!
+//! Do not install this crate alone: `athenna-test` brings it.
+
+mod krate;
+mod test;
+
+use proc_macro::TokenStream;
+
+/// A test of an Athenna application. Write it `#[athenna::test]`.
+///
+/// It may be `async`, and may return a `Result`: an error fails the test. Before the
+/// test, it sets `APP_ENV` to `test` and reads `.env.test`. In the test, `assert_eq!` and
+/// `assert_ne!` show what is different, in colors.
+///
+/// | Option | What it does |
+/// | --- | --- |
+/// | `setup = function` | Runs the `async fn` before the test. The test may receive what it returns, as its first argument |
+/// | `timeout = duration` | Fails the test when it takes longer |
+///
+/// `#[case(...)]` runs the test once for each case, with the values as its arguments.
+/// The cases are `name::case_1`, `name::case_2` and so on, so a test with
+/// cases is written in a module, not inside a function. `#[ignore]` and `#[should_panic]`
+/// work as in any Rust test.
+///
+/// An `async` test runs in a runtime of its own, and a test that is not runs without one.
+///
+/// Outside of `cargo test`, as in an example of the docs, the test is a function that may be
+/// called.
+///
+/// # Examples
+///
+/// ```rust standalone_crate
+/// use std::time::Duration;
+///
+/// async fn company() -> String {
+///     "Lima".to_string()
+/// }
+///
+/// #[athenna_test::test]
+/// async fn adds() {
+///     assert_eq!(1 + 1, 2);
+/// }
+///
+/// #[athenna_test::test(setup = company, timeout = Duration::from_secs(30))]
+/// async fn receives_the_setup(company: String) {
+///     assert_eq!(company, "Lima");
+/// }
+///
+/// #[athenna_test::test]
+/// #[case(2, 4)]
+/// #[case(3, 6)]
+/// fn doubles(value: u32, expected: u32) {
+///     assert_eq!(value * 2, expected);
+/// }
+/// # fn main() {
+/// #     adds();
+/// #     receives_the_setup();
+/// #     doubles::case_1();
+/// #     doubles::case_2();
+/// # }
+/// ```
+#[proc_macro_attribute]
+pub fn test(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    test::expand(attribute.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}

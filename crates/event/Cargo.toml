@@ -1,0 +1,22 @@
+[package]
+name = "athenna-event"
+description = "Emit events and listen to them, in memory or in a queue."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-ioc = { workspace = true }
+athenna-logger = { workspace = true }
+athenna-queue = { workspace = true }
+
+
+[lints]
+workspace = true

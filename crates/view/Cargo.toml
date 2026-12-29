@@ -1,0 +1,31 @@
+[package]
+name = "athenna-view"
+description = "Render HTML templates."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-ioc = { workspace = true }
+icu_collator = { workspace = true }
+icu_locale_core = { workspace = true }
+indexmap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

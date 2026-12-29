@@ -1,0 +1,26 @@
+[package]
+name = "athenna-queue"
+description = "Queues, jobs and workers."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+database = ["dep:athenna-database"]
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-ioc = { workspace = true }
+athenna-logger = { workspace = true }
+athenna-database = { workspace = true, optional = true }
+
+
+[lints]
+workspace = true

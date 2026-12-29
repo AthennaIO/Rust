@@ -1,0 +1,52 @@
+[package]
+name = "athenna-logger"
+description = "Logging to stdout, files and external services."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The driver `slack`, which posts each log to an incoming webhook of Slack.
+slack = ["webhook"]
+# The driver `discord`, which posts each log to a webhook of Discord.
+discord = ["webhook"]
+# The driver `telegram`, which sends each log to a chat of Telegram.
+telegram = ["webhook"]
+# What the three drivers above share: the HTTP client and a thread that sends the logs.
+webhook = ["athenna-common/http-client", "dep:tokio"]
+# The driver `otel`, which sends each log to the logs of OpenTelemetry, and the ids of the
+# trace and the span in the JSON of each log.
+otel = ["dep:opentelemetry"]
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-ioc = { workspace = true }
+gethostname = { workspace = true }
+opentelemetry = { workspace = true, optional = true }
+regex = { workspace = true, features = ["unicode-case", "unicode-perl"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time", "net"], optional = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-log = { workspace = true }
+
+[dev-dependencies]
+athenna-common = { workspace = true, features = ["http-client", "testing"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+log = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

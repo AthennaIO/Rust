@@ -1,0 +1,2040 @@
+[
+  {
+    "template": "{{ missing }}",
+    "data": {},
+    "output": "undefined"
+  },
+  {
+    "template": "{{ nothing }}",
+    "data": {
+      "nothing": null
+    },
+    "output": "null"
+  },
+  {
+    "template": "{{ undefined }}",
+    "data": {},
+    "output": "undefined"
+  },
+  {
+    "template": "{{ null }}",
+    "data": {},
+    "output": "null"
+  },
+  {
+    "template": "{{ true }}|{{ false }}",
+    "data": {},
+    "output": "true|false"
+  },
+  {
+    "template": "{{ 0 }}|{{ -0 }}|{{ 1.5 }}|{{ 1e21 }}|{{ 1e-7 }}|{{ 123456789012 }}",
+    "data": {},
+    "output": "0|0|1.5|1e+21|1e-7|123456789012"
+  },
+  {
+    "template": "{{ 0.1 + 0.2 }}|{{ 10 / 3 }}|{{ 7 % 3 }}|{{ 2 ** 10 }}|{{ 1 / 0 }}|{{ 0 / 0 }}",
+    "data": {},
+    "output": "0.30000000000000004|3.3333333333333335|1|1024|Infinity|NaN"
+  },
+  {
+    "template": "{{ big }}",
+    "data": {
+      "big": 9007199254740992
+    },
+    "output": "9007199254740992"
+  },
+  {
+    "template": "{{ [1, 2] }}|{{ [] }}|{{ [null, 1] }}|{{ { a: 1 } }}",
+    "data": {},
+    "error": "\"LabeledStatement\" is not supported"
+  },
+  {
+    "template": "{{{ [1, [2, 3]] }}}|{{{ { a: 1 } }}}|{{{ null }}}|{{{ missing }}}",
+    "data": {},
+    "error": "\"LabeledStatement\" is not supported"
+  },
+  {
+    "template": "{{ 'a' + 1 }}|{{ 1 + '2' }}|{{ 1 + 2 + '3' }}|{{ '3' * '4' }}|{{ 'a' - 1 }}|{{ true + 1 }}|{{ null + 1 }}|{{ [1] + [2] }}",
+    "data": {},
+    "output": "a1|12|33|12|NaN|2|1|12"
+  },
+  {
+    "template": "{{ 1 == '1' }}|{{ 1 === '1' }}|{{ null == undefined }}|{{ null === undefined }}|{{ 0 == '' }}|{{ NaN == NaN }}",
+    "data": {},
+    "output": "true|false|true|false|true|false"
+  },
+  {
+    "template": "{{ [] ? 'y' : 'n' }}|{{ {} ? 'y' : 'n' }}|{{ '' ? 'y' : 'n' }}|{{ '0' ? 'y' : 'n' }}|{{ 0 ? 'y' : 'n' }}",
+    "data": {},
+    "error": "Unexpected token "
+  },
+  {
+    "template": "{{ value }}",
+    "data": {
+      "value": "<a href=\"x\">&'\"`=/"
+    },
+    "output": "&lt;a href=&quot;x&quot;&gt;&amp;&#x27;&quot;&#x60;=/"
+  },
+  {
+    "template": "{{{ value }}}",
+    "data": {
+      "value": "<b>Ana & Lima</b>"
+    },
+    "output": "<b>Ana & Lima</b>"
+  },
+  {
+    "template": "{{ 'é😀'.length }}|{{ '😀abc'.slice(1) }}|{{ 'Ana Lima'.split(' ') }}|{{ 'ana'.toUpperCase() }}",
+    "data": {},
+    "output": "3|�abc|Ana,Lima|ANA"
+  },
+  {
+    "template": "{{ items.join(', ') }}|{{ items.length }}|{{ items[0] }}|{{ items[9] }}|{{ items.includes(2) }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "1, 2, 3|3|1|undefined|true"
+  },
+  {
+    "template": "{{ typeof x }}|{{ typeof items }}|{{ typeof name }}|{{ !items.length }}|{{ !!name }}",
+    "data": {
+      "items": [],
+      "name": "Ana"
+    },
+    "output": "undefined|object|string|true|true"
+  },
+  {
+    "template": "{{ a ?? 'b' }}|{{ c ?? 'd' }}|{{ user?.name }}|{{ user?.address?.city }}",
+    "data": {
+      "a": 0,
+      "c": null
+    },
+    "output": "0|d|undefined|undefined"
+  },
+  {
+    "template": "{{ `Café for ${name}!` }}|{{ name.length > 2 && name }}|{{ name || \"x\" }}|{{ empty || \"x\" }}",
+    "data": {
+      "name": "Ana",
+      "empty": ""
+    },
+    "output": "Café for Ana!|Ana|Ana|x"
+  },
+  {
+    "template": "{{ user.name }}",
+    "data": {},
+    "error": "Cannot read properties of undefined (reading 'name')"
+  },
+  {
+    "template": "@if(items.length)\nhas\n@elseif(name)\nname\n@else\nnone\n@end",
+    "data": {
+      "items": [],
+      "name": "Ana"
+    },
+    "output": "name"
+  },
+  {
+    "template": "@each((item, index) in items){{ index }}:{{ item }} @end",
+    "data": {
+      "items": [
+        "a",
+        "b"
+      ]
+    },
+    "error": "Unexpected token \"{{ index }}:{{ item }} @end\""
+  },
+  {
+    "template": "@each((value, key) in user){{ key }}={{ value }} @end",
+    "data": {
+      "user": {
+        "name": "Ana",
+        "age": 30
+      }
+    },
+    "error": "Unexpected token \"{{ key }}={{ value }} @end\""
+  },
+  {
+    "template": "@each(item in items){{ item }}@else\nempty\n@end",
+    "data": {
+      "items": []
+    },
+    "error": "Unexpected token \"{{ item }}@else\""
+  },
+  {
+    "template": "@each(item in items){{ item }}@end",
+    "data": {
+      "items": null
+    },
+    "error": "Unexpected token \"{{ item }}@end\""
+  },
+  {
+    "template": "@each(item in \"abc\"){{ item }},@end",
+    "data": {},
+    "error": "Unexpected token \"{{ item }},@end\""
+  },
+  {
+    "template": "@each(item in 3){{ item }},@end",
+    "data": {},
+    "error": "Unexpected token \"{{ item }},@end\""
+  },
+  {
+    "template": "@unless(name)\nno name\n@end",
+    "data": {
+      "name": ""
+    },
+    "output": "no name"
+  },
+  {
+    "template": "{{ items.map(item => item * 2) }}|{{ items.filter(i => i > 1).length }}|{{ items.find(i => i === 2) }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "2,4,6|2|2"
+  },
+  {
+    "template": "{{ price.toFixed(2) }}|{{ String(price) }}|{{ Number(\"4\") + 1 }}|{{ JSON.stringify(user) }}",
+    "data": {
+      "price": 1.005,
+      "user": {
+        "a": 1
+      }
+    },
+    "output": "1.00|1.005|5|{&quot;a&quot;:1}"
+  },
+  {
+    "template": "{{ Math.max(1, 2) }}|{{ Object.keys(user) }}|{{ Array.isArray(items) }}",
+    "data": {
+      "user": {
+        "a": 1,
+        "b": 2
+      },
+      "items": []
+    },
+    "output": "2|a,b|true"
+  },
+  {
+    "template": "{{ truncate(\"Ana Lima Souza\", 8) }}|{{ excerpt(\"<p>Ana Lima Souza</p>\", 8) }}|{{ camelCase(\"ana lima\") }}|{{ html.escape(\"<b>\") }}|{{{ html.safe(\"<b>\") }}}",
+    "data": {},
+    "output": "Ana Lima...|Ana Lima...|anaLima|&amp;lt;b&amp;gt;|[object Object]"
+  },
+  {
+    "template": "{{ $filename }}|{{ typeof $context }}|{{ typeof state }}|{{ typeof globalThis }}|{{ typeof process }}",
+    "data": {},
+    "output": "eval.edge|object|object|object|object"
+  },
+  {
+    "template": "line 1\n{{ a }}~\nline 3\n@if(true)~\nx\n@end",
+    "data": {
+      "a": 1
+    },
+    "output": "line 1\n1~\nline 3x"
+  },
+  {
+    "template": "@let(total = items.length * 2){{ total }}@assign(total = total + 1)|{{ total }}",
+    "data": {
+      "items": [
+        1,
+        2
+      ]
+    },
+    "error": "Unexpected token \"{{ total }}@assign(total = total + 1)|{{ total }}\""
+  },
+  {
+    "template": "@let({ name, ...rest } = user){{ name }}-{{ JSON.stringify(rest) }}",
+    "data": {
+      "user": {
+        "name": "Ana",
+        "age": 30,
+        "city": "Lima"
+      }
+    },
+    "error": "Unexpected token \"{{ name }}-{{ JSON.stringify(rest) }}\""
+  },
+  {
+    "template": "@each((item, index) in items)\n{{ index }}:{{ item }}\n@end",
+    "data": {
+      "items": [
+        "a",
+        "b"
+      ]
+    },
+    "output": "0:a\n1:b"
+  },
+  {
+    "template": "@each((value, key) in user)\n{{ key }}={{ value }}\n@end",
+    "data": {
+      "user": {
+        "name": "Ana",
+        "age": 30
+      }
+    },
+    "output": "name=Ana\nage=30"
+  },
+  {
+    "template": "@each(item in items)\n{{ item }}\n@else\nempty\n@end",
+    "data": {
+      "items": []
+    },
+    "output": "empty"
+  },
+  {
+    "template": "@each(item in items)\n{{ item }}\n@end",
+    "data": {
+      "items": null
+    },
+    "output": ""
+  },
+  {
+    "template": "@each(item in \"abc\")\n{{ item }}\n@end",
+    "data": {},
+    "output": "a\nb\nc"
+  },
+  {
+    "template": "@each(item in 3)\n{{ item }}\n@end",
+    "data": {},
+    "output": ""
+  },
+  {
+    "template": "@each(item in items)\n{{ item }}\n@end\nafter",
+    "data": {
+      "items": [
+        1,
+        2
+      ]
+    },
+    "output": "1\n2\nafter"
+  },
+  {
+    "template": "@let(total = items.length * 2)\n{{ total }}\n@assign(total = total + 1)\n{{ total }}",
+    "data": {
+      "items": [
+        1,
+        2
+      ]
+    },
+    "output": "45"
+  },
+  {
+    "template": "@let({ name, ...rest } = user)\n{{ name }}-{{ JSON.stringify(rest) }}",
+    "data": {
+      "user": {
+        "name": "Ana",
+        "age": 30,
+        "city": "Lima"
+      }
+    },
+    "output": "Ana-{&quot;age&quot;:30,&quot;city&quot;:&quot;Lima&quot;}"
+  },
+  {
+    "template": "{{ [1, 2] }}",
+    "data": {},
+    "output": "1,2"
+  },
+  {
+    "template": "{{ [] }}",
+    "data": {},
+    "output": ""
+  },
+  {
+    "template": "{{{ [1, [2, 3]] }}}",
+    "data": {},
+    "output": "1,2,3"
+  },
+  {
+    "template": "{{ ({ a: 1 }) }}",
+    "data": {},
+    "output": "[object Object]"
+  },
+  {
+    "template": "{{{ missing }}}|{{{ null }}}",
+    "data": {},
+    "output": "undefined|null"
+  },
+  {
+    "template": "{{ [] ? 'y' : 'n' }}",
+    "data": {},
+    "output": "y"
+  },
+  {
+    "template": "{{ ({}) ? 'y' : 'n' }}",
+    "data": {},
+    "output": "y"
+  },
+  {
+    "template": "{{ '' ? 'y' : 'n' }}|{{ '0' ? 'y' : 'n' }}|{{ 0 ? 'y' : 'n' }}",
+    "data": {},
+    "output": "n|y|n"
+  },
+  {
+    "template": "{{ user }}",
+    "data": {
+      "user": {
+        "name": "Ana"
+      }
+    },
+    "output": "[object Object]"
+  },
+  {
+    "template": "{{ items }}",
+    "data": {
+      "items": [
+        {
+          "a": 1
+        },
+        2
+      ]
+    },
+    "output": "[object Object],2"
+  },
+  {
+    "template": "@if(a)\nA\n@elseif(b)\nB\n@end\nend",
+    "data": {
+      "a": false,
+      "b": true
+    },
+    "output": "B\nend"
+  },
+  {
+    "template": "Dear {{ name }},\n\n@if(items.length)\nYou have {{ items.length }} items in your café order.\n@end\nSee you soon",
+    "data": {
+      "name": "Ana",
+      "items": [
+        1
+      ]
+    },
+    "output": "Dear Ana,\n\nYou have 1 items in your café order.\nSee you soon"
+  },
+  {
+    "template": "{{-- note --}}\nx\n{{-- \nmulti\n--}}\ny",
+    "data": {},
+    "output": "x\n\ny"
+  },
+  {
+    "template": "@{{ name }}|@@if(x)",
+    "data": {
+      "name": "Ana"
+    },
+    "output": "{{ name }}|@@if(x)"
+  },
+  {
+    "template": "{{ name.replace('a', 'o') }}|{{ name.toLowerCase().includes('ana') }}|{{ name.at(-1) }}|{{ name.startsWith('A') }}",
+    "data": {
+      "name": "Ana"
+    },
+    "output": "Ano|true|a|true"
+  },
+  {
+    "template": "{{ 5 > 3 }}|{{ 'b' > 'a' }}|{{ '10' > '9' }}|{{ 10 > '9' }}|{{ null > -1 }}",
+    "data": {},
+    "output": "true|true|false|true|true"
+  },
+  {
+    "template": "{{ count }}|{{ count + 1 }}|{{ ratio }}",
+    "data": {
+      "count": 3,
+      "ratio": 0.5
+    },
+    "output": "3|4|0.5"
+  },
+  {
+    "template": "@each(item in items)\n@assign(last = item)\n@end\n{{ last }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "\n\n3"
+  },
+  {
+    "template": "@each(item in items)\n@let(inner = item)\n@end\n{{ inner }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "\n\nundefined"
+  },
+  {
+    "template": "@let(total = 0)\n@each(item in items)\n@assign(total = total + item)\n@end\n{{ total }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "\n\n6"
+  },
+  {
+    "template": "@each((value, key) in obj)\n{{ key }}\n@end",
+    "data": {
+      "obj": {
+        "2": 1,
+        "10": 1,
+        "b": 1,
+        "a": 1
+      }
+    },
+    "output": "2\n10\nb\na"
+  },
+  {
+    "template": "{{ Object.keys({ b: 1, 10: 1, 2: 1 }).join() }}",
+    "data": {},
+    "output": "2,10,b"
+  },
+  {
+    "template": "{{{ html.safe('<b>') }}}|{{ html.safe('<b>') }}|{{ 'a' + html.safe('<b>') }}",
+    "data": {},
+    "output": "[object Object]|<b>|a[object Object]"
+  },
+  {
+    "template": "{{ html.escape('<b>') }}|{{{ html.escape('<b>') }}}",
+    "data": {},
+    "output": "&amp;lt;b&amp;gt;|&lt;b&gt;"
+  },
+  {
+    "template": "@let(f = (n) => n <= 0 ? 0 : n + f(n - 1))\n{{ f(4) }}",
+    "data": {},
+    "output": "10"
+  },
+  {
+    "template": "{{ [3, 1, 10, 2].sort() }}|{{ [3, 1, 10, 2].sort((a, b) => a - b) }}|{{ ['b', 'a'].reverse() }}",
+    "data": {},
+    "output": "1,10,2,3|1,2,3,10|a,b"
+  },
+  {
+    "template": "{{ [1, [2, [3]]].join('-') }}|{{ [null, undefined, 1].join() }}|{{ [1,2,3].indexOf(2) }}|{{ [1,2,3].slice(-2) }}",
+    "data": {},
+    "output": "1-2,3|,,1|1|2,3"
+  },
+  {
+    "template": "{{ 'abc'.padStart(5, '-') }}|{{ 'a-b-c'.split('-', 2) }}|{{ 'abc'.substring(2, 0) }}|{{ '  x '.trim() }}|{{ 'aXbX'.replaceAll('X', '$&$&') }}",
+    "data": {},
+    "output": "--abc|a,b|ab|x|aXXbXX"
+  },
+  {
+    "template": "{{ (1234.5).toFixed(1) }}|{{ (255).toString(16) }}|{{ Math.round(-2.5) }}|{{ Math.round(2.5) }}|{{ parseInt('42px') }}|{{ parseFloat('3.5e2x') }}",
+    "data": {},
+    "output": "1234.5|ff|-2|3|42|350"
+  },
+  {
+    "template": "{{ JSON.stringify({ a: [1, 'x', null, undefined], b: undefined, c: 1.5 }) }}",
+    "data": {},
+    "output": "{&quot;a&quot;:[1,&quot;x&quot;,null,null],&quot;c&quot;:1.5}"
+  },
+  {
+    "template": "{{{ JSON.stringify({ a: 1, b: [1, 2] }, null, 2) }}}",
+    "data": {},
+    "output": "{\n  \"a\": 1,\n  \"b\": [\n    1,\n    2\n  ]\n}"
+  },
+  {
+    "template": "{{ items.reduce((sum, item) => sum + item, 0) }}|{{ items.some(i => i > 2) }}|{{ items.every(i => i > 0) }}|{{ items.findIndex(i => i === 2) }}|{{ items.includes(3) }}",
+    "data": {
+      "items": [
+        1,
+        2,
+        3
+      ]
+    },
+    "output": "6|true|true|1|true"
+  },
+  {
+    "template": "{{ String(null) }}|{{ Number('12') + 1 }}|{{ Boolean('') }}|{{ isNaN('x') }}|{{ encodeURIComponent('a b&c/é') }}",
+    "data": {},
+    "output": "null|13|false|true|a%20b%26c%2F%C3%A9"
+  },
+  {
+    "template": "{{ Object.entries({ a: 1 }) }}|{{ Object.values({ a: 1, b: 2 }) }}|{{ Array.from('abc') }}|{{ [1, [2, [3]]].flat() }}",
+    "data": {},
+    "output": "a,1|1,2|a,b,c|1,2,3"
+  },
+  {
+    "template": "{{ 'Ana'.at(5) }}|{{ 'Ana'[5] }}|{{ 'Ana'.charAt(5) }}|{{ 'Ana'.indexOf('n') }}|{{ 'Ana'.concat('!', 1) }}|{{ 'ab'.repeat(2) }}",
+    "data": {},
+    "output": "undefined|undefined||1|Ana!1|abab"
+  },
+  {
+    "template": "{{ user.missing?.deep }}|{{ user.fn?.() }}|{{ user?.['name'] }}",
+    "data": {
+      "user": {
+        "name": "Ana"
+      }
+    },
+    "output": "undefined|undefined|Ana"
+  },
+  {
+    "template": "{{ user.name.foo() }}",
+    "data": {
+      "user": {
+        "name": "Ana"
+      }
+    },
+    "error": "user.name.foo is not a function"
+  },
+  {
+    "template": "{{ missing() }}",
+    "data": {},
+    "error": "missing is not a function"
+  },
+  {
+    "template": "{{ 1 + }}",
+    "data": {},
+    "error": "Unexpected token "
+  },
+  {
+    "template": "{{ `a${1 + 1}b` }}|{{ typeof missing }}|{{ void 0 }}|{{ 'x' in { x: 1 } }}|{{ 7 % 3 }}|{{ -7 % 3 }}|{{ 2 ** 10 }}",
+    "data": {},
+    "output": "a2b|undefined|undefined|true|1|-1|1024"
+  },
+  {
+    "template": "{{ await 5 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "5"
+  },
+  {
+    "template": "{{ await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ await user.name }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "Ana"
+  },
+  {
+    "template": "{{ -await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "-2"
+  },
+  {
+    "template": "{{ !await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "false"
+  },
+  {
+    "template": "{{ typeof await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "number"
+  },
+  {
+    "template": "{{ await await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ await -n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "-2"
+  },
+  {
+    "template": "{{ await n + 1 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "3"
+  },
+  {
+    "template": "{{ n * await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "4"
+  },
+  {
+    "template": "{{ await nothing }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "null"
+  },
+  {
+    "template": "{{ 'x' + await n }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "x2"
+  },
+  {
+    "template": "{{ a ? await n : 0 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ [await n, await user.name] }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2,Ana"
+  },
+  {
+    "template": "{{ ({ a: await n }).a }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ `${await n}` }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ await list.length }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ (await list).length }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ await\nn }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "2"
+  },
+  {
+    "template": "{{ await n ** 2 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ (await n) ** 2 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "4"
+  },
+  {
+    "template": "{{ -n ** 2 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ (-n) ** 2 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "output": "4"
+  },
+  {
+    "template": "{{ typeof n ** 2 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ list.map(x => await x) }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ list.map(x => `${await x}`) }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ ((a = await n) => a)() }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Await expression cannot be a default value"
+  },
+  {
+    "template": "{{ await }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ await = 1 }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ await.x }}",
+    "data": {
+      "n": 2,
+      "user": {
+        "name": "Ana"
+      },
+      "list": [
+        1,
+        2
+      ],
+      "a": true,
+      "nothing": null
+    },
+    "error": "Unexpected token"
+  },
+  {
+    "template": "{{ 'a'.trim().length }}",
+    "data": {},
+    "output": "3"
+  },
+  {
+    "template": "{{ Number('1') }}",
+    "data": {},
+    "output": "NaN"
+  },
+  {
+    "template": "{{ parseInt('1') }}",
+    "data": {},
+    "output": "NaN"
+  },
+  {
+    "template": "{{ parseFloat('1') }}",
+    "data": {},
+    "output": "NaN"
+  },
+  {
+    "template": "{{ 'a'.trimStart().length }}",
+    "data": {},
+    "output": "2"
+  },
+  {
+    "template": "{{ 'a'.trimEnd().length }}",
+    "data": {},
+    "output": "2"
+  },
+  {
+    "template": "{{ 1+ 1 }}",
+    "data": {},
+    "error": "Unexpected character '' "
+  },
+  {
+    "template": "{{ 1 # 2 }}",
+    "data": {},
+    "error": "Unexpected character '#' "
+  },
+  {
+    "template": "{{ list.includes(1, 1) }}|{{ list.includes(1, 5) }}|{{ list.includes(3, -3) }}|{{ list.includes(1, -1) }}|{{ list.includes(1, -99) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ]
+    },
+    "output": "true|false|true|true|true"
+  },
+  {
+    "template": "{{ list.indexOf(2, 2) }}|{{ list.indexOf(2, -1) }}|{{ list.indexOf(1, -2) }}|{{ list.indexOf(2, 9) }}|{{ list.indexOf(2, \"x\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ]
+    },
+    "output": "3|-1|4|-1|1"
+  },
+  {
+    "template": "{{ list.lastIndexOf(2, 2) }}|{{ list.lastIndexOf(2, -3) }}|{{ list.lastIndexOf(1, -99) }}|{{ list.lastIndexOf(1, 99) }}|{{ list.lastIndexOf(1, -1) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ]
+    },
+    "output": "1|1|-1|4|4"
+  },
+  {
+    "template": "{{ [0 / 0, 1].includes(NaN, 0) }}|{{ [0 / 0].indexOf(NaN) }}|{{ words.lastIndexOf(\"a\", 1) }}|{{ words.indexOf(\"a\", 1.5) }}|{{ words.includes(\"b\", undefined) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ]
+    },
+    "output": "true|-1|0|2|true"
+  },
+  {
+    "template": "@each(x in four)\n{{ x }}{{ four.pop() ? \"\" : \"\" }}\n@end",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": "1\n2"
+  },
+  {
+    "template": "{{ four.map(x => four.pop()) }}|{{ four }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": "4,3,,|1,2"
+  },
+  {
+    "template": "{{ four.filter(x => four.pop()) }}|{{ four }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": "1,2|1,2"
+  },
+  {
+    "template": "{{ four.find(x => (four.pop(), false)) }}|{{ four.findIndex(x => x === undefined) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": "undefined|-1"
+  },
+  {
+    "template": "{{ four.some(x => (four.pop(), x === undefined)) }}|{{ four }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": "false|1,2"
+  },
+  {
+    "template": "{{ text.endsWith(\"X\", 2) }}|{{ text.endsWith(\"b\", 3) }}|{{ text.endsWith(\"a\", -1) }}|{{ text.endsWith(\"\", 0) }}|{{ text.endsWith(\"X\", \"x\") }}|{{ text.endsWith(\"X\", 99) }}|{{ text.endsWith(\"X\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "true|true|false|true|false|true|true"
+  },
+  {
+    "template": "{{ text.lastIndexOf(\"X\", 2) }}|{{ text.lastIndexOf(\"X\", 0) }}|{{ text.lastIndexOf(\"a\", -5) }}|{{ text.lastIndexOf(\"X\", \"x\") }}|{{ text.lastIndexOf(\"X\") }}|{{ text.lastIndexOf(\"X\", 99) }}|{{ text.lastIndexOf(\"\") }}|{{ text.lastIndexOf(\"\", 2) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "1|-1|0|7|7|7|8|2"
+  },
+  {
+    "template": "{{ aaa.lastIndexOf(\"aa\", 1) }}|{{ aaa.lastIndexOf(\"aa\", 0) }}|{{ emo.lastIndexOf(\"😀\", 0) }}|{{ emo.lastIndexOf(\"😀\", 1) }}|{{ emo.lastIndexOf(\"X\", 2) }}|{{ emo.endsWith(\"😀\", 3) }}|{{ emo.startsWith(\"X\", 3) }}|{{ text.startsWith(\"X\", 1) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "1|0|-1|1|-1|true|true|true"
+  },
+  {
+    "template": "{{ emo.endsWith(\"😀\", 2) }}|{{ emo.endsWith(\"a\", 2) }}|{{ emo.endsWith(\"😀\", 4) }}|{{ emo.lastIndexOf(\"😀\", 2) }}|{{ emo.lastIndexOf(\"a\", 2) }}|{{ emo.includes(\"X\", 2) }}|{{ emo.indexOf(\"X\", 2) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "false|false|false|1|0|true|3"
+  },
+  {
+    "template": "{{ emo.endsWith(\"\", 2) }}|{{ emo.endsWith(\"\", 1) }}|{{ emo.lastIndexOf(\"\", 2) }}|{{ emo.lastIndexOf(\"X\", -1) }}|{{ emo.endsWith(\"a😀\", 3) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "true|true|2|-1|true"
+  },
+  {
+    "template": "{{ emo.indexOf(\"\", 2) }}|{{ emo.indexOf(\"\", 9) }}|{{ emo.indexOf(\"\") }}|{{ emo.lastIndexOf(\"\", 9) }}|{{ emo.lastIndexOf(\"\", -3) }}|{{ emo.startsWith(\"\", 2) }}|{{ emo.includes(\"\", 2) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "2|4|0|4|0|true|true"
+  },
+  {
+    "template": "{{ emo.at(1) === emo[1] }}|{{ emo.at(-1) }}|{{ emo.at(-9) }}|{{ emo.at(\"x\") }}|{{ emo.charAt(3) }}|{{ emo.charAt(-1) }}|{{ emo.charAt(1.7) === emo[1] }}|{{ emo.charCodeAt(1) }}|{{ emo.charCodeAt() }}|{{ emo.charCodeAt(9) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "true|X|undefined|a|X||true|55357|97|NaN"
+  },
+  {
+    "template": "{{ emo.concat(1, [2, 3], null) }}|{{ text.includes(\"X\", -5) }}|{{ text.includes(\"a\", 5) }}|{{ emo.includes(\"X\", 3) }}|{{ emo.includes(\"X\", 4) }}|{{ text.indexOf(\"X\", -1) }}|{{ text.indexOf(\"X\", \"2\") }}|{{ text.indexOf(\"X\", 2.9) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "a😀X12,3null|true|false|true|false|1|3|3"
+  },
+  {
+    "template": "{{ \"a\".localeCompare(\"B\") }}|{{ \"b\".localeCompare(\"a\") }}|{{ \"a\".localeCompare(\"a\") }}|{{ \"é\".localeCompare(\"f\") }}|{{ \"a\".localeCompare(\"á\") }}|{{ \"Z\".localeCompare(\"a\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "-1|1|0|-1|-1|1"
+  },
+  {
+    "template": "{{ emo.padStart(6, \"-\") }}|{{ emo.padEnd(6, \"😀\") }}|{{ emo.padStart(2) }}|{{ emo.padEnd(7) }}|{{ emo.padStart(6, \"\") }}|{{ emo.padStart(\"6\", 12) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "--a😀X|a😀X😀|a😀X|a😀X   |a😀X|12a😀X"
+  },
+  {
+    "template": "{{ emo.startsWith(\"😀\", 1) }}|{{ emo.startsWith(\"X\", 2) }}|{{ emo.startsWith(\"a\", -3) }}|{{ (1.005).toFixed(2) }}|{{ (255).toString(16) }}|{{ (255).toString(2) }}|{{ (0.5).toString(3) }}|{{ (12.5).toFixed() }}|{{ (-1.5).toFixed(0) }}|{{ (2.5).toFixed(0) }}|{{ (1e21).toFixed(2) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "true|false|true|1.00|ff|11111111|0.1111111111111111111111111111111112|13|-2|3|1e+21"
+  },
+  {
+    "template": "{{ list.at(-1) }}|{{ list.at(\"1\") }}|{{ list.concat(4, [5, [6]]) }}|{{ [1, [2, [3, [4]]]].flat() }}|{{ [1, [2, [3, [4]]]].flat(2).length }}|{{ [1, [2, [3, [4]]]].flat(Infinity).length }}|{{ [1, [2]].flat(0).length }}|{{ list.flatMap((x, i) => [x, i]) }}|{{ list.map((x, i, all) => all.length + i) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "1|2|1,2,3,2,1,4,5,6|1,2,3,4|4|4|2|1,0,2,1,3,2,2,3,1,4|5,6,7,8,9"
+  },
+  {
+    "template": "{{ list.lastIndexOf(2, -2) }}|{{ list.lastIndexOf(1, 0) }}|{{ list.lastIndexOf(9) }}|{{ list.reduce((a, b) => a + b) }}|{{ list.reduce((a, b) => a + b, \"s\") }}|{{ list.reduce((a, b, i) => a + i, 0) }}|{{ list.slice(1, -1) }}|{{ list.slice(-2, 9) }}|{{ list.join(\"\") }}|{{ list.join(null) }}|{{ words.join(1) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "3|0|-1|9|s12321|10|2,3,2|2,1|12321|1null2null3null2null1|a1b1a"
+  },
+  {
+    "template": "{{ list.find((x, i) => i === 2) }}|{{ list.findIndex((x, i, all) => all[i] === 2) }}|{{ list.findLast(x => x < 3) }}|{{ list.findLastIndex(x => x === 2) }}|{{ list.filter((x, i) => i % 2) }}|{{ list.every((x, i) => i < 5) }}|{{ list.some((x, i) => i > 3) }}|{{ list.findLast((x, i) => i < 2) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "3|1|1|3|2,2|true|true|2"
+  },
+  {
+    "template": "{{ [3, 1, 2].sort() }}|{{ [3, 1, 10, 2].sort() }}|{{ [3, 1, 10, 2].sort((a, b) => a - b) }}|{{ [1, 2].push(3, 4) }}|{{ [1, 2].unshift(0, -1) }}|{{ [1, 2, 3].reverse() }}|{{ [].pop() }}|{{ [].shift() }}|{{ [\"b\", \"a\", \"B\"].sort() }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "1,2,3|1,10,2,3|1,2,3,10|4|4|3,2,1|undefined|undefined|B,a,b"
+  },
+  {
+    "template": "{{ [].reduce((a, b) => a + b) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "error": "Reduce of empty array with no initial value"
+  },
+  {
+    "template": "{{ emo.toString(2) }}|{{ list.toString(2) }}|{{ true.toString(2) }}|{{ emo.trim(1) }}|{{ emo.toUpperCase(\"tr\") }}|{{ list.slice(\"1\", \"3\") }}|{{ list.at(1.9) }}|{{ list.includes(2, \"x\") }}|{{ list.indexOf(2, null) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "a😀X|1,2,3,2,1|true|a😀X|A😀X|2,3|2|true|1"
+  },
+  {
+    "template": "{{ emo.repeat(2) }}|{{ emo.repeat(\"2\") }}|{{ emo.repeat(0) }}|{{ text.replace(\"X\", \"$&$&\") }}|{{ text.replace(\"X\", \"[$`]\") }}|{{ text.replace(\"X\", \"[$']\") }}|{{ text.replace(\"X\", \"$$\") }}|{{ text.replaceAll(\"X\", \"$&-\") }}|{{ text.replace(\"\", \"_\") }}|{{ aaa.replaceAll(\"\", \"_\") }}|{{ text.replace(\"X\", \"$1$<a>\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "a😀Xa😀X|a😀Xa😀X||aXXbXa😀X|a[a]bXa😀X|a[bXa😀X]bXa😀X|a$bXa😀X|aX-bX-a😀X-|_aXbXa😀X|_a_a_a_|a$1$&lt;a&gt;bXa😀X"
+  },
+  {
+    "template": "{{ emo.slice(1, 3) === \"😀\" }}|{{ emo.slice(-3) === emo.slice(1) }}|{{ emo.slice(2, 1) }}|{{ emo.substring(3, 1) === \"😀\" }}|{{ emo.substring(-1, 1) }}|{{ emo.substring(1) === \"😀X\" }}|{{ text.split(\"X\", 2) }}|{{ text.split(\"X\", 0).length }}|{{ text.split(\"X\", -1) }}|{{ emo.split(\"\", 2).length }}|{{ text.split(undefined, 1) }}|{{ text.split(\"X\", \"2\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "true|true||true|a|true|a,b|0|a,b,a😀,|2|aXbXa😀X|a,b"
+  },
+  {
+    "template": "{{ text.split(undefined, 0).length }}|{{ text.split(\"X\", 4294967297) }}|{{ text.split(\"X\", -4294967295) }}|{{ text.split(\"X\", NaN).length }}|{{ text.split(\"X\", Infinity).length }}|{{ text.split(\"X\", 1.9) }}|{{ (1e300).toString(36).length }}|{{ (-255.5).toString(16) }}|{{ (0.1).toString(2) }}|{{ (2 ** 60).toString(2).length }}|{{ (123.456).toString(36) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "0|a|a|0|0|a|193|-ff.8|0.0001100110011001100110011001100110011001100110011001101|61|3f.gez4w97ry"
+  },
+  {
+    "template": "{{ (1e300).toString(36) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "fhgyjdfcg7s00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+    "template": "{{ (2 ** 53 + 2).toString(16) }}|{{ (2 ** 53 + 2).toString(3) }}|{{ (1e21).toString(7) }}|{{ (2 ** 60 + 2 ** 10).toString(2) }}|{{ (123456789012345680000).toString(36) }}|{{ (-(2 ** 64)).toString(5) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "20000000000002|1121202011211211122211100012101111|5135235413265003022600000|1000000000000000000000000000000000000000000000000010000000000|q1ysz911igw00|-2214220303114400424121140000"
+  },
+  {
+    "template": "{{ \"a2\".localeCompare(\"a10\", undefined, { numeric: true }) }}|{{ \"a\".localeCompare(\"Á\", undefined, { sensitivity: \"base\" }) }}|{{ \"a\".localeCompare(\"b\", \"pt-BR\") }}|{{ \"a2\".localeCompare(\"a10\") }}|{{ \"a\".localeCompare(\"A\", \"en\", { caseFirst: \"upper\" }) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "-1|0|-1|1|1"
+  },
+  {
+    "template": "{{ text.replace(\"X\", m => m.toLowerCase() + \"!\") }}|{{ text.replaceAll(\"X\", (m, i) => i) }}|{{ text.replace(\"b\", (m, i, all) => all.length) }}|{{ aaa.replaceAll(\"a\", () => \"$&\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "ax!bXa😀X|a1b3a😀7|aX8Xa😀X|$&amp;$&amp;$&amp;"
+  },
+  {
+    "template": "{{ [\"Bruno\", \"álvaro\", \"Ágata\", \"ana\", \"Zé\", \"10\", \"9\"].sort((a, b) => a.localeCompare(b)) }}|{{ [\"a10\", \"a9\", \"A9\"].sort((a, b) => a.localeCompare(b, [\"pt-BR\", \"en\"], { numeric: true, caseFirst: \"upper\" })) }}|{{ \"a-b\".localeCompare(\"ab\", \"en\", { ignorePunctuation: true }) }}|{{ \"a\".localeCompare(\"A\", undefined, { sensitivity: \"case\" }) }}|{{ \"a\".localeCompare(\"á\", undefined, { sensitivity: \"case\" }) }}|{{ \"a\".localeCompare(\"á\", undefined, { sensitivity: \"accent\" }) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "output": "10,9,Ágata,álvaro,ana,Bruno,Zé|A9,a9,a10|0|-1|0|-1"
+  },
+  {
+    "template": "{{ \"a\".localeCompare(\"b\", \"x_y\") }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "error": "Incorrect locale information provided"
+  },
+  {
+    "template": "{{ \"a\".localeCompare(\"b\", undefined, { sensitivity: \"loud\" }) }}",
+    "data": {
+      "list": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "words": [
+        "a",
+        "b",
+        "a"
+      ],
+      "four": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "text": "aXbXa😀X",
+      "aaa": "aaa",
+      "emo": "a😀X"
+    },
+    "error": "Value loud out of range for String.prototype.localeCompare options property sensitivity"
+  }
+]

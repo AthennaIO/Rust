@@ -1,0 +1,21 @@
+[package]
+name = "athenna-cli"
+description = "The athenna command: creates projects and runs the make:* generators."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+athenna-artisan = { workspace = true }
+athenna-view = { workspace = true }
+
+
+[lints]
+workspace = true

@@ -1,0 +1,4 @@
+# nextest runs every test in its own process, so a fake set by one test can
+# never leak into another. See "Global state" in ARCHITECTURE.md.
+[profile.default]
+fail-fast = false

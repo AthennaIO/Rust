@@ -1,0 +1,29 @@
+[package]
+name = "athenna-throttle"
+description = "Respect the rate limits of the APIs you consume."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+athenna-cache = { workspace = true }
+athenna-common = { workspace = true }
+athenna-config = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+# The tests also run against the Redis of the tests, in the port 6382.
+athenna-cache = { workspace = true, features = ["redis"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

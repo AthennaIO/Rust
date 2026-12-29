@@ -1,0 +1,100 @@
+[package]
+name = "athenna"
+description = "The Athenna Framework: every package behind one dependency."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# A feature also turns on the integrations between enabled packages: `http` plus
+# `view` enables `athenna-http/view`. The `?` means "only if it is enabled too".
+#
+# Every package at once, but `test`, which only `[dev-dependencies]` should have.
+full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "core", "database", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry"]
+common = ["dep:athenna-common"]
+# Helpers of `common` that need a larger library.
+csv = ["common", "athenna-common?/csv"]
+yaml = ["common", "athenna-common?/yaml", "athenna-http?/yaml"]
+http-client = ["common", "athenna-common?/http-client"]
+config = ["dep:athenna-config"]
+ioc = ["dep:athenna-ioc"]
+crypt = ["dep:athenna-crypt"]
+# `#[athenna::test]`, the asserts and the mocks: `Type::mock()` and `HttpClient::fake()`.
+# Turn it on only in `[dev-dependencies]`, so a normal build has no mock.
+test = ["dep:athenna-test", "athenna-artisan?/testing", "athenna-http?/testing"]
+logger = ["dep:athenna-logger"]
+# The drivers of `logger` that post to a webhook.
+slack = ["logger", "athenna-logger?/slack"]
+discord = ["logger", "athenna-logger?/discord"]
+telegram = ["logger", "athenna-logger?/telegram"]
+storage = ["dep:athenna-storage"]
+# The driver `s3` of `storage`, for Amazon S3, R2 and MinIO.
+s3 = ["storage", "athenna-storage?/s3"]
+cache = ["dep:athenna-cache"]
+# The store `redis` of `cache`.
+redis = ["cache", "athenna-cache?/redis"]
+# It keeps its counters in a store of `cache`.
+throttle = ["dep:athenna-throttle", "cache"]
+validator = ["dep:athenna-validator"]
+view = ["dep:athenna-view", "athenna-http?/view", "athenna-mail?/view"]
+artisan = ["dep:athenna-artisan", "athenna-http?/artisan"]
+http = ["dep:athenna-http", "validator", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http"]
+# Swagger UI and the OpenAPI document of the routes, at `/docs`.
+swagger = ["http", "athenna-http/swagger"]
+core = ["dep:athenna-core"]
+database = ["dep:athenna-database", "athenna-queue?/database"]
+queue = ["dep:athenna-queue", "athenna-core?/queue"]
+event = ["dep:athenna-event"]
+cron = ["dep:athenna-cron", "athenna-core?/cron"]
+otel = ["dep:athenna-otel", "athenna-logger?/otel"]
+mcp = ["dep:athenna-mcp"]
+vite = ["dep:athenna-vite"]
+mail = ["dep:athenna-mail"]
+resource = ["dep:athenna-resource"]
+sentry = ["dep:athenna-sentry"]
+
+[dependencies]
+athenna-common = { workspace = true, optional = true }
+athenna-config = { workspace = true, optional = true }
+athenna-ioc = { workspace = true, optional = true }
+athenna-crypt = { workspace = true, optional = true }
+athenna-test = { workspace = true, optional = true }
+athenna-logger = { workspace = true, optional = true }
+athenna-storage = { workspace = true, optional = true }
+athenna-cache = { workspace = true, optional = true }
+athenna-throttle = { workspace = true, optional = true }
+athenna-validator = { workspace = true, optional = true }
+athenna-view = { workspace = true, optional = true }
+athenna-artisan = { workspace = true, optional = true }
+athenna-http = { workspace = true, optional = true }
+athenna-core = { workspace = true, optional = true }
+athenna-database = { workspace = true, optional = true }
+athenna-queue = { workspace = true, optional = true }
+athenna-event = { workspace = true, optional = true }
+athenna-cron = { workspace = true, optional = true }
+athenna-otel = { workspace = true, optional = true }
+athenna-mcp = { workspace = true, optional = true }
+athenna-vite = { workspace = true, optional = true }
+athenna-mail = { workspace = true, optional = true }
+athenna-resource = { workspace = true, optional = true }
+athenna-sentry = { workspace = true, optional = true }
+
+[dev-dependencies]
+# For the examples of the guide that wait for something.
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+# Every project has it, for `#[derive(Error)]`.
+thiserror.workspace = true
+# Every project has it, for `#[derive(Serialize, Deserialize)]`.
+serde.workspace = true
+# For the spans of the guide of `logger`.
+tracing.workspace = true
+
+
+[lints]
+workspace = true
