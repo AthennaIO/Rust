@@ -167,9 +167,14 @@ where
 /// Write the headers of security of an answer: the ones of the answer, then of the route,
 /// then of `http.helmet`.
 fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) {
-    let config = Config::get::<HttpConfig>();
-    let config = &config.helmet;
+    let section = Config::get::<HttpConfig>();
+    let config = &section.helmet;
     let (own, nonce) = response.security();
+
+    if own.is_none() && route.is_none() && nonce.is_none() && !config.nonces(None) {
+        return helmet::write_default(headers, &section);
+    }
+
     let helmet = match (own, route) {
         (Some(mut own), Some(route)) => {
             own.inherit(route);

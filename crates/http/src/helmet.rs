@@ -1,11 +1,13 @@
 //! The headers of security of each answer, in `http.helmet`, and the ones of a route.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use athenna_config::Section;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
-use crate::config::HttpHelmet;
+use crate::config::{HttpConfig, HttpHelmet};
 
 /// A `Content-Security-Policy`: where the page may load scripts, styles, images and the
 /// rest from.
@@ -516,6 +518,38 @@ impl HttpHelmet {
             .and_then(|route| route.enable_csp_nonces)
             .unwrap_or(self.enable_csp_nonces)
     }
+}
+
+thread_local! {
+    /// The headers of `http.helmet`, ready to copy, and the configuration they came from.
+    /// Most answers have only these, and writing them again took a fifth of each request.
+    static READY: RefCell<Option<(Section<HttpConfig>, HeaderMap)>> = const { RefCell::new(None) };
+}
+
+/// Write the headers of `http.helmet`, for an answer whose route changes none of them.
+pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig>) {
+    READY.with_borrow_mut(|ready| {
+        // `Config::set()` makes another section. The one here is alive, so no other has its
+        // address.
+        let is_same = ready
+            .as_ref()
+            .is_some_and(|(from, _)| std::ptr::eq::<HttpConfig>(&**from, &**config));
+
+        if !is_same {
+            let mut values = HeaderMap::new();
+
+            write(&mut values, &config.helmet, None, None);
+            *ready = Some((config.clone(), values));
+        }
+
+        if let Some((_, values)) = ready {
+            for (name, value) in values.iter() {
+                if !headers.contains_key(name) {
+                    headers.insert(name.clone(), value.clone());
+                }
+            }
+        }
+    });
 }
 
 /// Write the headers of security on an answer. A header that the answer already has stays.
