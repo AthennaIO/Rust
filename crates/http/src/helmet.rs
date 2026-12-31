@@ -543,10 +543,10 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
         }
 
         if let Some((_, values)) = ready {
+            headers.reserve(values.len());
+
             for (name, value) in values.iter() {
-                if !headers.contains_key(name) {
-                    headers.insert(name.clone(), value.clone());
-                }
+                headers.entry(name).or_insert_with(|| value.clone());
             }
         }
     });

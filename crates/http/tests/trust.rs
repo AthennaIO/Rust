@@ -242,6 +242,16 @@ async fn in_production_only_the_host_of_the_application_is_answered() {
         assert!(response.header("x-request-id").is_some());
     }
 
+    Config::set("app.url", "https://example.net").unwrap();
+
+    for (host, status) in [("example.net", 200), ("example.com", 400)] {
+        request
+            .get("/ok")
+            .header("Host", host)
+            .await
+            .assert_status_code(status);
+    }
+
     Config::set("http.trusted_hosts", vec!["example.org", "*.example.org"]).unwrap();
 
     request

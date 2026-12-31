@@ -1,6 +1,7 @@
 //! Who a request came from when proxies stand before the server, the hosts that the
 //! application answers, and the id of each request.
 
+use std::cell::RefCell;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -279,6 +280,11 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ID_LENGTH && id.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
+thread_local! {
+    /// The last `APP_URL` and its host, so each request does not read the same URL again.
+    static OWN: RefCell<(String, Option<String>)> = const { RefCell::new((String::new(), None)) };
+}
+
 /// Tell if the application answers a host, as `example.com`. Outside the environments
 /// `local`, `development` and `test`, only the hosts of `http.trusted_hosts` are answered,
 /// or, without it, the host of `APP_URL` and its subdomains.
@@ -297,14 +303,20 @@ pub(crate) fn host_allowed(host: &str) -> bool {
     let host = strip_port(host).trim_end_matches('.').to_ascii_lowercase();
 
     if list.is_empty() {
-        let Some(own) = url::Url::parse(&url)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-        else {
-            return false;
-        };
+        return OWN.with_borrow_mut(|own| {
+            if own.0 != url {
+                let host = url::Url::parse(&url)
+                    .ok()
+                    .and_then(|url| url.host_str().map(str::to_ascii_lowercase));
 
-        return host == own || host.ends_with(&format!(".{own}"));
+                *own = (url, host);
+            }
+
+            own.1.as_deref().is_some_and(|own| {
+                host.strip_suffix(own)
+                    .is_some_and(|before| before.is_empty() || before.ends_with('.'))
+            })
+        });
     }
 
     list.iter().any(|pattern| host_matches(pattern, &host))
