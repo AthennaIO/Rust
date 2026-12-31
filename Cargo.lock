@@ -119,7 +119,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 name = "app"
 version = "1.2.3"
 dependencies = [
- "athenna",
+ "athenna-framework",
  "serde_json",
  "tokio",
 ]
@@ -206,40 +206,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "athenna"
-version = "0.1.0"
-dependencies = [
- "athenna-artisan",
- "athenna-cache",
- "athenna-common",
- "athenna-config",
- "athenna-core",
- "athenna-cron",
- "athenna-crypt",
- "athenna-database",
- "athenna-event",
- "athenna-http",
- "athenna-ioc",
- "athenna-logger",
- "athenna-mail",
- "athenna-mcp",
- "athenna-otel",
- "athenna-queue",
- "athenna-resource",
- "athenna-sentry",
- "athenna-storage",
- "athenna-test",
- "athenna-throttle",
- "athenna-validator",
- "athenna-view",
- "athenna-vite",
- "serde",
- "thiserror",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -471,6 +437,40 @@ dependencies = [
  "athenna-ioc",
  "athenna-logger",
  "athenna-queue",
+]
+
+[[package]]
+name = "athenna-framework"
+version = "0.1.0"
+dependencies = [
+ "athenna-artisan",
+ "athenna-cache",
+ "athenna-common",
+ "athenna-config",
+ "athenna-core",
+ "athenna-cron",
+ "athenna-crypt",
+ "athenna-database",
+ "athenna-event",
+ "athenna-http",
+ "athenna-ioc",
+ "athenna-logger",
+ "athenna-mail",
+ "athenna-mcp",
+ "athenna-otel",
+ "athenna-queue",
+ "athenna-resource",
+ "athenna-sentry",
+ "athenna-storage",
+ "athenna-test",
+ "athenna-throttle",
+ "athenna-validator",
+ "athenna-view",
+ "athenna-vite",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3740,7 +3740,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 name = "site"
 version = "0.1.0"
 dependencies = [
- "athenna",
+ "athenna-framework",
  "serde",
 ]
 

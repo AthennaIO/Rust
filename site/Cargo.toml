@@ -1,0 +1,18 @@
+[package]
+name = "site"
+description = "The website of Athenna, rust.athenna.io: the home and the guide of every crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+athenna-framework = { path = "../crates/athenna", features = ["core", "http", "view", "vite"] }
+serde = { workspace = true }
+
+[dev-dependencies]
+athenna-framework = { path = "../crates/athenna", features = ["core", "http", "view", "vite", "test"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,36 @@
+{
+  "name": "@athenna/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --ssr",
+    "format": "prettier --write vite.config.js resources public/start.js"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "arrowParens": "avoid",
+    "trailingComma": "none",
+    "printWidth": 100
+  },
+  "devDependencies": {
+    "@athenna/vite": "^5.16.0",
+    "@fontsource-variable/archivo": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.1",
+    "@fontsource-variable/martian-mono": "^6.0.3",
+    "@fontsource/fredoka": "^6.0.1",
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/outfit": "^6.0.1",
+    "@fontsource/sora": "^6.0.2",
+    "@mdx-js/rollup": "^3.2.0",
+    "@types/react": "^19.3.4",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remark-gfm": "^4.0.1",
+    "shiki": "^4.8.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

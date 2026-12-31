@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+@if(url)
+<link rel="canonical" href="{{ url }}">
+<meta property="og:url" content="{{ url }}">
+@else
+<meta name="robots" content="noindex">
+@end
+<meta property="og:site_name" content="Athenna">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:image" content="{{ site }}/public/images/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="text/markdown" href="{{ markdown }}">
+<link rel="icon" href="/public/images/minerva-96.png">
+@if(data)
+<script type="application/ld+json">{{{ data }}}</script>
+@end
+<script src="/public/start.js"></script>
+@vite(['resources/browser/' + entry + '.css', 'resources/browser/' + entry + '.js'])
+</head>
+<body>
+{{{ element }}}
+</body>
+</html>
