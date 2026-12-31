@@ -9,9 +9,10 @@ import { Sponsors } from '../shared/sponsors'
 import { Agents } from './agents'
 import { Brands } from './brands'
 import { Examples } from './examples'
+import { Numbers, type NumbersProps } from './numbers'
 import { Api, Clock, Graph, Library, Serverless, Terminal, Tools, Worker } from './scenes'
 
-export type HomeProps = { pages: number; examples: number }
+export type HomeProps = NumbersProps
 
 const KINDS = [
   [Api, 'APIs and sites', 'JSON, templates or React, with sessions and OpenAPI.', 'Ready'],
@@ -256,7 +257,9 @@ function Kit() {
   )
 }
 
-export function Home({ pages, examples }: HomeProps) {
+export function Home(numbers: HomeProps) {
+  const { pages, examples } = numbers
+
   return (
     <>
       <OwlColors />
@@ -271,6 +274,7 @@ export function Home({ pages, examples }: HomeProps) {
         <Kit />
         <Examples />
         <Agents pages={pages} examples={examples} />
+        <Numbers {...numbers} />
         <section className="sec">
           <div className="in faq">
             <div>

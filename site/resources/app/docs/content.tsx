@@ -52,12 +52,12 @@ function Title({ id, children }: { id?: string; children?: ReactNode }) {
 
   return (
     <>
-      <h1 id={id}>
+      <div className="head">
         <span className="tile">
           <Glyph of={iconOf(slug)} />
         </span>
-        {children}
-      </h1>
+        <h1 id={id}>{children}</h1>
+      </div>
       {install && (
         <figure className="code install">
           <pre>{install}</pre>
@@ -114,41 +114,11 @@ function Callout({ kind = 'note', children }: { kind?: string; children?: ReactN
 
   return (
     <aside className={`tell ${kind}`}>
-      <div className="up">
-        <Owl />
-      </div>
       <b className="kind">
         <Icon name={kind} />
         {kind[0].toUpperCase() + kind.slice(1)}
       </b>
       <div>{children}</div>
-    </aside>
-  )
-}
-
-function ForAgents() {
-  const { slug } = useContext(Place)
-
-  return (
-    <aside className="agent">
-      <div className="up">
-        <Owl />
-      </div>
-      <b className="kind">For agents</b>
-      <p>
-        Working with Claude Code, Codex or Cursor? Give your agent this page, and it follows the
-        same conventions as you.
-      </p>
-      <div className="give">
-        <button type="button" className="copy" data-markdown={`/docs/${slug}.md`}>
-          <Icon name="prompt" />
-          <span className="lbl">Copy this page</span>
-        </button>
-        <a href="/llms.txt">
-          See the index of the guide
-          <Icon name="arrow" />
-        </a>
-      </div>
     </aside>
   )
 }
@@ -161,7 +131,6 @@ export const components = {
   h3: heading('h3'),
   h4: heading('h4'),
   pre: Code,
-  section: ForAgents,
   table: (props: ComponentProps<'table'>) => (
     <div className="table" tabIndex={0}>
       <table {...props} />

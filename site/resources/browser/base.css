@@ -73,6 +73,7 @@
     1
   );
   --bar: 64px;
+  --wide: 1520px;
 }
 :root,
 [data-theme] {
@@ -188,23 +189,42 @@ kbd {
   background: var(--bg);
   padding: 8px;
 }
+/* The page shows through it, and its line only comes when the page scrolls */
 .nav {
+  --side: 28px;
   position: sticky;
   top: 0;
   z-index: 20;
   height: var(--bar);
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 4px;
+  padding: 0 max(var(--side), calc((100vw - var(--wide)) / 2 + var(--side)));
   border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+@supports (animation-timeline: scroll()) {
+  .nav {
+    animation: lift linear both;
+    animation-timeline: scroll();
+    animation-range: 0 80px;
+  }
+}
+@keyframes lift {
+  from {
+    border-color: transparent;
+    background: transparent;
+  }
 }
 .nav > a,
 .nav > button {
   display: flex;
   align-items: center;
-  padding: 0 22px;
+  height: 40px;
+  padding: 0 14px;
   border: 0;
-  border-left: 1px solid var(--line);
+  border-radius: 11px;
   background: none;
   font-size: 15px;
   font-weight: 500;
@@ -216,15 +236,16 @@ kbd {
 .nav > a:hover,
 .nav > button:hover {
   color: var(--fg);
-  background: var(--card);
+  background: var(--acc-tint);
 }
-.nav > .brand {
-  border-left: 0;
+.nav > .brand,
+.nav > .brand:hover {
   gap: 12px;
+  padding: 0;
   color: var(--fg);
+  background: none;
   font: 800 18px/1 var(--font-display);
   font-stretch: 125%;
-  padding-left: 28px;
 }
 .brand .owl {
   width: 38px;
@@ -353,8 +374,7 @@ kbd.down {
   margin: max(13vh, 104px) auto 0;
 }
 /* The frame is still: it only hides what is under the edge */
-.perch,
-.up {
+.perch {
   --w: 112px;
   position: absolute;
   bottom: 100%;
@@ -370,15 +390,13 @@ kbd.down {
 .perch.off {
   opacity: 0;
 }
-.perch .owl,
-.up .owl {
+.perch .owl {
   width: var(--w);
   transform-origin: 50% 100%;
   pointer-events: auto;
   cursor: pointer;
 }
-.moves .perch .owl,
-.moves .up .owl {
+.moves .perch .owl {
   transform: translateY(80%);
   will-change: transform;
 }
@@ -427,10 +445,19 @@ kbd.down {
 .find li a {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  padding: 12px 20px 12px 47px;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 20px 12px 16px;
   font-size: 16px;
+}
+.find li .glyph {
+  fill: none;
+  color: var(--fg3);
+  transition: color 0.2s;
+}
+.find li.on .glyph {
+  color: var(--acc-texto);
 }
 .find .g {
   color: var(--fg3);
@@ -576,8 +603,8 @@ kbd.down {
   .nav > button {
     padding: 0 14px;
   }
-  .nav > .brand {
-    padding-left: 16px;
+  .nav {
+    --side: 20px;
   }
   .nav .wide {
     display: none;
@@ -648,4 +675,8 @@ kbd.down {
 .done .tick {
   opacity: 1;
   stroke-dashoffset: 0;
+}
+/* The words of a button that changes its width stay in one line */
+.lbl {
+  white-space: nowrap;
 }

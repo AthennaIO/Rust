@@ -1,4 +1,4 @@
-import { AlignLeft, Pencil } from 'lucide-react'
+import { AlignLeft, Bot, ListTree, Pencil } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Glyph } from '../shared/glyph'
 import { Icon } from '../shared/icon'
@@ -84,22 +84,37 @@ function Near({ menu, page }: { menu: Item[]; page: Page }) {
   )
 }
 
-function Rail({ page }: { page: Page }) {
+/** The page as Markdown, for who works with an agent. */
+function Take({ page }: { page: Page }) {
   const markdown = `/docs/${page.slug}.md`
 
   return (
+    <div className="take">
+      <h2>
+        <Glyph of={Bot} />
+        For your agent
+      </h2>
+      <button type="button" className="copy" data-markdown={markdown}>
+        <Icon name="prompt" />
+        <span className="lbl">Copy this page</span>
+      </button>
+      <a href={markdown}>
+        <Icon name="open" />
+        View as Markdown
+      </a>
+      <a href="/llms.txt">
+        <Glyph of={ListTree} />
+        Index of the guide
+      </a>
+    </div>
+  )
+}
+
+function Rail({ page }: { page: Page }) {
+  return (
     <div className="rail">
       <Sponsors />
-      <div className="take">
-        <button type="button" className="copy" data-markdown={markdown}>
-          <Icon name="prompt" />
-          <span className="lbl">Copy as Markdown</span>
-        </button>
-        <a href={markdown}>
-          <Icon name="open" />
-          View as Markdown
-        </a>
-      </div>
+      <Take page={page} />
       <nav className="toc" aria-label="On this page">
         <h2>
           <Glyph of={AlignLeft} />
@@ -150,6 +165,7 @@ export function Docs({ page, menu, version }: DocsProps) {
               <Content components={components} />
             </Place>
             <div className="low">
+              <Take page={page} />
               <Sponsors />
             </div>
             <Near menu={menu} page={page} />

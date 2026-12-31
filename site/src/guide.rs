@@ -183,6 +183,7 @@ impl Guide {
             ));
         }
 
+        text.push_str(&measured());
         text
     }
 
@@ -354,6 +355,39 @@ fn read(path: &StdPath) -> Result<String> {
     Ok(File::new(path).load_sync()?.get_content_as_string_sync()?)
 }
 
+/// What `benchmarks/run.mjs` measured, for `llms.txt`. The home shows the same file.
+fn measured() -> String {
+    let results: Value = include_str!("../../benchmarks/results.json")
+        .parse()
+        .unwrap_or_default();
+    let mut text = format!(
+        "\n## Measured\n\n\
+         On {}, one core for each application, {}. After a change in a route, `cargo check` takes \
+         {} s and the tests of the route {} s, with the dependencies already built. The method: \
+         https://github.com/AthennaIO/Rust/tree/develop/benchmarks\n\n\
+         | Application | Start | Memory under load | Reads a second | Writes a second |\n\
+         | --- | --- | --- | --- | --- |\n",
+        results["machine"].as_str().unwrap_or_default(),
+        results["date"].as_str().unwrap_or_default(),
+        results["agent"]["check"],
+        results["agent"]["test"],
+    );
+
+    for app in results["apps"].as_array().into_iter().flatten() {
+        text.push_str(&format!(
+            "| {} {} | {} ms | {} MB | {} | {} |\n",
+            app["name"].as_str().unwrap_or_default(),
+            app["version"].as_str().unwrap_or_default(),
+            app["ready"],
+            app["busy"],
+            app["read"]["rate"],
+            app["write"]["rate"],
+        ));
+    }
+
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,6 +407,14 @@ mod tests {
     }
 
     #[athenna::test]
+    fn the_agents_read_what_was_measured() {
+        let text = super::measured();
+
+        assert!(text.contains("| Athenna "), "{text}");
+        assert!(!text.contains("null"), "{text}");
+    }
+
+    #[test]
     fn every_page_has_a_summary_for_the_agents() {
         let guide = Guide::load().unwrap();
         let llms = guide.llms();

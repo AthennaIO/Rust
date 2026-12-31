@@ -155,6 +155,22 @@ if (!still) {
   )
   $$('.scene').forEach(s => io.observe(s))
 }
+// The charts draw once, when they arrive
+if (!still) {
+  const io = new IntersectionObserver(
+    es =>
+      es.forEach(e => {
+        if (!e.isIntersecting) return
+        io.unobserve(e.target)
+        e.target.classList.remove('hold')
+      }),
+    { threshold: 0.5 }
+  )
+  $$('.stat').forEach(s => {
+    s.classList.add('hold')
+    io.observe(s)
+  })
+}
 // What is below the fold rises when it arrives
 if (!still) {
   const all = $$(

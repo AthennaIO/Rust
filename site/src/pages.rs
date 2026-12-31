@@ -68,7 +68,12 @@ impl Pages {
     pub async fn home(guide: &Guide) -> Result<String> {
         let element = React::render(
             "home",
-            [json!({ "pages": guide.pages.len(), "examples": guide.examples })],
+            [json!({
+                "pages": guide.pages.len(),
+                "examples": guide.examples,
+                "index": kilobytes(guide.llms().len()),
+                "page": kilobytes(guide.llms_full().len() / guide.pages.len().max(1)),
+            })],
         )
         .await?;
 
@@ -230,6 +235,11 @@ impl Pages {
             .get_or_init(|| Arc::new(Index::new(entries)))
             .clone())
     }
+}
+
+/// A size in KB, rounded up.
+fn kilobytes(bytes: usize) -> usize {
+    bytes.div_ceil(1000)
 }
 
 /// JSON inside a `<script>`: a `<` could close it.

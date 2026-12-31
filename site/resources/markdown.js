@@ -118,19 +118,5 @@ export function rehypeGuide() {
         node.properties.id = count ? `${id}-${count}` : id
       }
     })
-
-    // The card for agents goes after the introduction.
-    const sections = tree.children.filter(node => node.tagName === 'h2')
-
-    if (sections.length) {
-      const place = sections[1] ? tree.children.indexOf(sections[1]) : tree.children.length
-
-      tree.children.splice(place, 0, {
-        type: 'element',
-        tagName: 'section',
-        properties: {},
-        children: []
-      })
-    }
   }
 }

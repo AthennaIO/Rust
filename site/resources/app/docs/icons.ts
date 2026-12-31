@@ -71,7 +71,7 @@ export const GROUPS: Record<string, LucideIcon> = {
   Utilities: Wrench
 }
 
-const PAGES: Record<string, LucideIcon> = {
+export const PAGES: Record<string, LucideIcon> = {
   installation: Package,
   configuration: SlidersHorizontal,
   deployment: CloudUpload,

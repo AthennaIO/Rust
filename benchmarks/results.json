@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-31",
+  "machine": "Apple M1 Pro, 8 cores, macOS",
+  "node": "v24.20.0",
+  "connections": 64,
+  "rounds": 3,
+  "seconds": 6,
+  "agent": {
+    "check": 0.66,
+    "test": 1.83
+  },
+  "apps": [
+    {
+      "name": "Athenna",
+      "version": "0.1.0",
+      "ready": 5,
+      "idle": 7,
+      "busy": 11,
+      "read": {
+        "rate": 51611,
+        "p99": 2,
+        "cores": 0.97
+      },
+      "write": {
+        "rate": 43307,
+        "p99": 2,
+        "cores": 0.97
+      }
+    },
+    {
+      "name": "Fastify",
+      "version": "5.12.10",
+      "ready": 130,
+      "idle": 77,
+      "busy": 103,
+      "read": {
+        "rate": 46821,
+        "p99": 2,
+        "cores": 0.97
+      },
+      "write": {
+        "rate": 40949,
+        "p99": 3,
+        "cores": 0.97
+      }
+    },
+    {
+      "name": "AdonisJS",
+      "version": "7.7.2",
+      "ready": 365,
+      "idle": 133,
+      "busy": 197,
+      "read": {
+        "rate": 41712,
+        "p99": 3,
+        "cores": 0.98
+      },
+      "write": {
+        "rate": 28480,
+        "p99": 4,
+        "cores": 0.98
+      }
+    },
+    {
+      "name": "Express",
+      "version": "5.3.0",
+      "ready": 112,
+      "idle": 77,
+      "busy": 125,
+      "read": {
+        "rate": 32341,
+        "p99": 3,
+        "cores": 0.98
+      },
+      "write": {
+        "rate": 26931,
+        "p99": 4,
+        "cores": 0.98
+      }
+    }
+  ]
+}

@@ -103,6 +103,8 @@ const show = (found, q) => {
         a = e('a'),
         s = e('span')
       a.href = hit.url
+      a.insertAdjacentHTML('beforeend', '<svg class="glyph" aria-hidden="true"><use /></svg>')
+      $('use', a).setAttribute('href', '#page-' + a.pathname.split('/').pop())
       marked(a, hit.title, w)
       s.className = 'g'
       s.textContent = hit.page

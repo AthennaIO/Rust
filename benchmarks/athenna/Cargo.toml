@@ -1,0 +1,17 @@
+[package]
+name = "bench"
+description = "The application of Athenna that `benchmarks/run.mjs` measures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+athenna-framework = { path = "../../crates/athenna", features = ["core", "http", "validator"] }
+
+[dev-dependencies]
+athenna-framework = { path = "../../crates/athenna", features = ["core", "http", "validator", "test"] }
+
+[lints]
+workspace = true

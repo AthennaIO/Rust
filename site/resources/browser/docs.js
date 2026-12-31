@@ -3,7 +3,7 @@ import './header.js'
 import './search.js'
 import { $, $$, still } from './dom.js'
 import { SPRING, move } from './motion.js'
-import { makeOwl, puppet } from './owl.js'
+import { makeOwl } from './owl.js'
 
 const themeB = $('.turn-theme'),
   html = document.documentElement,
@@ -144,73 +144,6 @@ if ($('.ver')) {
     e.preventDefault()
     ver(false)
   }
-}
-// The owl of each card: comes up, reads the text line by line, and looks at you when you are near
-let mouse = null
-if (!still)
-  addEventListener('pointermove', e => (mouse = [e.clientX, e.clientY, performance.now()]), {
-    passive: true
-  })
-const readers = $$('.tell,.agent').map(box => {
-  const o = makeOwl($('.up .owl', box)),
-    p = puppet($('.up', box), o),
-    stern = box.matches('.warning,.caution')
-  if (stern) {
-    o.base = 0.2
-    p.mood = ['no', 'curious', 'duck']
-  }
-  const text = $('p', box),
-    R = { box, o, p, see: false, at: 0 }
-  if (!still)
-    new IntersectionObserver(
-      ([e]) => {
-        R.see = e.isIntersecting
-        if (R.see && !box.classList.contains('in')) {
-          box.classList.add('in')
-          p.enter()
-          R.at = performance.now() + 2300
-          if (stern) setTimeout(() => p.act('no', true), 2300)
-        } else p.wake(R.see)
-      },
-      { threshold: 0.45 }
-    ).observe(box)
-  R.look = now => {
-    if (p.gaze || now < p.busy) return
-    const b = box.getBoundingClientRect(),
-      near =
-        mouse &&
-        now - mouse[2] < 2500 &&
-        mouse[0] > b.left - 90 &&
-        mouse[0] < b.right + 90 &&
-        mouse[1] > b.top - 150 &&
-        mouse[1] < b.bottom + 90
-    if (near) {
-      o.aim = [mouse[0], mouse[1]]
-      return
-    }
-    const t = text.getBoundingClientRect(),
-      n = Math.max(1, Math.round(t.height / 29)),
-      k = (now - R.at) / 1500
-    if (k < 0 || k % (n + 2.5) > n) {
-      o.aim = null
-      return
-    }
-    const l = Math.floor(k % (n + 2.5)),
-      x = k % 1
-    o.aim = [t.left + t.width * Math.min(1, x * 1.15), t.top + (l + 0.5) * 29 + 60]
-  }
-  return R
-})
-if (!still)
-  setInterval(() => {
-    const now = performance.now()
-    readers.forEach(r => r.see && r.look(now))
-  }, 50)
-const helper = readers.find(r => r.box.matches('.agent'))
-if (helper) {
-  const c = $('.copy', helper.box)
-  c.addEventListener('click', () => helper.p.act('joy', true))
-  c.addEventListener('pointerenter', () => helper.p.act('stretch'))
 }
 // The summary: the owl reads the page for a beat, and then it opens word by word
 const tldr = $('.tldr')
