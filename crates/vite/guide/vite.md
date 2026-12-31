@@ -1,5 +1,9 @@
 # Asset Bundling
 
+> **TL;DR** Name the files of your frontend in `vite.config.js` and put `@vite` in your
+> template. You get reload while you develop, small files with a hash in production, and
+> React rendered in the server when you want it.
+
 - [Introduction](#introduction)
 - [Installation](#installation)
     - [Configuring Vite](#configuring-vite)

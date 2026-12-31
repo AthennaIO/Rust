@@ -1,5 +1,9 @@
 # HTTP Responses
 
+> **TL;DR** Every method returns `Result<Response>`, and `ctx.response.send()` writes it:
+> a text goes as text, and any other value as JSON. The same object answers views, files,
+> redirects and streams.
+
 - [Introduction](#introduction)
 - [Creating Responses](#creating-responses)
     - [Strings and JSON](#strings-and-json)

@@ -1,5 +1,9 @@
 # HTTP Requests
 
+> **TL;DR** `ctx.request` has all that the client sent: parameters, query, headers,
+> cookies, body and files. Describe the input with `#[derive(RouteSchema)]` and your
+> method receives it already validated and typed.
+
 - [Introduction](#introduction)
 - [Interacting With the Request](#interacting-with-the-request)
     - [Request Path, Host and Method](#request-path-host-and-method)

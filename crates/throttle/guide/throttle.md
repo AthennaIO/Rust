@@ -1,5 +1,9 @@
 # Throttle
 
+> **TL;DR** A throttle keeps your calls to an API under its limits: it holds each call
+> until there is room and runs them in order. Say the rules, wrap the call in
+> `schedule()`, and servers that share the cache share the limit too.
+
 - [Introduction](#introduction)
 - [Defining Rules](#defining-rules)
 - [Running Calls](#running-calls)

@@ -1,5 +1,9 @@
 # Service Container
 
+> **TL;DR** Put `#[service]` on a struct and receive it anywhere with a field of type
+> `Inject<T>`. Athenna creates it once and shares it. A service that does not exist does
+> not compile, and a test may replace any of them.
+
 - [Introduction](#introduction)
 - [Creating Services](#creating-services)
     - [Services With Dependencies](#services-with-dependencies)

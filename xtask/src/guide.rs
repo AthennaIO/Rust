@@ -112,6 +112,11 @@ pub fn check(root: &Path) -> Result<Vec<String>> {
         let text = fs::read_to_string(page)?;
 
         problems.extend(
+            check_summary(&text)
+                .into_iter()
+                .map(|problem| format!("{name}: {problem}")),
+        );
+        problems.extend(
             check_links(page, &text, &headings)
                 .into_iter()
                 .map(|problem| format!("{name}: {problem}")),
@@ -227,6 +232,31 @@ fn check_links(
     problems
 }
 
+/// The summary under the title, which agents read before the page. The code that it names must
+/// be in the page, so it never talks about an API that is gone.
+fn check_summary(text: &str) -> Vec<String> {
+    let Some((_, rest)) = text.split_once("\n\n> **TL;DR** ") else {
+        return vec!["write `> **TL;DR** ...` right under the title.".into()];
+    };
+    let (summary, page) = rest.split_once("\n\n").unwrap_or((rest, ""));
+
+    summary
+        .replace("\n> ", " ")
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|code| {
+            !page.contains(
+                code.split("...")
+                    .next()
+                    .unwrap_or(code)
+                    .trim_end_matches("()"),
+            )
+        })
+        .map(|code| format!("the TL;DR has `{code}`, which the page does not."))
+        .collect()
+}
+
 /// The anchors of the headings, as GitHub writes them.
 fn anchors(text: &str) -> BTreeSet<String> {
     let mut in_code = false;
@@ -338,13 +368,21 @@ fn relative(root: &Path, path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{anchors, check_examples, links, slug};
+    use super::{anchors, check_examples, check_summary, links, slug};
 
     #[test]
     fn finds_the_links_out_of_code() {
         let text = "See [one](a.md#x) and [two](b.md).\n```rust\nlet x = [1](2);\n```";
 
         assert_eq!(links(text), ["a.md#x", "b.md"]);
+    }
+
+    #[test]
+    fn a_summary_names_only_code_of_its_page() {
+        let page = "# Cache\n\n> **TL;DR** Use `Cache::get()` and\n> `Cache::lock()`.\n\nCache::get(\"a\")";
+
+        assert_eq!(check_summary(page).len(), 1);
+        assert_eq!(check_summary("# Cache\n\n## Introduction").len(), 1);
     }
 
     #[test]

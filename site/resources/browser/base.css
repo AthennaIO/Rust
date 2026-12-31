@@ -594,3 +594,58 @@ kbd.down {
     transition: none !important;
   }
 }
+
+/* icons */
+.glyph {
+  flex: none;
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  fill: currentColor;
+}
+/* The two sheets of a copy button become a tick */
+.code .copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.code .copy svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+:is(.copy, .copy-prompt) svg * {
+  transition:
+    transform 0.4s var(--spring),
+    opacity 0.16s,
+    stroke-dashoffset 0.36s 0.08s var(--ease);
+}
+:is(.copy, .copy-prompt):hover .back {
+  transform: translate(-2px, -2px);
+}
+:is(.copy, .copy-prompt) .tick {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  opacity: 0;
+}
+.done .back,
+.done .front {
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: center;
+}
+.done .tick {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}

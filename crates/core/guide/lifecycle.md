@@ -1,5 +1,10 @@
 # Application Lifecycle
 
+> **TL;DR** One `main` with `#[athenna::main]` runs everything, and `Ignite` picks the
+> command. The application checks its configuration and services, runs the providers, and
+> only then answers. At Ctrl+C or SIGTERM it finishes the requests in the middle and shuts
+> down in order.
+
 - [Introduction](#introduction)
 - [The Main Function](#the-main-function)
     - [Before the Runtime](#before-the-runtime)

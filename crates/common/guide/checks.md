@@ -1,5 +1,8 @@
 # Checks
 
+> **TL;DR** `Is` answers yes or no about a value: whether a text is a UUID or an IP,
+> whether a list is empty, or which type a JSON value has.
+
 - [Introduction](#introduction)
 - [Formats of a Text](#formats-of-a-text)
     - [Brazilian Documents](#brazilian-documents)

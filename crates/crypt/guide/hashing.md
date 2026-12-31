@@ -1,5 +1,9 @@
 # Hashing
 
+> **TL;DR** `Hash::make()` turns a password into an Argon2id hash and `Hash::check()`
+> compares it. The defaults are the ones that OWASP recommends, and nobody can read the
+> password back.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Hashing in Tests](#hashing-in-tests)

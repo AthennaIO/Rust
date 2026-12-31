@@ -1,5 +1,9 @@
 # Cookies
 
+> **TL;DR** Read with `ctx.request.cookie(name)` and send with `ctx.response.cookie()`.
+> Every cookie is encrypted with your `APP_KEY`, so the browser can neither read it nor
+> change it.
+
 - [Introduction](#introduction)
 - [Reading Cookies](#reading-cookies)
 - [Sending Cookies](#sending-cookies)

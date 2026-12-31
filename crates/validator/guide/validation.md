@@ -1,5 +1,9 @@
 # Validation
 
+> **TL;DR** Put `#[derive(Validate)]` and rules on a struct and call `validate()`. You
+> receive the struct, or every problem at once with the path of its field. A rule that
+> does not fit the type of the field does not compile.
+
 - [Introduction](#introduction)
 - [Defining the Input](#defining-the-input)
     - [Types of Fields](#types-of-fields)

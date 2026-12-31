@@ -1,5 +1,9 @@
 # JSON
 
+> **TL;DR** Use `Json` to read and change JSON with paths such as `users[0].name`,
+> `ObjectBuilder` to build an object, `Clean` to take out empty values and `Parser` to
+> convert to and from other formats.
+
 - [Introduction](#introduction)
 - [Creating JSON Values](#creating-json-values)
 - [Paths](#paths)

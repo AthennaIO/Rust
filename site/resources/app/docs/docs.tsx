@@ -1,4 +1,6 @@
+import { AlignLeft, Pencil } from 'lucide-react'
 import type { ComponentType } from 'react'
+import { Glyph } from '../shared/glyph'
 import { Icon } from '../shared/icon'
 import { REPOSITORY } from '../shared/links'
 import { OwlColors } from '../shared/owl'
@@ -6,6 +8,7 @@ import { Search } from '../shared/search'
 import { Sponsors } from '../shared/sponsors'
 import { Place, components } from './content'
 import { Header } from './header'
+import { GROUPS, iconOf } from './icons'
 
 type Item = { slug: string; title: string; group: string; file: string }
 type Page = Item & {
@@ -33,7 +36,8 @@ function Menu({ menu, page, name }: { menu: Item[]; page: Page; name: string }) 
   return groups.map(group => (
     <details key={group} name={name} open={group === page.group}>
       <summary>
-        {group}
+        <Glyph of={GROUPS[group]} />
+        <span>{group}</span>
         <Icon name="chevron" />
       </summary>
       <ul>
@@ -60,6 +64,7 @@ function Near({ menu, page }: { menu: Item[]; page: Page }) {
     <div className="near">
       {previous ? (
         <a className="prev" href={`/docs/${previous.slug}`}>
+          <Glyph of={iconOf(previous.slug)} />
           <span>Previous</span>
           <b>{previous.title}</b>
         </a>
@@ -68,6 +73,7 @@ function Near({ menu, page }: { menu: Item[]; page: Page }) {
       )}
       {next ? (
         <a className="next" href={`/docs/${next.slug}`}>
+          <Glyph of={iconOf(next.slug)} />
           <span>Next</span>
           <b>{next.title}</b>
         </a>
@@ -86,7 +92,7 @@ function Rail({ page }: { page: Page }) {
       <Sponsors />
       <div className="take">
         <button type="button" className="copy" data-markdown={markdown}>
-          <Icon name="copy" />
+          <Icon name="prompt" />
           <span className="lbl">Copy as Markdown</span>
         </button>
         <a href={markdown}>
@@ -95,7 +101,10 @@ function Rail({ page }: { page: Page }) {
         </a>
       </div>
       <nav className="toc" aria-label="On this page">
-        <h2>On this page</h2>
+        <h2>
+          <Glyph of={AlignLeft} />
+          On this page
+        </h2>
         <ul>
           {page.headings
             .filter(({ level }) => level === 2 || level === 3)
@@ -145,6 +154,7 @@ export function Docs({ page, menu, version }: DocsProps) {
             </div>
             <Near menu={menu} page={page} />
             <a className="edit" href={`${REPOSITORY}/blob/develop/${page.file}`}>
+              <Glyph of={Pencil} />
               See this page in the repository
             </a>
           </article>

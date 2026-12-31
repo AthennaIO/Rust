@@ -1,5 +1,9 @@
 # Error Handling
 
+> **TL;DR** Return `Result`, use `?`, and almost any error becomes an `Exception` with a
+> status, a code and a help text. For the errors of your own domain, write an enum with
+> `#[derive(Error)]` and `#[derive(Exception)]`.
+
 - [Introduction](#introduction)
 - [The Result Type](#the-result-type)
 - [Defining Your Own Errors](#defining-your-own-errors)

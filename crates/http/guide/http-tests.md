@@ -1,5 +1,9 @@
 # HTTP Tests
 
+> **TL;DR** `TestRequest` sends a request to your application in the same process, without
+> a port, through the middleware, the validation and the method. Then chain asserts on the
+> status, the body, the headers and the cookies.
+
 - [Introduction](#introduction)
 - [Making Requests](#making-requests)
     - [Request Headers](#request-headers)

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { iconOf } from '../docs/icons'
+import { GitHub, Glyph } from '../shared/glyph'
 import { Icon } from '../shared/icon'
 import { DISCORD, REPOSITORY, START } from '../shared/links'
 import { Owl, OwlColors } from '../shared/owl'
@@ -7,19 +9,30 @@ import { Sponsors } from '../shared/sponsors'
 import { Agents } from './agents'
 import { Brands } from './brands'
 import { Examples } from './examples'
+import { Api, Clock, Graph, Library, Serverless, Terminal, Tools, Worker } from './scenes'
 
 export type HomeProps = { pages: number; examples: number }
 
 const KINDS = [
-  ['APIs and sites', 'JSON, templates or React, with sessions and OpenAPI.', 'Ready'],
-  ['Command line tools', 'Commands with arguments, questions and their own help.', 'Ready'],
-  ['Serverless', 'The same routes on AWS Lambda, with no change in them.', 'Ready'],
-  ['SDKs and libraries', 'Take only the HTTP client, the validation or another package.', 'Ready'],
-  ['Workers', 'Jobs from a queue, away from the request.', 'Coming next'],
-  ['Scheduled tasks', 'Work that runs at its time, declared in the code.', 'Coming next'],
-  ['MCP servers', 'Your application as tools that an agent can call.', 'Coming next'],
-  ['GraphQL and gRPC', 'New ways in, for the services you already have.', 'Planned']
-]
+  [Api, 'APIs and sites', 'JSON, templates or React, with sessions and OpenAPI.', 'Ready'],
+  [
+    Terminal,
+    'Command line tools',
+    'Commands with arguments, questions and their own help.',
+    'Ready'
+  ],
+  [Serverless, 'Serverless', 'The same routes on AWS Lambda, with no change in them.', 'Ready'],
+  [
+    Library,
+    'SDKs and libraries',
+    'Take only the HTTP client, the validation or another package.',
+    'Ready'
+  ],
+  [Worker, 'Workers', 'Jobs from a queue, away from the request.', 'Coming next'],
+  [Clock, 'Scheduled tasks', 'Work that runs at its time, declared in the code.', 'Coming next'],
+  [Tools, 'MCP servers', 'Your application as tools that an agent can call.', 'Coming next'],
+  [Graph, 'GraphQL and gRPC', 'New ways in, for the services you already have.', 'Planned']
+] as const
 
 const KIT = [
   [
@@ -118,6 +131,7 @@ function Header() {
         For agents
       </a>
       <a className="wide" href={REPOSITORY}>
+        <GitHub />
         GitHub
       </a>
       <button type="button" data-find="">
@@ -200,8 +214,9 @@ function Kinds() {
           starts, so one project can have several of these.
         </p>
         <ul className="kinds">
-          {KINDS.map(([name, text, state]) => (
+          {KINDS.map(([Scene, name, text, state]) => (
             <li key={name}>
+              <Scene />
               <b>{name}</b>
               <span>{text}</span>
               <i className={state === 'Ready' ? 'yes' : undefined}>{state}</i>
@@ -229,6 +244,7 @@ function Kit() {
         <div className="kit">
           {KIT.map(([name, slug, text]) => (
             <a key={slug} href={`/docs/${slug}`}>
+              <Glyph of={iconOf(slug)} />
               <b>{name}</b>
               <span>{text}</span>
             </a>

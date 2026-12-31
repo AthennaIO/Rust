@@ -1,5 +1,9 @@
 # CSRF Protection
 
+> **TL;DR** Add the `csrf` middleware after `session`, and requests that other sites forge
+> are refused. Forms and scripts of your own pages pass by themselves in modern browsers,
+> and webhooks go in `except`.
+
 - [Introduction](#introduction)
 - [How Athenna Protects Your Application](#how-athenna-protects-your-application)
 - [Sending the Token](#sending-the-token)

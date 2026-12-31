@@ -1,5 +1,9 @@
 # Rate Limiting
 
+> **TL;DR** Every client may already make 1000 requests a minute to your application. Give
+> a route its own limit with `.rate_limit()`, and past it the answer is a 429 that says
+> when to try again. Use `store` to share the counters among servers.
+
 - [Introduction](#introduction)
 - [Limiting Routes](#limiting-routes)
     - [Groups and Resources](#groups-and-resources)

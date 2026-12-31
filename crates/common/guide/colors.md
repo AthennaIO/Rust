@@ -1,5 +1,8 @@
 # Colors
 
+> **TL;DR** Start with a color of `Color`, chain styles and end with `paint()`. The colors
+> turn off by themselves when the output is not a terminal.
+
 - [Introduction](#introduction)
 - [Painting a Text](#painting-a-text)
 - [Available Colors and Styles](#available-colors-and-styles)

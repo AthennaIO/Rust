@@ -1,5 +1,9 @@
 # Numbers
 
+> **TL;DR** `Number` finds the highest, the lowest and the average of a list, takes the
+> numbers out of a text, and creates random integers that nobody can predict. `Coordinate`
+> gives the distance between two places.
+
 - [Introduction](#introduction)
 - [Available Methods](#available-methods)
 - [Highest, Lowest and Average](#highest-lowest-and-average)

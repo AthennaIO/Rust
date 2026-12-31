@@ -1,5 +1,9 @@
 # Encryption
 
+> **TL;DR** `Crypt::encrypt_string()` protects a value that you need to read again, with
+> AES-256-GCM and your `APP_KEY`. A value that someone changed is refused. For passwords,
+> use hashing instead.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Rotating the Key](#rotating-the-key)

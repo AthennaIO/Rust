@@ -1,5 +1,9 @@
 # Views
 
+> **TL;DR** Keep your HTML in `.edge` files inside `resources/views` and render them with
+> `View::render()`, giving the name and the data. For templates that your users write, use
+> `.safe()`, which reads only the data you give.
+
 - [Introduction](#introduction)
 - [Creating and Rendering Views](#creating-and-rendering-views)
     - [Nested View Directories](#nested-view-directories)

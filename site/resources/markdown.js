@@ -3,7 +3,7 @@
 import { createCssVariablesTheme, createHighlighter } from 'shiki'
 
 const LANGUAGES = ['rust', 'html', 'ini', 'js', 'json', 'shell', 'toml', 'tsx', 'text']
-const KINDS = ['note', 'tip', 'warning', 'caution']
+const KINDS = ['note', 'tip', 'warning', 'caution', 'tldr']
 
 // The colors are variables of the CSS, so one HTML has the two themes.
 const theme = createCssVariablesTheme({
@@ -47,7 +47,7 @@ const toCallout = quote => {
     first?.type === 'strong'
       ? [textOf(first), textOf(first)]
       : first?.type === 'text' && first.value.match(/^\[!(\w+)\]\s*/)
-  const kind = match && match[1].toLowerCase()
+  const kind = match && match[1].toLowerCase().replace(';', '')
 
   if (!KINDS.includes(kind)) return
 

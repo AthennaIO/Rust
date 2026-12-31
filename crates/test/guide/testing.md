@@ -1,5 +1,8 @@
 # Testing
 
+> **TL;DR** Write tests with `#[athenna::test]` and run them with `cargo nextest run`. You
+> get setup, cases and timeouts, and any method of a service may be replaced with a mock.
+
 - [Introduction](#introduction)
 - [Environment](#environment)
 - [Writing Tests](#writing-tests)

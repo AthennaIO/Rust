@@ -1,5 +1,9 @@
 # CORS and Security Headers
 
+> **TL;DR** Security headers are on in every answer, and CORS is closed until you open it.
+> Both live in the section `http` of the configuration, so you only change what your
+> application needs.
+
 - [Introduction](#introduction)
 - [CORS](#cors)
     - [Allowing Origins](#allowing-origins)

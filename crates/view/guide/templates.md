@@ -1,5 +1,9 @@
 # Edge Templates
 
+> **TL;DR** Edge is HTML with `{{ }}` to write values, which are always escaped, and tags
+> such as `@if` and `@each`. Split a page into pieces with `@component`, and write tags of
+> your own when you need them.
+
 - [Introduction](#introduction)
 - [Displaying Data](#displaying-data)
     - [HTML Escaping](#html-escaping)

@@ -148,6 +148,13 @@ if (!still) {
     ul.append(c)
   })
 }
+// The scenes of the kinds of application move while they are on the screen
+if (!still) {
+  const io = new IntersectionObserver(es =>
+    es.forEach(e => e.target.classList.toggle('live', e.isIntersecting))
+  )
+  $$('.scene').forEach(s => io.observe(s))
+}
 // What is below the fold rises when it arrives
 if (!still) {
   const all = $$(

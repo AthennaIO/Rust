@@ -1,5 +1,9 @@
 # HTTP Client
 
+> **TL;DR** Call other services with `HttpClient`, which speaks JSON, follows redirects
+> and tries again when the network fails. In a test, `HttpClient::fake()` answers without
+> sending anything.
+
 - [Introduction](#introduction)
 - [Making Requests](#making-requests)
     - [Responses](#responses)

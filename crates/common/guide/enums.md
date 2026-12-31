@@ -1,5 +1,8 @@
 # Enums
 
+> **TL;DR** Put `#[derive(Enum)]` on an enum to list its values and to convert it from and
+> to the text that JSON and the database use.
+
 - [Introduction](#introduction)
 - [Defining Enums](#defining-enums)
 - [Naming the Values](#naming-the-values)

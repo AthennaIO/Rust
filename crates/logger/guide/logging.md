@@ -1,5 +1,9 @@
 # Logging
 
+> **TL;DR** Write logs with `Log`, and choose in the configuration where they go: the
+> terminal, files, Slack, Discord, Telegram or OpenTelemetry. Writing never waits, and
+> fields such as `password` and `token` always appear as `***`.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Available Channel Drivers](#available-channel-drivers)

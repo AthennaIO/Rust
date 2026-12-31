@@ -1,5 +1,9 @@
 # HTTP Errors
 
+> **TL;DR** Return an error from any method and Athenna answers with its status and a JSON
+> body. The details of a failure of the server go to the log and stay out of the answer.
+> Implement `ExceptionHandler` to answer in your own way.
+
 - [Introduction](#introduction)
 - [HTTP Exceptions](#http-exceptions)
     - [Any Other Status](#any-other-status)

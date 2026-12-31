@@ -1,5 +1,8 @@
 # Lists
 
+> **TL;DR** The prelude adds a few methods to every list: `unique()`, `group_by()`,
+> `key_by()`, `random()` and `shuffle()`. For everything else, use the ones of Rust.
+
 - [Introduction](#introduction)
 - [Available Methods](#available-methods)
 - [Unique Items](#unique-items)

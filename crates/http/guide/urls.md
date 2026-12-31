@@ -1,5 +1,9 @@
 # URL Generation
 
+> **TL;DR** Name a route with `name()` and build its address with `Route::url()`, so a
+> link never breaks when the path changes. `Route::signed_url()` makes a link that nobody
+> can change, and it may also expire.
+
 - [Introduction](#introduction)
 - [URLs for Named Routes](#urls-for-named-routes)
     - [Route Parameters](#route-parameters)

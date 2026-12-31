@@ -1,5 +1,9 @@
 # Processes
 
+> **TL;DR** `Exec::command()` runs another program, such as `git` or `ffmpeg`, and gives
+> you what it wrote. It never goes through a shell and never blocks the other requests
+> while it waits.
+
 - [Introduction](#introduction)
 - [Running Processes](#running-processes)
     - [Process Output](#process-output)

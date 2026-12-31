@@ -24,7 +24,7 @@ pub struct Page {
     pub group: String,
     /// The file, from the root of the repository.
     pub file: String,
-    /// The first paragraph, for the search engines.
+    /// The summary under the title, for the agents and the search engines.
     pub description: String,
     /// The command that adds what the page needs, when a new project does not have it.
     pub install: Option<String>,
@@ -114,7 +114,7 @@ impl Guide {
                 title: item.title.clone(),
                 group: item.group.clone(),
                 file: item.file.display().to_string(),
-                description: description(&markdown),
+                description: summary(&markdown),
                 install,
                 headings,
                 markdown,
@@ -145,7 +145,7 @@ impl Guide {
         self.pages.iter().find(|page| page.slug == slug)
     }
 
-    /// `llms.txt`: what Athenna is, and every page in one line.
+    /// `llms.txt`: what Athenna is, and the summary of every page.
     ///
     /// # Examples
     ///
@@ -164,7 +164,8 @@ impl Guide {
              sessions, cache, storage, views, a console and tests, with one way to do each thing.\n\n\
              Install it with `cargo add athenna-framework`, and call it `athenna` in the code. The \
              crate `athenna` of crates.io is another project.\n\n\
-             Every page of the guide is Markdown: put `.md` at the end of its address.\n\
+             Every page of the guide is Markdown: put `.md` at the end of its address. The text after \
+             each link is its summary.\n\
              The whole guide in one file: {SITE}/llms-full.txt\n\
              Search the guide, in JSON: {SITE}/search?q=route+groups\n"
         );
@@ -178,9 +179,7 @@ impl Guide {
 
             text.push_str(&format!(
                 "- [{}]({SITE}/docs/{}.md): {}\n",
-                page.title,
-                page.slug,
-                first_sentence(&page.description)
+                page.title, page.slug, page.description
             ));
         }
 
@@ -342,21 +341,13 @@ fn install(file: &StdPath) -> Option<String> {
     ))
 }
 
-/// The first paragraph under `## Introduction`, or of the page.
-fn description(markdown: &str) -> String {
-    let text = markdown
-        .split_once("## Introduction\n")
-        .map_or(markdown, |(_, text)| text);
-
-    text.split("\n\n")
-        .map(str::trim)
-        .find(|part| !part.is_empty() && !part.starts_with(['#', '`', '>', '-', '|']))
-        .map(|part| markdown::plain(&part.replace('\n', " ")))
+/// The summary under the title, which `cargo xtask guide` asks of every page.
+fn summary(markdown: &str) -> String {
+    markdown
+        .split("\n\n")
+        .find_map(|part| part.strip_prefix("> **TL;DR** "))
+        .map(|text| text.replace("\n> ", " ").replace('`', ""))
         .unwrap_or_default()
-}
-
-fn first_sentence(text: &str) -> &str {
-    text.find(". ").map_or(text, |end| &text[..=end])
 }
 
 fn read(path: &StdPath) -> Result<String> {
@@ -382,12 +373,23 @@ mod tests {
     }
 
     #[athenna::test]
+    fn every_page_has_a_summary_for_the_agents() {
+        let guide = Guide::load().unwrap();
+        let llms = guide.llms();
+
+        for page in &guide.pages {
+            assert!(!page.description.is_empty(), "{}", page.file);
+            assert!(llms.contains(&page.description), "{}", page.file);
+        }
+    }
+
+    #[athenna::test]
     fn a_page_of_the_core_has_no_command() {
         let guide = Guide::load().unwrap();
 
         assert_eq!(guide.find("configuration").unwrap().install, None);
         assert!(guide.find("cache").unwrap().markdown.starts_with(
-            "# Cache\n\n```shell\ncargo add athenna-framework --features cache\n```\n\n## "
+            "# Cache\n\n```shell\ncargo add athenna-framework --features cache\n```\n\n> **TL;DR** "
         ));
     }
 }

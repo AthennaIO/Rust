@@ -1,5 +1,9 @@
 # Console Tests
 
+> **TL;DR** `TestCommand::run` runs a command of your application in another process, as a
+> user does, and gives you its output and exit code to check. To use mocks, call it in the
+> same process with `Artisan::call`.
+
 - [Introduction](#introduction)
 - [Running Commands](#running-commands)
     - [Answering Questions](#answering-questions)

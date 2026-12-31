@@ -1,5 +1,9 @@
 # File Storage
 
+> **TL;DR** Read and write files with `Storage`, on a local folder, Amazon S3, R2 or
+> MinIO. The code is the same on all of them: you choose the disk in the configuration,
+> and a test uses the driver `fake`.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Available Drivers](#available-drivers)

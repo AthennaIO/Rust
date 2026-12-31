@@ -1,8 +1,11 @@
 // How the Markdown of the guide becomes the page.
+import { FileCode } from 'lucide-react'
 import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
+import { Glyph } from '../shared/glyph'
 import { Icon } from '../shared/icon'
 import { REPOSITORY } from '../shared/links'
 import { Owl } from '../shared/owl'
+import { LANGUAGES, iconOf } from './icons'
 
 /** The file of the page, and the address of the page of each file. */
 export const Place = createContext({
@@ -45,16 +48,22 @@ function heading(Tag: 'h2' | 'h3' | 'h4') {
 
 /** The title of the page, and the command that adds what it needs. */
 function Title({ id, children }: { id?: string; children?: ReactNode }) {
-  const { install } = useContext(Place)
+  const { install, slug } = useContext(Place)
 
   return (
     <>
-      <h1 id={id}>{children}</h1>
+      <h1 id={id}>
+        <span className="tile">
+          <Glyph of={iconOf(slug)} />
+        </span>
+        {children}
+      </h1>
       {install && (
         <figure className="code install">
           <pre>{install}</pre>
           <button type="button" className="copy">
-            Copy
+            <Icon name="prompt" />
+            <span className="lbl">Copy</span>
           </button>
         </figure>
       )}
@@ -66,9 +75,13 @@ export function Code({ lang, ...props }: ComponentProps<'pre'>) {
   return (
     <figure className="code">
       <figcaption>
-        <span>{lang}</span>
+        <span>
+          <Glyph of={LANGUAGES[lang ?? ''] ?? FileCode} />
+          {lang}
+        </span>
         <button type="button" className="copy">
-          Copy
+          <Icon name="prompt" />
+          <span className="lbl">Copy</span>
         </button>
       </figcaption>
       <pre {...props} />
@@ -76,7 +89,29 @@ export function Code({ lang, ...props }: ComponentProps<'pre'>) {
   )
 }
 
+/**
+ * The summary of the page. The text is in the HTML and opens without JavaScript; `docs.js`
+ * makes the owl read before it.
+ */
+function Summary({ children }: { children?: ReactNode }) {
+  return (
+    <details className="tldr">
+      <summary>
+        <Owl />
+        <span>
+          <b>TL;DR</b>
+          <span className="lbl">No time to read? Click here.</span>
+        </span>
+        <Icon name="chevron" />
+      </summary>
+      <div className="short">{children}</div>
+    </details>
+  )
+}
+
 function Callout({ kind = 'note', children }: { kind?: string; children?: ReactNode }) {
+  if (kind === 'tldr') return <Summary>{children}</Summary>
+
   return (
     <aside className={`tell ${kind}`}>
       <div className="up">
@@ -106,7 +141,8 @@ function ForAgents() {
       </p>
       <div className="give">
         <button type="button" className="copy" data-markdown={`/docs/${slug}.md`}>
-          Copy this page
+          <Icon name="prompt" />
+          <span className="lbl">Copy this page</span>
         </button>
         <a href="/llms.txt">
           See the index of the guide

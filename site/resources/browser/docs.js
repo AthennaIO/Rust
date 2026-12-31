@@ -7,7 +7,7 @@ import { makeOwl, puppet } from './owl.js'
 
 const themeB = $('.turn-theme'),
   html = document.documentElement,
-  name = () => (themeB.textContent = html.dataset.theme ? 'Light' : 'Dark')
+  name = () => ($('.name', themeB).textContent = html.dataset.theme ? 'Light' : 'Dark')
 name()
 const turnTheme = () => {
   html.dataset.theme ? delete html.dataset.theme : (html.dataset.theme = 'dark')
@@ -211,4 +211,54 @@ if (helper) {
   const c = $('.copy', helper.box)
   c.addEventListener('click', () => helper.p.act('joy', true))
   c.addEventListener('pointerenter', () => helper.p.act('stretch'))
+}
+// The summary: the owl reads the page for a beat, and then it opens word by word
+const tldr = $('.tldr')
+if (tldr && !still) {
+  const o = makeOwl($('.owl', tldr)),
+    top = $('summary', tldr),
+    says = $('.lbl', tldr),
+    asks = says.textContent
+  o.base = 0.3
+  const words = []
+  const split = node => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const parts = node.textContent.split(/(?<=\s)(?=\S)/).map(text => {
+        const w = Object.assign(document.createElement('span'), {
+          className: 'word',
+          textContent: text
+        })
+        words.push(w)
+        return w
+      })
+      node.replaceWith(...parts)
+    } else if (node.matches('code')) {
+      node.classList.add('word')
+      words.push(node)
+    } else [...node.childNodes].forEach(split)
+  }
+  $$('.short p', tldr).forEach(split)
+  words.forEach((w, i) => w.style.setProperty('--i', i))
+  const read = async () => {
+    tldr.classList.add('reading')
+    says.textContent = 'Reading the page…'
+    o.base = 0
+    const r = $('.owl', tldr).getBoundingClientRect()
+    for (let i = 0; i < 6; i++) {
+      o.aim = [r.left + (i % 2 ? 360 : -160), r.top + 150 + i * 14]
+      await new Promise(go => setTimeout(go, 130))
+    }
+    o.aim = null
+    tldr.classList.remove('reading')
+    tldr.open = true
+  }
+  top.onclick = e => {
+    if (tldr.open) return
+    e.preventDefault()
+    if (!tldr.matches('.reading')) read()
+  }
+  tldr.addEventListener('toggle', () => {
+    says.textContent = tldr.open ? 'The page in a few words' : asks
+    o.base = tldr.open ? 0 : 0.3
+  })
 }

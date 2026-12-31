@@ -1,5 +1,9 @@
 # Service Providers
 
+> **TL;DR** A struct with `#[provider]` prepares something when the application starts, in
+> `register()` and `boot()`, and undoes it in `shutdown()`. There is no list to keep:
+> Athenna finds your providers by itself.
+
 - [Introduction](#introduction)
 - [Writing Service Providers](#writing-service-providers)
     - [The Register Method](#the-register-method)

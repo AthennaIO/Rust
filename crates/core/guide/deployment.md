@@ -1,5 +1,9 @@
 # Deployment
 
+> **TL;DR** Build with `cargo build --release` and you get one program. Put it on the
+> server next to its folders, such as `public/` and `resources/`, set the production
+> `.env` and run `serve`. The same routes also run on AWS Lambda.
+
 - [Introduction](#introduction)
 - [Building for Production](#building-for-production)
 - [What Goes on the Server](#what-goes-on-the-server)

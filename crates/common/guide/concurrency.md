@@ -1,5 +1,9 @@
 # Concurrency
 
+> **TL;DR** `concurrently()` runs many operations at the same time and gives the results
+> in order. `sleep()` pauses without blocking, `Timeout` gives up on what takes too long,
+> and `Retry` tries again what failed.
+
 - [Introduction](#introduction)
 - [Running Operations Concurrently](#running-operations-concurrently)
     - [Keeping Your List](#keeping-your-list)

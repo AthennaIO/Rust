@@ -1,5 +1,8 @@
 # Strings
 
+> **TL;DR** `Str` changes the case of a text, finds the plural of a word, and creates
+> random tokens, UUIDs and ULIDs that nobody can guess.
+
 - [Introduction](#introduction)
 - [Available Methods](#available-methods)
     - [Case](#case)

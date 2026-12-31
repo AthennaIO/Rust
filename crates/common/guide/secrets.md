@@ -1,5 +1,9 @@
 # Secrets
 
+> **TL;DR** Wrap a password or a key in `Secret` and it is written as `***` in logs,
+> errors and JSON. Only `expose()` gives the real value, so one search finds every place
+> that reads it.
+
 - [Introduction](#introduction)
 - [Creating Secrets](#creating-secrets)
 - [Reading the Value](#reading-the-value)

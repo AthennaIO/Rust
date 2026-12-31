@@ -1,3 +1,5 @@
+import { BookOpenText, CircleCheck, Lightbulb, Signpost } from 'lucide-react'
+import { Glyph } from '../shared/glyph'
 import { Owl } from '../shared/owl'
 
 function Session() {
@@ -92,6 +94,7 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
           </p>
           <ul className="gives">
             <li>
+              <Glyph of={BookOpenText} />
               <b>Docs in the format agents read</b>
               <p>
                 An index in <a href="/llms.txt">llms.txt</a>, the whole guide in{' '}
@@ -100,6 +103,7 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
               </p>
             </li>
             <li>
+              <Glyph of={CircleCheck} />
               <b>Examples that are true</b>
               <p>
                 All {examples} Rust examples of the guide are compiled with our tests, so an agent
@@ -107,12 +111,14 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
               </p>
             </li>
             <li>
+              <Glyph of={Signpost} />
               <b>One way to do each thing</b>
               <p>
                 The same conventions in every package. What it learns in one page works in the next.
               </p>
             </li>
             <li>
+              <Glyph of={Lightbulb} />
               <b>Errors that say how to fix them</b>
               <p>
                 The compiler answers in seconds, and Athenna writes the next step in the message.

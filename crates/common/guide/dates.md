@@ -1,5 +1,9 @@
 # Dates and Time
 
+> **TL;DR** Write amounts of time as a person says them, as `5.seconds()`, and read them
+> from texts such as `15m`. This is about amounts of time: there are no helpers for
+> calendar dates yet.
+
 - [Introduction](#introduction)
 - [Amounts of Time](#amounts-of-time)
     - [Any Kind of Number](#any-kind-of-number)

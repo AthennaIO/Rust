@@ -1,5 +1,9 @@
 # Routing
 
+> **TL;DR** Write your routes in one file with `Route::get("/orders/:id", ...)`, and use
+> `Route::group()` to share a prefix and middleware among many of them.
+> `ctx.request.param()` reads a parameter with its type, and the wrong type answers 404.
+
 - [Introduction](#introduction)
 - [Basic Routing](#basic-routing)
     - [Available Router Methods](#available-router-methods)

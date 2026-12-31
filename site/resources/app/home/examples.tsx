@@ -1,4 +1,6 @@
 import type { ComponentProps } from 'react'
+import { iconOf } from '../docs/icons'
+import { Glyph } from '../shared/glyph'
 import Cache from './code/cache.md'
 import Controller from './code/controller.md'
 import React from './code/react.md'
@@ -72,7 +74,7 @@ export function Examples() {
         </h2>
         <div className="tabs" role="tablist" aria-label="Examples">
           <span className="ind" aria-hidden="true" />
-          {EXAMPLES.map(({ tab }, index) => (
+          {EXAMPLES.map(({ tab, url }, index) => (
             <button
               key={tab}
               type="button"
@@ -82,6 +84,7 @@ export function Examples() {
               aria-selected={index === 0}
               tabIndex={index ? -1 : undefined}
             >
+              <Glyph of={iconOf(url.replace(/^.docs.|#.*$/g, ''))} />
               {tab}
             </button>
           ))}

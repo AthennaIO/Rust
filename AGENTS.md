@@ -1,6 +1,6 @@
 # Guide for coding agents
 
-Athenna is a web framework. This repository is its Rust version, written package by package from the Node.js one.
+Athenna is a framework for many kinds of application: APIs, sites, command line tools, serverless functions and more. This repository is its Rust version, written package by package from the Node.js one.
 
 ## Before you write code
 
@@ -504,7 +504,7 @@ async fn sends_the_invoices() {
 
 ## Guide
 
-The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.
+The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. Each one starts with a summary under its title, `> **TL;DR** ...`: two or three sentences that already answer the common case. An agent reads it in `llms.txt` before it opens the page, so change it when the page changes. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna-framework --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.
 
 - Write like the Laravel docs: "You may…", short sections, a colon before each example, tables for lists of methods.
 - The first example of a page shows `use athenna::prelude::*;`, the next ones hide it with `# `.

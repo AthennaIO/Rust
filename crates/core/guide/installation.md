@@ -1,5 +1,9 @@
 # Installation
 
+> **TL;DR** Run `cargo add athenna-framework` in a new project and call it `athenna` in
+> your code. You start with configuration, services, logs and a console, and everything
+> else, such as `http` or `test`, is a feature you turn on when you need it.
+
 - [Introduction](#introduction)
 - [Creating a Project](#creating-a-project)
 - [Your First Command](#your-first-command)

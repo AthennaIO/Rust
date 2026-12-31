@@ -1,5 +1,9 @@
 # OpenAPI and Swagger
 
+> **TL;DR** Athenna writes the OpenAPI 3.1 document from your routes and their
+> `RouteSchema`, so it never falls behind the code. Turn on the feature `swagger` to read
+> it and try your API at `/docs`.
+
 - [Introduction](#introduction)
 - [Describing Routes](#describing-routes)
     - [Route Schemas](#route-schemas)

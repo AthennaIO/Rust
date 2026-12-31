@@ -1,5 +1,9 @@
 # Database: Getting Started
 
+> **TL;DR** Turn on the feature `postgres` and run your SQL with `Database::raw()`, where
+> each `?` is a value sent apart from the text. `Database::transaction()` commits or rolls
+> back by itself, and each test leaves the database as it was.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Connection Options](#connection-options)

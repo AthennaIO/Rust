@@ -1,5 +1,9 @@
 # Artisan Console
 
+> **TL;DR** A command is a struct with `#[command]`, whose fields are its arguments and
+> options. `cargo artisan` runs it on your machine and the deployed program runs it in
+> production, with the same services and settings as your requests.
+
 - [Introduction](#introduction)
 - [Writing Commands](#writing-commands)
     - [Command Structure](#command-structure)

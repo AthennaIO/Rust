@@ -1,5 +1,9 @@
 # Controllers
 
+> **TL;DR** A controller is a struct with `#[controller]` that groups the methods of one
+> subject. It receives its services in fields of type `Inject<T>`, and `Route::resource()`
+> creates the usual routes from its methods.
+
 - [Introduction](#introduction)
 - [Writing Controllers](#writing-controllers)
     - [Basic Controllers](#basic-controllers)

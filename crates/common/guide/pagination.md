@@ -1,5 +1,9 @@
 # Pagination
 
+> **TL;DR** `PaginatedResponse` answers one page of a list, with its numbers and links.
+> `FilterOptions` reads what the client asked for: the page, a search, the fields and the
+> conditions.
+
 - [Introduction](#introduction)
 - [Paginating a List](#paginating-a-list)
     - [Pagination Options](#pagination-options)

@@ -1,5 +1,9 @@
 # HTTP Server
 
+> **TL;DR** The `serve` command starts the server, with limits for sizes and times already
+> on. It stops gracefully, writes each request to the log and gives it an id. Behind a
+> proxy, say which ones you trust.
+
 - [Introduction](#introduction)
 - [Starting the Server](#starting-the-server)
     - [Host and Port](#host-and-port)

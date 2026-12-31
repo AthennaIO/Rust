@@ -1,5 +1,9 @@
 # Cache
 
+> **TL;DR** Keep a slow result for a while with `Cache::set()` and read it back with
+> `Cache::get()`. The code is the same in memory and in Redis, and with
+> `Cache::lock()` only one owner at a time does a piece of work.
+
 - [Introduction](#introduction)
 - [Configuration](#configuration)
     - [Redis](#redis)

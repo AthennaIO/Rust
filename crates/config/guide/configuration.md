@@ -1,5 +1,10 @@
 # Configuration
 
+> **TL;DR** Settings come from environment variables and a `.env` file, grouped in structs
+> with `#[section]`. Read them with `Config::get()`: a misspelled field does not compile,
+> and a missing variable stops the application when it starts, with every mistake listed
+> at once.
+
 - [Introduction](#introduction)
 - [Environment Configuration](#environment-configuration)
     - [Determining the Current Environment](#determining-the-current-environment)

@@ -1,5 +1,9 @@
 # Middleware
 
+> **TL;DR** A middleware runs before the method of a route and may refuse the request. An
+> interceptor changes the body of the answer, and a terminator runs after the answer was
+> sent. Give them to a route, to a group or to every request.
+
 - [Introduction](#introduction)
 - [Defining Middleware](#defining-middleware)
     - [Stopping the Request](#stopping-the-request)

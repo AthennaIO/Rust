@@ -1,5 +1,9 @@
 # Paths and Files
 
+> **TL;DR** `Path` finds the folders of your project, `File` reads and writes one file,
+> and `Folder` reads a folder with everything inside it. Creating one touches nothing:
+> `load()` reads it from the disk.
+
 - [Introduction](#introduction)
 - [Paths of the Project](#paths-of-the-project)
     - [Available Folders](#available-folders)

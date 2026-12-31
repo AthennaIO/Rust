@@ -1,5 +1,9 @@
 # HTTP Session
 
+> **TL;DR** Add the `session` middleware and use `ctx.session` to keep values between the
+> requests of one user. When a form fails its validation, Athenna sends the user back with
+> the errors and what they typed.
+
 - [Introduction](#introduction)
     - [Configuration](#configuration)
     - [Session Stores](#session-stores)

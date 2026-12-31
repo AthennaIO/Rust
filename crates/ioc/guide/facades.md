@@ -1,5 +1,9 @@
 # Facades
 
+> **TL;DR** A facade is a short name for a service, as `Log::info("...")`, so any code may
+> call it without receiving it. Prefer `Inject<T>` inside your services and keep facades
+> for what is used everywhere.
+
 - [Introduction](#introduction)
 - [Writing a Facade](#writing-a-facade)
 - [Facades in Tests](#facades-in-tests)
