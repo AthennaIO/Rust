@@ -362,8 +362,8 @@ fn measured() -> String {
         .unwrap_or_default();
     let mut text = format!(
         "\n## Measured\n\n\
-         On {}, one core for each application, {}. After a change in a route, `cargo check` takes \
-         {} s and the tests of the route {} s, with the dependencies already built. The method: \
+         On {}, each application in a container with one core, {}. Outside of the \
+         container, after a change in a route, `cargo check` takes {} s and the tests of the route {} s, with the dependencies already built. The method: \
          https://github.com/AthennaIO/Rust/tree/develop/benchmarks\n\n\
          | Application | Start | Memory under load | Reads a second | Writes a second |\n\
          | --- | --- | --- | --- | --- |\n",
@@ -375,9 +375,10 @@ fn measured() -> String {
 
     for app in results["apps"].as_array().into_iter().flatten() {
         text.push_str(&format!(
-            "| {} {} | {} ms | {} MB | {} | {} |\n",
+            "| {} {} ({}) | {} ms | {} MB | {} | {} |\n",
             app["name"].as_str().unwrap_or_default(),
             app["version"].as_str().unwrap_or_default(),
+            app["language"].as_str().unwrap_or_default(),
             app["ready"],
             app["busy"],
             app["read"]["rate"],

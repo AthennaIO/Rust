@@ -1491,11 +1491,11 @@ html:not(.moves) .used li {
 }
 .bars {
   display: grid;
-  gap: 12px;
+  gap: 9px;
 }
 .bars li {
   display: grid;
-  grid-template-columns: 72px 1fr 62px;
+  grid-template-columns: 112px 1fr 66px;
   align-items: center;
   gap: 10px;
   font-size: 15px;
@@ -1528,42 +1528,10 @@ html:not(.moves) .used li {
   color: var(--fg);
   font-weight: 700;
 }
-.own b,
-.own i {
+.own b {
   background: var(--acc);
 }
-.bars .own i {
-  background: none;
-}
-.circles {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  align-items: end;
-  gap: 6px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.4;
-  color: var(--fg2);
-}
-.circles li {
-  display: grid;
-  justify-items: center;
-}
-.circles i {
-  width: calc(var(--part) * 100%);
-  aspect-ratio: 1;
-  margin-bottom: 12px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--fg3) 60%, var(--bg));
-  transition: transform 0.9s var(--spring);
-}
-.circles .own i {
-  background: var(--acc);
-}
-.hold .circles i {
-  transform: scale(0);
-}
-.stat li:hover :is(b, i:not(:has(b))) {
+.stat li:hover b {
   filter: brightness(0.88);
 }
 .proof {
@@ -1612,9 +1580,6 @@ html:not(.moves) .used li {
 @media (max-width: 1080px) {
   .stats {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .circles {
-    max-width: 420px;
   }
   .cells {
     max-width: 460px;

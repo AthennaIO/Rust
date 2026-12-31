@@ -1,10 +1,10 @@
 {
   "date": "2026-12-31",
-  "machine": "Apple M1 Pro, 8 cores, macOS",
-  "node": "v24.20.0",
-  "connections": 64,
+  "machine": "an Apple M1 Pro, in a Linux virtual machine with 4 cores",
+  "connections": 60,
   "rounds": 3,
-  "seconds": 6,
+  "seconds": 8,
+  "warm": 25,
   "agent": {
     "check": 0.66,
     "test": 1.83
@@ -12,70 +12,183 @@
   "apps": [
     {
       "name": "Athenna",
+      "language": "Rust",
       "version": "0.1.0",
-      "ready": 5,
-      "idle": 7,
-      "busy": 11,
+      "ready": 3,
+      "idle": 2,
+      "busy": 5,
       "read": {
-        "rate": 51611,
-        "p99": 2,
-        "cores": 0.97
+        "rate": 52409,
+        "p99": 1.7
       },
       "write": {
-        "rate": 43307,
-        "p99": 2,
-        "cores": 0.97
+        "rate": 46443,
+        "p99": 2.7
+      }
+    },
+    {
+      "name": "Gin",
+      "language": "Go",
+      "version": "1.13.0",
+      "ready": 4,
+      "idle": 5,
+      "busy": 12,
+      "read": {
+        "rate": 69557,
+        "p99": 2.1
+      },
+      "write": {
+        "rate": 47799,
+        "p99": 3
+      }
+    },
+    {
+      "name": "ASP.NET Core",
+      "language": "C#",
+      "version": "10.0.16",
+      "ready": 206,
+      "idle": 21,
+      "busy": 40,
+      "read": {
+        "rate": 100719,
+        "p99": 1.9
+      },
+      "write": {
+        "rate": 75264,
+        "p99": 1.7
+      }
+    },
+    {
+      "name": "Spring Boot",
+      "language": "Java",
+      "version": "4.2.1",
+      "ready": 1613,
+      "idle": 182,
+      "busy": 467,
+      "read": {
+        "rate": 36295,
+        "p99": 8.4
+      },
+      "write": {
+        "rate": 33547,
+        "p99": 6.1
       }
     },
     {
       "name": "Fastify",
+      "language": "Node.js",
       "version": "5.12.10",
-      "ready": 130,
-      "idle": 77,
-      "busy": 103,
+      "ready": 154,
+      "idle": 32,
+      "busy": 67,
       "read": {
-        "rate": 46821,
-        "p99": 2,
-        "cores": 0.97
+        "rate": 61032,
+        "p99": 2.6
       },
       "write": {
-        "rate": 40949,
-        "p99": 3,
-        "cores": 0.97
+        "rate": 38029,
+        "p99": 3.6
       }
     },
     {
       "name": "AdonisJS",
+      "language": "Node.js",
       "version": "7.7.2",
-      "ready": 365,
-      "idle": 133,
-      "busy": 197,
+      "ready": 447,
+      "idle": 83,
+      "busy": 119,
       "read": {
-        "rate": 41712,
-        "p99": 3,
-        "cores": 0.98
+        "rate": 35554,
+        "p99": 4.7
       },
       "write": {
-        "rate": 28480,
-        "p99": 4,
-        "cores": 0.98
+        "rate": 21836,
+        "p99": 5.5
       }
     },
     {
-      "name": "Express",
-      "version": "5.3.0",
-      "ready": 112,
-      "idle": 77,
-      "busy": 125,
+      "name": "Laravel",
+      "language": "PHP",
+      "runs": "PHP-FPM",
+      "version": "13.50.0",
+      "ready": 133,
+      "idle": 38,
+      "busy": 45,
       "read": {
-        "rate": 32341,
-        "p99": 3,
-        "cores": 0.98
+        "rate": 996,
+        "p99": 74
       },
       "write": {
-        "rate": 26931,
-        "p99": 4,
-        "cores": 0.98
+        "rate": 702,
+        "p99": 173.6
+      }
+    },
+    {
+      "name": "Laravel Octane",
+      "language": "PHP",
+      "runs": "FrankenPHP",
+      "version": "13.50.0",
+      "ready": 375,
+      "idle": 97,
+      "busy": 118,
+      "read": {
+        "rate": 2401,
+        "p99": 40.2
+      },
+      "write": {
+        "rate": 1760,
+        "p99": 46.2
+      }
+    },
+    {
+      "name": "Django",
+      "language": "Python",
+      "runs": "Gunicorn",
+      "version": "6.1.4",
+      "ready": 419,
+      "idle": 110,
+      "busy": 121,
+      "read": {
+        "rate": 5977,
+        "p99": 40.1
+      },
+      "write": {
+        "rate": 4203,
+        "p99": 34.3
+      }
+    },
+    {
+      "name": "Rails",
+      "language": "Ruby",
+      "runs": "Puma",
+      "version": "8.1.4.1",
+      "ready": 638,
+      "idle": 80,
+      "busy": 111,
+      "read": {
+        "rate": 7188,
+        "p99": 17.1
+      },
+      "write": {
+        "rate": 5860,
+        "p99": 21.1
+      }
+    },
+    {
+      "name": "Axum",
+      "language": "Rust",
+      "library": true,
+      "version": "0.8.9",
+      "ready": 2,
+      "idle": 1,
+      "busy": 2,
+      "read": {
+        "rate": 141093,
+        "p99": 0.7
+      },
+      "write": {
+        "rate": 103060,
+        "p99": 1.3
       }
     }
   ]

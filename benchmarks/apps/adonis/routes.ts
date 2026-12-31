@@ -1,4 +1,7 @@
-// The two routes in AdonisJS, with VineJS. `setup.sh` adds them to its API starter kit.
+// The two routes in AdonisJS, with VineJS. The `Dockerfile` adds them to its API starter kit.
+import vine from '@vinejs/vine'
+import router from '@adonisjs/core/services/router'
+
 const item = vine.create({
   name: vine.string().minLength(2),
   email: vine.string().email(),

@@ -4,41 +4,61 @@ The numbers on the website come from here. `run.mjs` writes `results.json`, and 
 that file, so nobody types a number by hand.
 
 ```bash
-./setup.sh     # Builds each application as it runs in production
-node run.mjs   # Measures, for about 5 minutes, and writes results.json
+./build.sh     # Builds an image of each framework, as it runs in production
+node run.mjs   # Measures, for about 45 minutes, and writes results.json
 ```
 
-Close what uses the processor before you run it.
+It needs Docker with 4 cores and 4 GB of memory, on Linux or in a Linux machine. Close what uses
+the processor before you run it.
 
 ## What it measures
 
-The same two routes, written in the usual way of each framework:
+The same two routes, written in the usual way of each framework and with its own validation:
 
 - `GET /orders/:id` answers an order as JSON.
 - `POST /orders/:id/items` validates a body of JSON and answers `201`, or an error for a wrong body.
 
-For each application, one at a time:
+For each framework, one at a time, in a container with one core and 1 GB:
 
-- **Start**: from the command to the first answer.
-- **Memory at rest** and **under load**: the resident memory of the process.
-- **Requests a second**: 64 connections for 6 seconds on each route.
+- **Start**: from the command to the first answer. The program that measures runs inside the
+  container, so the time of Docker is not in the number.
+- **Memory at rest** and **under load**: all the processes of the container, without the cache of
+  files, as `docker stats` shows it.
+- **Requests a second**: 60 connections for 8 seconds on each route, after 25 seconds to warm up.
+  Java and .NET need that time, because they compile the busy code while it runs. `wrk` gives the
+  load from the other three cores.
 
-Each round goes through all the applications, and the result is the median of 3 rounds. The script
-stops if an application gives a different answer or fails under load.
+Each round goes through all the frameworks, and the result is the median of 3 rounds. The script
+stops if one gives a different answer, takes a wrong body or fails under load.
 
-For the agent, it changes a route five times and takes the median of how long `cargo check` and
-`cargo test` take, with the dependencies already built. The first build takes much longer, and it
-is not in these numbers.
+For the agent, it changes a route of Athenna five times and takes the median of how long
+`cargo check` and `cargo test` take, outside of the container and with the dependencies already
+built. The first build takes much longer, and it is not in these numbers.
 
-## What is on and off
+## How each one runs
 
-- Every application uses one core: one process of Node.js, or one worker thread of Athenna.
+| Framework | In production |
+| --- | --- |
+| Athenna | Its defaults, without the limit of requests |
+| Gin | Release mode, with `Recovery` |
+| ASP.NET Core | Minimal APIs with `AddValidation()`, on Kestrel |
+| Spring Boot | Spring MVC on Tomcat, extracted and with the AOT cache |
+| Fastify | Its schemas, which also write the JSON |
+| AdonisJS | The starter kit for an API, with VineJS |
+| Laravel | nginx and PHP-FPM, with OPcache and `artisan optimize` |
+| Laravel Octane | FrankenPHP |
+| Django | Gunicorn with 3 workers of 2 threads, and a form that validates |
+| Rails | An application of `--api` on Puma, with bootsnap |
+| Axum | The crate `validator` |
+
 - The log of each request is off in all of them.
-- The rate limit of Athenna is off, because the others have none.
-- The security headers of Athenna are on, as they are by default. Express and Fastify send none.
-- AdonisJS is its official starter kit for an API, without sessions, CSRF and authentication.
+- Sessions, CSRF, authentication and database are off in all of them.
+- The security headers of Athenna are on, as they are by default. Most of the others send none or
+  a few.
+- Axum is a library of routes and not a complete framework, so it is only in the table. It shows
+  what the rest of Athenna costs.
 
 ## What it does not tell
 
-The load comes from the same computer, and the routes use no database, so these are not the
-numbers of a real application. Compare the applications with each other, on your own computer.
+The routes use no database, so these are not the numbers of a real application. Compare the
+frameworks with each other, on your own computer.

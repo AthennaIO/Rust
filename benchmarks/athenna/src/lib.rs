@@ -1,4 +1,4 @@
-//! Two routes, the same ones of `benchmarks/node`.
+//! Two routes, the same ones of `benchmarks/apps`.
 
 use athenna::prelude::*;
 

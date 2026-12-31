@@ -7,9 +7,14 @@ import { Glyph } from '../shared/glyph'
 import { REPOSITORY } from '../shared/links'
 
 const { apps, agent } = results
-const [athenna, ...others] = apps
+
+type App = (typeof apps)[number]
+
+// Axum is a library of routes and not a complete framework, so it is only in the table.
+const frameworks = apps.filter(app => !app.library)
+const [athenna, ...others] = frameworks
 const count = new Intl.NumberFormat('en-US')
-const most = (value: (app: (typeof apps)[number]) => number) => Math.max(...apps.map(value))
+const names = new Intl.ListFormat('en-US')
 const size = (part: number) => ({ '--part': part }) as CSSProperties
 
 function Card({
@@ -37,19 +42,23 @@ function Card({
   )
 }
 
-/** One bar for each application. The one of Athenna has the color, the others are gray. */
+/** One bar for each framework, the best first. The one of Athenna has the color. */
 function Bars({
   value,
-  unit = ''
+  unit = '',
+  more = false
 }: {
-  value: (app: (typeof apps)[number]) => number
+  value: (app: App) => number
   unit?: string
+  /** A bigger value is better. */
+  more?: boolean
 }) {
-  const top = most(value)
+  const sorted = frameworks.toSorted((a, b) => (value(a) - value(b)) * (more ? -1 : 1))
+  const top = Math.max(...frameworks.map(value))
 
   return (
     <ul className="bars">
-      {apps.map(app => (
+      {sorted.map(app => (
         <li key={app.name} className={app === athenna ? 'own' : undefined}>
           <span>{app.name}</span>
           <i>
@@ -65,40 +74,25 @@ function Bars({
   )
 }
 
-/** Circles with the area of each value. */
-function Circles() {
-  const top = most(app => app.busy)
-
-  return (
-    <ul className="circles">
-      {apps.map(app => (
-        <li key={app.name} className={app === athenna ? 'own' : undefined}>
-          <i style={size(Math.sqrt(app.busy / top))} />
-          <em>{app.busy} MB</em>
-          <span>{app.name}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function Table() {
   return (
     <details className="proof">
       <summary>See every number and how it was measured</summary>
       <p>
-        Measured on {results.date}, on {results.machine}, with Node.js {results.node}. Each
-        application is the same two routes, one that reads and one that validates a body of JSON, in
-        the mode of production and on one core. {results.connections} connections for{' '}
-        {results.seconds} seconds, {results.rounds} times each, and the table has the median. The
-        limit of requests and the log of each request are off in Athenna, as the others do not have
-        them. <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
+        Measured on {results.date}, on {results.machine}. Each application is the same two routes,
+        one that reads and one that validates a body of JSON, in the mode of production, in a
+        container with one core. {results.connections} connections for {results.seconds} seconds,
+        after {results.warm} seconds to warm up, {results.rounds} times each, and the table has the
+        median. The log of each request, the sessions and the database are off in all of them. Axum
+        is a library of routes, and it shows what the rest of Athenna costs.{' '}
+        <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
       </p>
       <div className="table" tabIndex={0}>
         <table>
           <thead>
             <tr>
               <th>Application</th>
+              <th>Runs on</th>
               <th>Starts in</th>
               <th>Memory at rest</th>
               <th>Memory under load</th>
@@ -112,7 +106,8 @@ function Table() {
                 <th>
                   {app.name} {app.version}
                 </th>
-                <td>{app.ready} ms</td>
+                <td>{app.runs ? `${app.language}, ${app.runs}` : app.language}</td>
+                <td>{count.format(app.ready)} ms</td>
                 <td>{app.idle} MB</td>
                 <td>{app.busy} MB</td>
                 <td>{count.format(app.read.rate)}</td>
@@ -135,7 +130,14 @@ export type NumbersProps = {
 }
 
 export function Numbers({ pages, examples, index, page }: NumbersProps) {
-  const lightest = Math.min(...others.map(app => app.busy))
+  const [second] = others.toSorted((a, b) => a.busy - b.busy)
+  const ahead = (route: 'read' | 'write') =>
+    names.format(
+      others
+        .filter(app => app[route].rate > athenna[route].rate)
+        .toSorted((a, b) => b[route].rate - a[route].rate)
+        .map(app => app.name)
+    )
 
   return (
     <section className="sec" id="numbers">
@@ -196,9 +198,9 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           <Card
             icon={MemoryStick}
             title="Memory under load"
-            text={`${Math.floor(lightest / athenna.busy)} times less than the lightest of the others, so a small machine is enough.`}
+            text={`${second.name}, the second one, takes ${(second.busy / athenna.busy).toFixed(1)} times as much. A small machine is enough.`}
           >
-            <Circles />
+            <Bars value={app => app.busy} unit=" MB" />
           </Card>
           <Card
             icon={Rocket}
@@ -210,9 +212,9 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           <Card
             icon={Gauge}
             title="Requests a second, on one core"
-            text="A route that validates the body and answers JSON. More is better."
+            text={`A route that validates a body of JSON. Ahead of Athenna: ${ahead('write')}. On the route that only reads: ${ahead('read')}.`}
           >
-            <Bars value={app => app.write.rate} />
+            <Bars value={app => app.write.rate} more />
           </Card>
         </div>
         <Table />
