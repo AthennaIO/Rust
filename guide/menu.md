@@ -12,6 +12,7 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
 - ## The Basics
     - [Views](../crates/view/guide/views.md)
     - [Edge Templates](../crates/view/guide/templates.md)
+    - [Asset Bundling](../crates/vite/guide/vite.md)
     - [Error Handling](../crates/common/guide/errors.md)
     - [Logging](../crates/logger/guide/logging.md)
     - [Validation](../crates/validator/guide/validation.md)

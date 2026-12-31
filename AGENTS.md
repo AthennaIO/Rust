@@ -342,6 +342,25 @@ output.assert_succeeded();
 output.assert_logged("Exemption changed for acme");
 ```
 
+### vite (in progress)
+
+```rust
+use athenna::prelude::*;
+
+// resources/views/index.edge, with `npx vite` running or after `npx vite build`:
+//   @viteReactRefresh()
+//   @vite(['resources/app/app.tsx'])
+//   <link rel="icon" href="{{ asset('resources/app/favicon.svg') }}">
+
+// React in the server: `createApp` of the first file of `ssrEntrypoints`, in `vite.config.js`.
+let element = React::render("createApp", (ctx.request.base_url(), &props)).await?;
+
+ctx.response.view("index", json!({ "element": element })).await // `{{{ element }}}`
+
+// In a test without a build.
+Config::set("vite.enabled", false)?;
+```
+
 ## Guide
 
 The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.

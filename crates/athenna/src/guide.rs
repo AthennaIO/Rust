@@ -49,6 +49,17 @@ page!(
     "../../view/guide/templates.md"
 );
 page!(
+    all(
+        feature = "vite",
+        feature = "view",
+        feature = "http",
+        feature = "config",
+        feature = "common"
+    ),
+    AssetBundling,
+    "../../vite/guide/vite.md"
+);
+page!(
     feature = "common",
     ErrorHandling,
     "../../common/guide/errors.md"

@@ -1,0 +1,38 @@
+{
+  "_format-Aa11Bb22.js": {
+    "file": "format-Aa11Bb22.js",
+    "name": "format",
+    "css": ["format-Cc33Dd44.css"],
+    "integrity": "sha384-format"
+  },
+  "_shared-Ee55Ff66.js": {
+    "file": "shared-Ee55Ff66.js",
+    "name": "shared",
+    "imports": ["_format-Aa11Bb22.js", "resources/app/app.tsx"],
+    "css": ["shared-Gg77Hh88.css"]
+  },
+  "resources/app/admin.ts": {
+    "file": "admin-Zx81Kq0w.js",
+    "src": "resources/app/admin.ts",
+    "isEntry": true
+  },
+  "resources/app/app.tsx": {
+    "file": "app-B1cD2eF3.js",
+    "name": "app",
+    "src": "resources/app/app.tsx",
+    "isEntry": true,
+    "imports": ["_shared-Ee55Ff66.js"],
+    "css": ["app-Ii99Jj00.css"],
+    "assets": ["logo-Dk3Pq9Za.png"],
+    "integrity": "sha384-app"
+  },
+  "resources/app/logo.png": {
+    "file": "logo-Dk3Pq9Za.png",
+    "src": "resources/app/logo.png"
+  },
+  "resources/app/site.css": {
+    "file": "site-Kk12Ll34.css",
+    "src": "resources/app/site.css",
+    "isEntry": true
+  }
+}

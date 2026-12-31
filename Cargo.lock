@@ -683,7 +683,13 @@ dependencies = [
  "athenna-common",
  "athenna-config",
  "athenna-http",
+ "athenna-ioc",
  "athenna-view",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
