@@ -58,6 +58,8 @@ mod lambda;
 mod middleware;
 mod openapi;
 mod rate_limit;
+#[cfg(feature = "validator")]
+mod reader;
 mod request;
 mod response;
 mod router;
@@ -178,8 +180,10 @@ pub mod __private {
         Registration, Use,
     };
     pub use crate::openapi::{METHOD_DOCS, MethodDoc, type_id_of};
+    #[cfg(feature = "validator")]
+    pub use crate::reader::{Reader, unread};
     pub use crate::request::RequestParts;
-    pub use crate::schema::{Answer, Part, Parts, Reader, Status, schema_of, unread};
+    pub use crate::schema::{Answer, Part, Parts, Status, schema_of};
     pub use athenna_common::{Exception, Value};
     pub use athenna_ioc as ioc;
     pub use linkme;

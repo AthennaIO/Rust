@@ -96,16 +96,6 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
         .filter(|(name, _)| field(name).is_some())
         .map(|(name, _)| Ident::new(name, ident.span()))
         .collect();
-    // Each part is `Some` once `finish()` passed.
-    let unpack = if names.is_empty() {
-        quote!()
-    } else {
-        quote! {
-            let (#(::std::option::Option::Some(#names),)*) = (#(#names,)*) else {
-                return ::std::result::Result::Err(#private::unread());
-            };
-        }
-    };
     let built = if unit {
         quote!(Self)
     } else {
@@ -140,6 +130,23 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
 
         quote!(#own: #schema)
     });
+    // Without a part there is nothing to validate, so it works without the validator.
+    let read = if names.is_empty() {
+        quote!(::std::result::Result::Ok(#built))
+    } else {
+        quote! {
+            let mut __reader = #private::Reader::new(__request);
+            #(#reads)*
+            __reader.finish()?;
+
+            // Each part is `Some` once `finish()` passed.
+            let (#(::std::option::Option::Some(#names),)*) = (#(#names,)*) else {
+                return ::std::result::Result::Err(#private::unread());
+            };
+
+            ::std::result::Result::Ok(#built)
+        }
+    };
     let answers = answers.iter().map(|answer| {
         let status = match &answer.status {
             StatusKind::Code(code) => quote!(#private::Status::Code(#code)),
@@ -172,12 +179,7 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
             async fn read(
                 __request: &#private::RequestParts,
             ) -> ::std::result::Result<Self, #private::Exception> {
-                let mut __reader = #private::Reader::new(__request);
-                #(#reads)*
-                __reader.finish()?;
-                #unpack
-
-                ::std::result::Result::Ok(#built)
+                #read
             }
 
             #(#accessors)*

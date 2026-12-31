@@ -14,6 +14,8 @@ publish.workspace = true
 default = []
 artisan = ["dep:athenna-artisan"]
 view = ["dep:athenna-view"]
+# The parts of a `#[derive(RouteSchema)]`, and the rules of an uploaded file.
+validator = ["dep:athenna-validator"]
 # `TestRequest` and `TestResponse`, for the tests of a project.
 testing = []
 # Swagger UI and the OpenAPI document of the routes, at `http.swagger.route_prefix`.
@@ -38,7 +40,7 @@ athenna-config = { workspace = true }
 athenna-crypt = { workspace = true }
 athenna-ioc = { workspace = true }
 athenna-logger = { workspace = true }
-athenna-validator = { workspace = true }
+athenna-validator = { workspace = true, optional = true }
 athenna-http-macros = { workspace = true }
 athenna-artisan = { workspace = true, optional = true }
 athenna-cache = { workspace = true, optional = true }
@@ -77,7 +79,7 @@ uuid.workspace = true
 athenna-config = { workspace = true }
 athenna-artisan = { workspace = true, features = ["testing"] }
 athenna-database = { workspace = true }
-athenna-http = { path = ".", features = ["testing", "swagger", "yaml", "artisan", "database"] }
+athenna-http = { path = ".", features = ["validator", "testing", "swagger", "yaml", "artisan", "database"] }
 athenna-ioc = { workspace = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util"] }

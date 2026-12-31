@@ -4,6 +4,7 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
 `guide` of its crate, and `cargo xtask check` refuses a page that is not here.
 
 - ## Getting Started
+    - [Installation](../crates/core/guide/installation.md)
     - [Configuration](../crates/config/guide/configuration.md)
     - [Deployment](../crates/core/guide/deployment.md)
 - ## Architecture Concepts

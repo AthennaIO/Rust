@@ -15,6 +15,11 @@ macro_rules! page {
 
 // Getting Started
 page!(
+    all(feature = "core", feature = "http", feature = "test"),
+    Installation,
+    "../../core/guide/installation.md"
+);
+page!(
     feature = "config",
     Configuration,
     "../../config/guide/configuration.md"

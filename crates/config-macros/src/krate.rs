@@ -10,7 +10,7 @@ pub(crate) fn config() -> TokenStream {
         return path(found, "athenna_config");
     }
 
-    match crate_name("athenna") {
+    match crate_name("athenna-framework") {
         Ok(found) => {
             let athenna = path(found, "athenna");
 
@@ -28,6 +28,8 @@ pub(crate) fn is_config_itself() -> bool {
 fn path(found: FoundCrate, own_name: &str) -> TokenStream {
     let name = match found {
         FoundCrate::Itself => format_ident!("{own_name}"),
+        // The crate is published as `athenna-framework`, and the code calls it `athenna`.
+        FoundCrate::Name(name) if name == "athenna_framework" => format_ident!("athenna"),
         FoundCrate::Name(name) => format_ident!("{name}"),
     };
 

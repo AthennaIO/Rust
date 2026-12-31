@@ -1,33 +1,33 @@
-# Athenna for Rust
+# Athenna
 
-> The Athenna Framework, in Rust. One repository, one crate per package.
+> One Rust framework for APIs, sites, command line tools, serverless functions and more.
 
-**Status:** the structure is ready and no package was implemented yet. See the [order of work](docs/packages/README.md).
+The documentation is at [rust.athenna.io](https://rust.athenna.io). Athenna is under
+development: nothing was published on [crates.io](https://crates.io) yet.
 
 ## Installation
 
-Each package is its own crate, so a project installs only what it uses:
-
-```toml
-[dependencies]
-athenna-http = "0.1"
-athenna-database = "0.1"
+```shell
+cargo add athenna-framework
 ```
 
-Or use the `athenna` crate, which gathers them. Each package is a feature, and only the enabled ones are compiled:
+It comes with configuration, services, logs and a console. Every other package is a feature,
+and only the ones that you ask for are compiled:
 
-```toml
-[dependencies]
-athenna = { version = "0.1", features = ["http", "database"] }
+```shell
+cargo add athenna-framework --features http,validator
 ```
 
-The crates will be published on [crates.io](https://crates.io). Nothing was published yet.
+The [installation page](crates/core/guide/installation.md) goes from an empty folder to a
+tested route.
 
 ## Repository
 
 | Path | What it has |
 | --- | --- |
 | `crates/` | One crate per package, plus `athenna`, which gathers all of them |
+| `guide/` | The menu of the guide. Each page is in the folder `guide` of its crate |
+| `site/` | The website, which turns the guide into pages |
 | `docs/packages/` | One sheet per package: what it does, its decisions, what to watch |
 | `tools/inventory/` | Writes `inventory/`, out of Git: what the Node.js version has, to guide the port |
 | `xtask/` | The checks of this repository |

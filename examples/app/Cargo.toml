@@ -10,13 +10,13 @@ default-run = "app" # `cargo run` runs `src/main.rs`, not `src/bin/lambda.rs`
 
 [features]
 default = []
-aws-lambda = ["athenna/aws-lambda"]
+aws-lambda = ["athenna-framework/aws-lambda"]
 
 [dependencies]
-athenna = { path = "../../crates/athenna", features = ["core", "http"] }
+athenna-framework = { path = "../../crates/athenna", features = ["core", "http"] }
 
 [dev-dependencies]
-athenna = { path = "../../crates/athenna", features = ["core", "http", "test"] }
+athenna-framework = { path = "../../crates/athenna", features = ["core", "http", "test"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util", "net"] }
 

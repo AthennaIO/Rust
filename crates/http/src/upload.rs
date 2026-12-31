@@ -58,6 +58,7 @@ pub(crate) fn scope<F: Future>(
 }
 
 /// The file of the request that runs now, by the id in its body.
+#[cfg(feature = "validator")]
 fn current(id: &str) -> Option<UploadedFile> {
     CURRENT
         .try_with(|uploads| {
@@ -414,11 +415,13 @@ impl UploadedFile {
     }
 
     /// The file of the request that runs now, from the JSON that stands for it.
+    #[cfg(feature = "validator")]
     pub(crate) fn from_marker(value: &Value) -> Option<Self> {
         value.get(MARKER).and_then(Value::as_str).and_then(current)
     }
 }
 
+#[cfg(feature = "validator")]
 impl athenna_validator::__private::Input for UploadedFile {
     /// Only a file of the request that runs now: a JSON that looks like one is not.
     fn read(value: &Value, cx: &mut athenna_validator::__private::Context) -> Option<Self> {
@@ -441,6 +444,7 @@ impl athenna_validator::__private::Input for UploadedFile {
     }
 }
 
+#[cfg(feature = "validator")]
 impl athenna_validator::__private::File for UploadedFile {
     fn size(&self) -> u64 {
         self.inner.size

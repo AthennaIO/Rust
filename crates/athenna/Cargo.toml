@@ -1,5 +1,5 @@
 [package]
-name = "athenna"
+name = "athenna-framework"
 description = "The Athenna Framework: every package behind one dependency."
 readme = "README.md"
 version.workspace = true
@@ -10,8 +10,13 @@ authors.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+# The code says `use athenna::prelude::*`. The name `athenna` of crates.io has another owner.
+[lib]
+name = "athenna"
+
 [features]
-default = []
+# The base of every application. The other packages come only when the project asks.
+default = ["core"]
 # A feature also turns on the integrations between enabled packages: `http` plus
 # `view` enables `athenna-http/view`. The `?` means "only if it is enabled too".
 #
@@ -41,10 +46,10 @@ cache = ["dep:athenna-cache", "athenna-http?/cache"]
 redis = ["cache", "athenna-cache?/redis", "athenna-http?/redis"]
 # It keeps its counters in a store of `cache`.
 throttle = ["dep:athenna-throttle", "cache"]
-validator = ["dep:athenna-validator"]
+validator = ["dep:athenna-validator", "athenna-http?/validator"]
 view = ["dep:athenna-view", "athenna-http?/view", "athenna-mail?/view"]
 artisan = ["dep:athenna-artisan", "athenna-http?/artisan"]
-http = ["dep:athenna-http", "validator", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http"]
+http = ["dep:athenna-http", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http"]
 # Swagger UI and the OpenAPI document of the routes, at `/docs`.
 swagger = ["http", "athenna-http/swagger"]
 aws-lambda = ["http", "core", "athenna-http/aws-lambda", "athenna-core/aws-lambda"]

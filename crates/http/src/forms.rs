@@ -3,17 +3,12 @@
 
 use athenna_common::{Result, Value};
 use athenna_config::Config;
-use schemars::JsonSchema;
 
 use crate::config::HttpConfig;
 use crate::context::ErrorContext;
 use crate::response::Response;
 use crate::schema::Part;
 use crate::session::{ERRORS, OLD_INPUT};
-
-/// The deepest that the fields of a JSON Schema are read, so a type that holds itself
-/// ends.
-const MAX_DEPTH: usize = 32;
 
 /// Send a form that failed its validation back to its page, with the errors and what the
 /// user typed in the session. Only on a route with a session, for a client that does not
@@ -100,7 +95,7 @@ fn flashable(value: &Value, path: &str, hidden: &[String]) -> Option<Value> {
 }
 
 /// A field inside another one, with a dot, as `card.number`.
-fn join(path: &str, key: &str) -> String {
+pub(crate) fn join(path: &str, key: &str) -> String {
     match path {
         "" => key.to_string(),
         path => format!("{path}.{key}"),
@@ -118,65 +113,6 @@ fn matches(pattern: &str, path: &str) -> bool {
             (None, None) => return true,
             (Some(expected), Some(found)) if expected == "*" || expected == found => {}
             _ => return false,
-        }
-    }
-}
-
-/// The fields of the type that are `writeOnly` in its JSON Schema, as the ones of
-/// `Password`, with `*` for the items of a list or a map.
-pub(crate) fn write_only<T: JsonSchema>() -> Vec<String> {
-    let root = schemars::SchemaGenerator::default().into_root_schema_for::<T>();
-    let root = root.as_value();
-    let mut paths = Vec::new();
-
-    walk(root, root, "", &mut paths, 0);
-
-    paths
-}
-
-/// Look for the `writeOnly` fields of a part of a JSON Schema.
-fn walk(root: &Value, schema: &Value, path: &str, paths: &mut Vec<String>, depth: usize) {
-    let Value::Object(schema) = schema else {
-        return;
-    };
-
-    if depth > MAX_DEPTH {
-        return;
-    }
-
-    if schema.get("writeOnly") == Some(&Value::Bool(true)) {
-        if !path.is_empty() && !paths.iter().any(|known| known == path) {
-            paths.push(path.to_string());
-        }
-
-        return;
-    }
-
-    if let Some(Value::String(reference)) = schema.get("$ref")
-        && let Some(target) = reference
-            .strip_prefix('#')
-            .and_then(|pointer| root.pointer(pointer))
-    {
-        walk(root, target, path, paths, depth + 1);
-    }
-
-    for key in ["anyOf", "oneOf", "allOf"] {
-        if let Some(Value::Array(options)) = schema.get(key) {
-            for option in options {
-                walk(root, option, path, paths, depth + 1);
-            }
-        }
-    }
-
-    if let Some(Value::Object(properties)) = schema.get("properties") {
-        for (name, property) in properties {
-            walk(root, property, &join(path, name), paths, depth + 1);
-        }
-    }
-
-    for key in ["items", "additionalProperties"] {
-        if let Some(inner) = schema.get(key) {
-            walk(root, inner, &join(path, "*"), paths, depth + 1);
         }
     }
 }
