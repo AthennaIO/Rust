@@ -17,7 +17,7 @@ csv = ["dep:csv"]
 # `Parser::object_to_yaml_string()` and `Parser::yaml_string_to_object()`.
 yaml = ["dep:serde-saphyr"]
 # `HttpClient`, which sends HTTP requests.
-http-client = ["dep:reqwest", "dep:tokio-util"]
+http-client = ["dep:reqwest", "dep:tokio-util", "dep:bytes"]
 # The fakes of the tests, such as `HttpClient::fake()`. The tests of a project turn it on in
 # `[dev-dependencies]`, so a normal build never has it.
 testing = []
@@ -27,6 +27,8 @@ athenna-common-macros.workspace = true
 base64.workspace = true
 csv = { workspace = true, optional = true }
 futures-util.workspace = true
+async-stream.workspace = true
+bytes = { workspace = true, optional = true }
 getrandom.workspace = true
 globset.workspace = true
 http.workspace = true

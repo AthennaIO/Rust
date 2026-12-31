@@ -203,3 +203,32 @@ async fn a_resource_takes_middlewares_interceptors_and_terminators() {
         .assert_body_deep_equal(json!({ "wrapped": { "data": { "wrapped": [{ "id": 1 }] } } }));
     assert_eq!(COUNTED.load(std::sync::atomic::Ordering::SeqCst), 12);
 }
+
+#[tokio::test]
+async fn a_resource_may_leave_out_some_methods_and_live_in_a_group() {
+    Route::group(|| {
+        Route::resource::<OrderController>("orders").except([RouteResourceType::Store]);
+    })
+    .prefix("/v1");
+
+    let routes: Vec<(String, Vec<String>)> = Route::list()
+        .into_iter()
+        .map(|route| (route.url, route.methods))
+        .collect();
+
+    assert_eq!(
+        routes,
+        [
+            ("/v1/orders".into(), vec!["GET".into(), "HEAD".into()]),
+            ("/v1/orders/:id".into(), vec!["GET".into(), "HEAD".into()]),
+        ]
+    );
+
+    let request = TestRequest::new();
+
+    request
+        .get("/v1/orders/3")
+        .await
+        .assert_body_contains(json!({ "id": 3 }));
+    request.post("/v1/orders").await.assert_status_code(404);
+}

@@ -25,7 +25,8 @@ Approved on 2026-12-24.
 
 - Sending a request to the application, and the asserts of its response: `http`.
 - Hooks before and after all the tests of a file, and a clean database per test: `database`.
-- The commands of the console in a test: `artisan`.
+- The commands of the console in a test: `artisan` (done: `TestCommand`).
+- The application in a test: `core` (done on 2026-12-30: `#[athenna::test(http)]`, also `console`, `cron` and `worker`, boots the application before the setup and shuts it down after the test, even when it fails; a test of `tests/` keeps the `src/lib.rs` of the package in its program).
 - The fakes of `Queue`, `Mail`, `Event` and `Storage`: each package.
 - A clock, with `now()`, to set the time of now in a test: when a package needs it.
 

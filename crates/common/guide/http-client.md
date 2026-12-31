@@ -39,7 +39,7 @@ The client lives behind the feature `http-client`, so turn it on in your `Cargo.
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["http-client"] }
+athenna-framework = { version = "0.1", features = ["http-client"] }
 ```
 
 ## Making Requests
@@ -718,7 +718,7 @@ only with the feature `test`, which goes in `[dev-dependencies]`:
 
 ```toml
 [dev-dependencies]
-athenna = { version = "0.1", features = ["http-client", "test"] }
+athenna-framework = { version = "0.1", features = ["http-client", "test"] }
 ```
 
 ### Faking Responses

@@ -28,12 +28,19 @@ pub use athenna_cache as cache;
 #[cfg(feature = "common")]
 #[doc(inline)]
 pub use athenna_common as common;
+/// Streams: values that arrive one by one, with `stream::iter()`, `StreamExt` and the
+/// macros `stream!` and `try_stream!`.
+#[cfg(feature = "common")]
+pub use athenna_common::stream;
 #[cfg(feature = "config")]
 #[doc(inline)]
 pub use athenna_config as config;
 #[cfg(feature = "core")]
 #[doc(inline)]
 pub use athenna_core as core;
+/// The `main` of an application. See [`core`](mod@core).
+#[cfg(feature = "core")]
+pub use athenna_core::main;
 #[cfg(feature = "cron")]
 #[doc(inline)]
 pub use athenna_cron as cron;

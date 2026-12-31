@@ -144,6 +144,13 @@ pub struct DiskConfig {
     /// For `fake`: every action fails with this message, as when S3 is down.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fail: Option<String>,
+    /// For `fs`: the path where `http` serves the files, as `/documents`. Without
+    /// `public`, only with a URL of `get_signed_url()`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mount: Option<String>,
+    /// For `fs` with `mount`: anybody may read the files, and `url()` gives their address.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
     /// The options of a driver of the project, read with [`DiskConfig::read_option()`].
     #[serde(flatten)]
     pub options: BTreeMap<String, Value>,
@@ -229,6 +236,41 @@ impl DiskConfig {
     /// ```
     pub fn url(mut self, url: String) -> Self {
         self.url = filled(url);
+        self
+    }
+
+    /// Serve the files of `fs` with `http`, under a path, as `/documents`: a file opens only
+    /// with a URL of `get_signed_url()`, or by anybody with [`public()`](Self::public). A
+    /// route, and a file of `public/`, come before it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_storage::DiskConfig;
+    ///
+    /// let disk = DiskConfig::fs("storage/documents").mount("/documents");
+    ///
+    /// assert_eq!(disk.mount.as_deref(), Some("/documents"));
+    /// ```
+    pub fn mount(mut self, path: impl Into<String>) -> Self {
+        self.mount = filled(path.into());
+        self
+    }
+
+    /// Let anybody read the files of a disk with [`mount()`](Self::mount), so `url()` gives
+    /// their address, as for the avatars of the users.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_storage::DiskConfig;
+    ///
+    /// let disk = DiskConfig::fs("storage/avatars").mount("/avatars").public();
+    ///
+    /// assert!(disk.public);
+    /// ```
+    pub fn public(mut self) -> Self {
+        self.public = true;
         self
     }
 

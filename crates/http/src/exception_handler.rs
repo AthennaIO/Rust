@@ -73,7 +73,9 @@ pub trait ExceptionHandler: Send + Sync + 'static {
 /// too.
 ///
 /// Then it writes the error to the channel `exception` of the logger, unless its code is
-/// in `http.logger.ignore_codes` or its status in `http.logger.ignore_statuses`.
+/// in `http.logger.ignore_codes` or its status in `http.logger.ignore_statuses`. A panic,
+/// `E_PANIC`, is not written again when `#[athenna::main]` of `athenna-core` already wrote
+/// it, with the place in the code where it happened.
 ///
 /// # Examples
 ///
@@ -128,6 +130,10 @@ impl HttpExceptionHandler {
 
 impl ExceptionHandler for HttpExceptionHandler {
     async fn handle(&self, ctx: ErrorContext) -> Result<Response> {
+        if let Some(back) = crate::forms::back_with_errors(&ctx)? {
+            return Ok(back);
+        }
+
         let app = Config::get::<App>();
         let error = &ctx.error;
         let response = ctx
@@ -135,7 +141,8 @@ impl ExceptionHandler for HttpExceptionHandler {
             .status(status_of(error))
             .send(body_of(error, app.debug))?;
 
-        if can_be_logged(error) {
+        // A panic was already written by the hook of `#[athenna::main]`, with its place.
+        if can_be_logged(error) && !crate::dispatch::already_logged(error) {
             let log = Log::channel_or_vanilla("exception");
 
             if app.prettify_exception {

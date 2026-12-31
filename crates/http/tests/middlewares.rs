@@ -167,9 +167,9 @@ async fn a_name_that_does_not_exist_is_a_mistake_of_the_routes() {
     assert_eq!(
         json!(error.details),
         json!([
-            "the route GET, HEAD /orders uses the middleware `missing` does not exist: give it to a struct with `#[middleware(name = \"missing\")]`",
-            "the route GET, HEAD /users uses the interceptor `nope` does not exist: give it to a struct with `#[interceptor(name = \"nope\")]`",
-            "the route GET, HEAD /users uses the terminator `never` does not exist: give it to a struct with `#[terminator(name = \"never\")]`",
+            "the route GET, HEAD /orders uses the middleware `missing`, which does not exist: give it to a struct with `#[middleware(name = \"missing\")]`",
+            "the route GET, HEAD /users uses the interceptor `nope`, which does not exist: give it to a struct with `#[interceptor(name = \"nope\")]`",
+            "the route GET, HEAD /users uses the terminator `never`, which does not exist: give it to a struct with `#[terminator(name = \"never\")]`",
         ])
     );
 }
@@ -796,4 +796,29 @@ async fn a_scope_opened_around_next_covers_the_handler_of_errors() {
         .await
         .assert_status_code(404)
         .assert_body_deep_equal(json!({ "account": "acme" }));
+}
+
+/// A protection of the project that takes the place of the one of Athenna.
+#[middleware(name = "csrf")]
+pub struct OwnCsrf;
+
+impl Middleware for OwnCsrf {
+    async fn handle(&self, ctx: Context) -> Result<()> {
+        ctx.response.header("X-Own-Csrf", "yes");
+
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_middleware_of_the_project_takes_the_place_of_one_of_athenna() {
+    Route::post("/profile", async |ctx: Context| ctx.response.send(())).middleware("csrf");
+
+    // The one of Athenna would need a session before it.
+    TestRequest::new()
+        .post("/profile")
+        .header("Sec-Fetch-Site", "cross-site")
+        .await
+        .assert_status_code(200)
+        .assert_header_contains(json!({ "x-own-csrf": "yes" }));
 }

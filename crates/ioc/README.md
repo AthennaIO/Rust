@@ -44,18 +44,18 @@ Install only this crate:
 athenna-ioc = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["ioc"] }
+athenna-framework = { version = "0.1", features = ["ioc"] }
 ```
 
 To replace methods in your tests, add `athenna-test`, or the feature `test`, only to them:
 
 ```toml
 [dev-dependencies]
-athenna = { version = "0.1", features = ["ioc", "test"] }
+athenna-framework = { version = "0.1", features = ["ioc", "test"] }
 ```
 
 Installed alone, `athenna-ioc` has the feature `testing`, which `athenna-test` turns on.

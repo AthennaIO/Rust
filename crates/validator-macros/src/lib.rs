@@ -94,6 +94,26 @@ use syn::{DeriveInput, parse_macro_input};
 ///     pub query: String,
 /// }
 /// ```
+///
+/// ```compile_fail
+/// use athenna_validator::prelude::*;
+///
+/// #[derive(Validate)]
+/// pub struct Gallery {
+///     #[validate(image)] // the rules of files take a file or a `Vec` of them
+///     pub photos: std::collections::HashMap<String, String>,
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use athenna_validator::prelude::*;
+///
+/// #[derive(Validate)]
+/// pub struct Avatar {
+///     #[validate(image)] // a text is not a file
+///     pub avatar: String,
+/// }
+/// ```
 #[proc_macro_derive(Validate, attributes(validate, serde, schema))]
 pub fn derive_validate(item: TokenStream) -> TokenStream {
     validate::derive(&parse_macro_input!(item as DeriveInput))

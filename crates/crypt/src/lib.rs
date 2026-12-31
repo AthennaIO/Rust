@@ -33,6 +33,8 @@ extern crate self as athenna_crypt;
 
 mod crypt;
 mod error;
+#[doc(hidden)]
+pub mod framework;
 mod hash;
 mod key;
 mod provider;

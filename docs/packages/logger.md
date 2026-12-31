@@ -50,4 +50,4 @@
 - `http`: a span for each request, with its id, method, path and route, and the `RequestLog` of each request for the `request` formatter.
 - `cron` and `queue`: a span for each task.
 - `otel`: the provider and the exporter of the logs, and its layer of `tracing`.
-- `core`: `Log::fatal()` of an error that stops the application.
+- `core`: `Log::fatal()` of an error that stops the application, and of a panic (done on 2026-12-30).

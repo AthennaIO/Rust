@@ -37,7 +37,8 @@ async fn main() -> std::process::ExitCode {
 ```
 
 `greet Ana --loud` runs it, `greet --help` shows its help, and `Artisan::call("greet Ana")`
-runs it from the code. A small command may be a function, with `Artisan::route()`, and the
+runs it from the code. In an application, [athenna-core](https://crates.io/crates/athenna-core)
+reads the arguments instead, with `Ignite::new().console()`. A small command may be a function, with `Artisan::route()`, and the
 feature `testing` brings `TestCommand::run()`, which runs a command in a test and checks
 what it wrote.
 
@@ -50,11 +51,11 @@ Install only this crate:
 athenna-artisan = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["artisan"] }
+athenna-framework = { version = "0.1", features = ["artisan"] }
 ```
 
 The big letters of `self.logger.rainbow()` use the font Standard of FIGlet: see

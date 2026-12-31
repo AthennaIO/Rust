@@ -15,7 +15,7 @@ It comes with the feature `test` of the `athenna` dev-dependency:
 
 ```toml
 [dev-dependencies]
-athenna = { version = "0.1", features = ["test"] }
+athenna-framework = { version = "0.1", features = ["test"] }
 ```
 
 ## Running Commands

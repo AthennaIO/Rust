@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use athenna_config::Config;
 use athenna_storage::FsDriver;
 use athenna_storage::prelude::*;
 use tokio::io::AsyncReadExt;
@@ -391,7 +392,7 @@ async fn the_urls_are_built_and_read_back() {
 }
 
 #[tokio::test]
-async fn fs_does_not_sign_urls() {
+async fn fs_signs_urls_only_with_a_mount() {
     let (disk, _) = local("signed");
     let error = disk
         .get_signed_url("a.png")
@@ -403,9 +404,79 @@ async fn fs_does_not_sign_urls() {
         error,
         StorageError::NotSupported {
             driver: "fs".into(),
-            method: "get_signed_url"
+            method: "get_signed_url without a mount"
         }
     );
+
+    let root = support::folder("signed-mount");
+
+    athenna_config::Env::set(
+        "APP_KEY",
+        "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=",
+    );
+    Config::set("app.url", "https://example.com/").unwrap();
+    support::disk("documents", DiskConfig::fs(&root).mount("documents/"));
+
+    let disk = Storage::disk("documents").unwrap();
+    let signed = disk.get_signed_url("reports/1 a.pdf").await.unwrap();
+
+    assert!(
+        signed
+            .url
+            .starts_with("https://example.com/documents/reports/1%20a.pdf?expires="),
+        "{}",
+        signed.url
+    );
+    assert!(signed.url.contains("&signature="), "{}", signed.url);
+    assert_eq!(signed.method, SignedUrlMethod::Get);
+    assert_eq!(signed.key, "reports/1 a.pdf");
+
+    // Only to read, as a write would need a route of the application.
+    assert_eq!(
+        disk.get_signed_url("a.pdf")
+            .method(SignedUrlMethod::Put)
+            .await
+            .unwrap_err(),
+        StorageError::NotSupported {
+            driver: "fs".into(),
+            method: "get_signed_url with PUT"
+        }
+    );
+    assert!(matches!(
+        disk.get_signed_url("a.pdf").expires_in(Duration::MAX).await,
+        Err(StorageError::Sign { .. })
+    ));
+
+    athenna_config::Env::set("APP_KEY", "");
+    Config::clear();
+    support::disk("documents", DiskConfig::fs(&root).mount("/documents"));
+
+    assert!(matches!(
+        Storage::disk("documents")
+            .unwrap()
+            .get_signed_url("a.pdf")
+            .await,
+        Err(StorageError::Sign { .. })
+    ));
+}
+
+#[tokio::test]
+async fn a_public_mount_gives_the_url_of_its_files() {
+    let root = support::folder("public-mount");
+
+    Config::set("app.url", "https://example.com").unwrap();
+    support::disk("avatars", DiskConfig::fs(&root).mount("/avatars").public());
+    support::disk("documents", DiskConfig::fs(&root).mount("/documents"));
+
+    assert_eq!(
+        Storage::disk("avatars")
+            .unwrap()
+            .url("users/1 a.png")
+            .unwrap(),
+        "https://example.com/avatars/users/1%20a.png"
+    );
+    // A private one, only with a signed URL.
+    assert!(Storage::disk("documents").unwrap().url("a.png").is_err());
 }
 
 #[tokio::test]

@@ -24,6 +24,8 @@ Usage: cargo xtask <task>
   docs       Check that every public function has an example of its own.
   guide      Check that the menu of the guide, its pages and their links agree.
   inventory  Check that no package was finished with something missing.
+  postgres   Start the PostgreSQL of the tests of database in the port 25432, and a PgBouncer
+             in front of it in the port 26432, with Docker.
   redis      Start the Redis of the tests of cache in the port 6382, with Docker.
 ";
 
@@ -35,6 +37,7 @@ fn main() -> ExitCode {
         "docs" => report("docs", docs::check(&root().join("crates"))),
         "guide" => report("guide", guide::check(&root())),
         "inventory" => report("inventory", inventory::check(&root().join("inventory"))),
+        "postgres" => postgres(),
         "redis" => redis(),
         _ => {
             print!("{HELP}");
@@ -56,6 +59,7 @@ fn check() -> Result {
     cargo("clippy --workspace --all-targets --all-features --quiet -- -D warnings")?;
     crates()?;
     redis()?;
+    postgres()?;
     // nextest does not run the examples of the docs, so they need a step of their own.
     cargo("nextest run --workspace --all-features").map_err(|error| {
         format!("{error}\nIf nextest is not installed, run: cargo install cargo-nextest --locked")
@@ -159,6 +163,171 @@ fn redis() -> Result {
     }
 
     Ok(())
+}
+
+/// The port of the PostgreSQL of the tests of `database`. Not 5432, so the tests never touch
+/// the database of another project.
+const POSTGRES_PORT: u16 = 25432;
+
+/// The container that `postgres()` starts.
+const POSTGRES_CONTAINER: &str = "athenna-rust-tests-postgres";
+
+/// The port of the PgBouncer of the tests of `database`, in transaction mode.
+const PGBOUNCER_PORT: u16 = 26432;
+
+/// The container of the PgBouncer that `postgres()` starts.
+const PGBOUNCER_CONTAINER: &str = "athenna-rust-tests-pgbouncer";
+
+/// The network of Docker where the PgBouncer finds the PostgreSQL.
+const NETWORK: &str = "athenna-rust-tests";
+
+/// Run a command of Docker, without its output, and tell whether it worked.
+fn docker(arguments: &[&str]) -> bool {
+    Command::new("docker")
+        .args(arguments)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Whether a PostgreSQL, or a PgBouncer, answers in the port: Docker accepts the port before
+/// it is up, and PostgreSQL accepts it while it starts, so only a request of a password,
+/// `R`, counts.
+fn postgres_answers(port: u16) -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut startup = Vec::new();
+    let options = b"user\0athenna\0database\0athenna\0\0";
+
+    startup.extend_from_slice(&(8 + options.len() as u32).to_be_bytes());
+    startup.extend_from_slice(&196_608_u32.to_be_bytes());
+    startup.extend_from_slice(options);
+
+    let mut answer = [0; 1];
+
+    TcpStream::connect_timeout(&address, Duration::from_millis(500))
+        .and_then(|mut stream| {
+            stream.set_read_timeout(Some(Duration::from_millis(500)))?;
+            stream.write_all(&startup)?;
+            stream.read_exact(&mut answer)
+        })
+        .is_ok_and(|()| &answer == b"R")
+}
+
+/// Wait for the port to answer, for a minute at most.
+fn wait_postgres(port: u16, name: &str) -> Result {
+    let started = Instant::now();
+
+    while !postgres_answers(port) {
+        if started.elapsed() > Duration::from_secs(60) {
+            return Err(format!("The {name} of Docker did not answer in the port {port}.").into());
+        }
+
+        thread::sleep(Duration::from_millis(200));
+    }
+
+    Ok(())
+}
+
+/// The tests of `database` need a PostgreSQL in the port 25432, with the user, the password
+/// and the database `athenna`, and a PgBouncer in front of it, in the port 26432. When none
+/// answers there, Docker starts them.
+fn postgres() -> Result {
+    if !postgres_answers(POSTGRES_PORT) {
+        start_postgres()?;
+    }
+
+    if !postgres_answers(PGBOUNCER_PORT) {
+        start_pgbouncer()?;
+    }
+
+    Ok(())
+}
+
+/// Start the PostgreSQL of the tests.
+fn start_postgres() -> Result {
+    println!("> docker: postgres:18-alpine in the port {POSTGRES_PORT}");
+
+    let port = format!("127.0.0.1:{POSTGRES_PORT}:5432");
+
+    docker(&["network", "create", NETWORK]);
+
+    // A container of an earlier run that stopped is started again.
+    if !docker(&["start", POSTGRES_CONTAINER])
+        && !docker(&[
+            "run",
+            "--detach",
+            "--name",
+            POSTGRES_CONTAINER,
+            "--network",
+            NETWORK,
+            "--publish",
+            &port,
+            "--env",
+            "POSTGRES_USER=athenna",
+            "--env",
+            "POSTGRES_PASSWORD=athenna",
+            "--env",
+            "POSTGRES_DB=athenna",
+            "postgres:18-alpine",
+        ])
+    {
+        return Err(format!(
+            "The tests of database need a PostgreSQL in 127.0.0.1:{POSTGRES_PORT}: start one, or install Docker."
+        )
+        .into());
+    }
+
+    wait_postgres(POSTGRES_PORT, "PostgreSQL")
+}
+
+/// Start the PgBouncer of the tests, in transaction mode with one connection to PostgreSQL,
+/// so two clients always share it.
+fn start_pgbouncer() -> Result {
+    println!("> docker: edoburu/pgbouncer:v1.26.2-p0 in the port {PGBOUNCER_PORT}");
+
+    let port = format!("127.0.0.1:{PGBOUNCER_PORT}:5432");
+
+    // The PostgreSQL of an earlier version of this task is out of the network.
+    docker(&["network", "create", NETWORK]);
+    docker(&["network", "connect", NETWORK, POSTGRES_CONTAINER]);
+
+    if !docker(&["start", PGBOUNCER_CONTAINER])
+        && !docker(&[
+            "run",
+            "--detach",
+            "--name",
+            PGBOUNCER_CONTAINER,
+            "--network",
+            NETWORK,
+            "--publish",
+            &port,
+            "--env",
+            &format!("DB_HOST={POSTGRES_CONTAINER}"),
+            "--env",
+            "DB_USER=athenna",
+            "--env",
+            "DB_PASSWORD=athenna",
+            "--env",
+            "AUTH_TYPE=scram-sha-256",
+            "--env",
+            "POOL_MODE=transaction",
+            "--env",
+            "DEFAULT_POOL_SIZE=1",
+            "--env",
+            "MAX_PREPARED_STATEMENTS=0",
+            "--env",
+            "LISTEN_PORT=5432",
+            "edoburu/pgbouncer:v1.26.2-p0",
+        ])
+    {
+        return Err(format!(
+            "The tests of database need a PgBouncer in 127.0.0.1:{PGBOUNCER_PORT}: start one, or install Docker."
+        )
+        .into());
+    }
+
+    wait_postgres(PGBOUNCER_PORT, "PgBouncer")
 }
 
 fn cargo(arguments: &str) -> Result {

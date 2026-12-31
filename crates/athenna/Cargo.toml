@@ -16,7 +16,7 @@ default = []
 # `view` enables `athenna-http/view`. The `?` means "only if it is enabled too".
 #
 # Every package at once, but `test`, which only `[dev-dependencies]` should have.
-full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "core", "database", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry"]
+full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "aws-lambda", "core", "database", "postgres", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry"]
 common = ["dep:athenna-common"]
 # Helpers of `common` that need a larger library.
 csv = ["common", "athenna-common?/csv"]
@@ -27,18 +27,18 @@ ioc = ["dep:athenna-ioc"]
 crypt = ["dep:athenna-crypt"]
 # `#[athenna::test]`, the asserts and the mocks: `Type::mock()` and `HttpClient::fake()`.
 # Turn it on only in `[dev-dependencies]`, so a normal build has no mock.
-test = ["dep:athenna-test", "athenna-artisan?/testing", "athenna-http?/testing"]
+test = ["dep:athenna-test", "athenna-artisan?/testing", "athenna-http?/testing", "athenna-database?/testing"]
 logger = ["dep:athenna-logger"]
 # The drivers of `logger` that post to a webhook.
 slack = ["logger", "athenna-logger?/slack"]
 discord = ["logger", "athenna-logger?/discord"]
 telegram = ["logger", "athenna-logger?/telegram"]
-storage = ["dep:athenna-storage"]
+storage = ["dep:athenna-storage", "athenna-http?/storage"]
 # The driver `s3` of `storage`, for Amazon S3, R2 and MinIO.
 s3 = ["storage", "athenna-storage?/s3"]
-cache = ["dep:athenna-cache"]
+cache = ["dep:athenna-cache", "athenna-http?/cache"]
 # The store `redis` of `cache`.
-redis = ["cache", "athenna-cache?/redis"]
+redis = ["cache", "athenna-cache?/redis", "athenna-http?/redis"]
 # It keeps its counters in a store of `cache`.
 throttle = ["dep:athenna-throttle", "cache"]
 validator = ["dep:athenna-validator"]
@@ -47,8 +47,11 @@ artisan = ["dep:athenna-artisan", "athenna-http?/artisan"]
 http = ["dep:athenna-http", "validator", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http"]
 # Swagger UI and the OpenAPI document of the routes, at `/docs`.
 swagger = ["http", "athenna-http/swagger"]
-core = ["dep:athenna-core"]
-database = ["dep:athenna-database", "athenna-queue?/database"]
+aws-lambda = ["http", "core", "athenna-http/aws-lambda", "athenna-core/aws-lambda"]
+core = ["dep:athenna-core", "common", "config", "ioc", "logger", "artisan"]
+database = ["dep:athenna-database", "athenna-queue?/database", "athenna-http?/database", "athenna-core?/database"]
+# The driver `postgres` of `database`, for PostgreSQL.
+postgres = ["database", "athenna-database/postgres"]
 queue = ["dep:athenna-queue", "athenna-core?/queue"]
 event = ["dep:athenna-event"]
 cron = ["dep:athenna-cron", "athenna-core?/cron"]

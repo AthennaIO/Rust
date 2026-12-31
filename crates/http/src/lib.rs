@@ -38,66 +38,133 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod answers;
+mod body;
+#[cfg(feature = "artisan")]
+mod commands;
 mod config;
 mod context;
+mod cookie;
+mod cors;
+mod csrf;
 mod dispatch;
 mod exception_handler;
 mod exceptions;
 mod filters;
+mod forms;
 mod handler;
+mod helmet;
+#[cfg(feature = "aws-lambda")]
+mod lambda;
 mod middleware;
 mod openapi;
+mod rate_limit;
 mod request;
 mod response;
 mod router;
 mod schema;
 mod server;
+mod session;
+mod static_files;
+mod stream;
+
+/// Server-sent events: an [`EventStream`](sse::EventStream) answer, the
+/// [`Event`](sse::Event)s it sends and its [`EventSender`](sse::EventSender).
+///
+/// # Examples
+///
+/// ```
+/// use athenna_common::prelude::*;
+/// use athenna_http::prelude::*;
+/// use athenna_http::sse::Event;
+///
+/// async fn progress(ctx: Context) -> Result<Response> {
+///     ctx.response
+///         .event_stream(async |sender| {
+///             sender.send(json!({ "percent": 50 })).await?;
+///             sender.send(Event::new("done", json!({ "percent": 100 }))).await
+///         })
+///         .await
+/// }
+/// ```
+pub mod sse {
+    pub use crate::stream::{Event, EventSender, EventStream};
+}
 #[cfg(feature = "swagger")]
 mod swagger;
 #[cfg(feature = "testing")]
 mod testing;
+mod trust;
+mod upload;
+mod urls;
 
 pub use athenna_http_macros::{RouteSchema, controller, interceptor, middleware, terminator};
-pub use config::{HttpConfig, HttpLogger, HttpSwagger};
+pub use body::BodyStream;
+#[cfg(feature = "artisan")]
+pub use commands::RouteListCommand;
+pub use config::{
+    HttpConfig, HttpCookies, HttpCors, HttpHelmet, HttpLogger, HttpRateLimit, HttpRateLimitHeaders,
+    HttpRequestId, HttpSession, HttpSignedUrls, HttpStaticFiles, HttpSwagger, HttpUploads,
+};
 pub use context::{Context, Data, ErrorContext};
+pub use cookie::{Cookie, SameSite};
+pub use csrf::PreventRequestForgery;
 pub use exception_handler::{ExceptionHandler, HttpExceptionHandler, HttpKernel};
 pub use exceptions::{
     BadGatewayException, BadRequestException, ForbiddenException, HttpException,
     InternalServerException, InvalidFilterException, MethodNotAllowedException,
     NotAcceptableException, NotFoundException, NotImplementedException, PayloadTooLargeException,
-    RequestTimeoutException, ServiceUnavailableException, UnauthorizedException,
-    UnprocessableEntityException,
+    RequestTimeoutException, ServiceUnavailableException, TooManyRequestsException,
+    UnauthorizedException, UnprocessableEntityException,
 };
 pub use filters::{FiltersParser, OnDenied, RequestFiltersOptions};
 pub use handler::Handler;
+pub use helmet::{Csp, CspNonce, Helmet, HelmetValue};
 pub use http::Method;
 pub use middleware::{
     Interceptor, IntoInterceptor, IntoMiddleware, IntoTerminator, Middleware, Terminator,
 };
 pub use openapi::config::{ExternalDocs, OpenApiConfig, OpenApiTag, SecurityScheme};
+pub use rate_limit::{IntoRateLimitKey, RateLimit};
 pub use request::Request;
 pub use response::{Response, SendFile};
-pub use router::{Route, RouteGroup, RouteJson, RouteResource, RouteResourceType};
+pub use router::{
+    MiddlewareRecord, Route, RouteGroup, RouteJson, RouteResource, RouteResourceType,
+};
 pub use schema::{RouteSchema, Untyped};
 pub use server::{Listen, Server};
+pub use session::store::{Identity, SessionStore, Write};
+pub use session::{Session, StartSession};
+pub use static_files::{CacheHeaders, Dotfiles};
+pub use stream::{DownloadStream, JsonStream, StreamSender, Streamed};
 #[cfg(feature = "testing")]
 pub use testing::{PendingRequest, TestRequest, TestResponse};
+#[cfg(feature = "storage")]
+pub use upload::StoreFile;
+pub use upload::UploadedFile;
+pub use urls::ValidateSignature;
 
 /// Everything a project needs to use this crate, in one import.
 pub mod prelude {
     pub use crate::{
-        BadGatewayException, BadRequestException, Context, Data, ErrorContext, ExternalDocs,
-        FiltersParser, ForbiddenException, HttpConfig, HttpException, HttpExceptionHandler,
-        HttpKernel, HttpLogger, HttpSwagger, Interceptor, InternalServerException,
-        InvalidFilterException, Listen, Method, MethodNotAllowedException, Middleware,
-        NotAcceptableException, NotFoundException, NotImplementedException, OnDenied,
-        OpenApiConfig, OpenApiTag, PayloadTooLargeException, Request, RequestFiltersOptions,
-        RequestTimeoutException, Response, Route, RouteGroup, RouteJson, RouteResource,
-        RouteResourceType, RouteSchema, SecurityScheme, SendFile, Server,
-        ServiceUnavailableException, Terminator, UnauthorizedException,
-        UnprocessableEntityException, Untyped, controller, interceptor, middleware, terminator,
+        BadGatewayException, BadRequestException, BodyStream, CacheHeaders, Context, Cookie, Csp,
+        CspNonce, Data, Dotfiles, DownloadStream, ErrorContext, ExternalDocs, FiltersParser,
+        ForbiddenException, Helmet, HelmetValue, HttpConfig, HttpCookies, HttpCors, HttpException,
+        HttpExceptionHandler, HttpHelmet, HttpKernel, HttpLogger, HttpRateLimit,
+        HttpRateLimitHeaders, HttpRequestId, HttpSession, HttpSignedUrls, HttpStaticFiles,
+        HttpSwagger, HttpUploads, Interceptor, InternalServerException, IntoRateLimitKey,
+        InvalidFilterException, JsonStream, Listen, Method, MethodNotAllowedException, Middleware,
+        MiddlewareRecord, NotAcceptableException, NotFoundException, NotImplementedException,
+        OnDenied, OpenApiConfig, OpenApiTag, PayloadTooLargeException, PreventRequestForgery,
+        RateLimit, Request, RequestFiltersOptions, RequestTimeoutException, Response, Route,
+        RouteGroup, RouteJson, RouteResource, RouteResourceType, RouteSchema, SameSite,
+        SecurityScheme, SendFile, Server, ServiceUnavailableException, Session, StartSession,
+        StreamSender, Streamed, Terminator, TooManyRequestsException, UnauthorizedException,
+        UnprocessableEntityException, Untyped, UploadedFile, ValidateSignature, controller,
+        interceptor, middleware, terminator,
     };
 
+    #[cfg(feature = "storage")]
+    pub use crate::StoreFile;
     #[cfg(feature = "testing")]
     pub use crate::{PendingRequest, TestRequest, TestResponse};
 }
@@ -118,8 +185,3 @@ pub mod __private {
     pub use linkme;
     pub use schemars;
 }
-
-// The packages that this one will use. Cargo already checks their order, and each line
-// goes away when its package is used for real.
-#[cfg(feature = "artisan")]
-use athenna_artisan as _;

@@ -13,6 +13,29 @@ mod s3_url;
 mod storage;
 mod types;
 
+/// What `http` uses to serve the disks of `fs` with a `mount`. A project uses
+/// `Disk::get_signed_url()` instead.
+#[doc(hidden)]
+pub mod framework {
+    /// The use of the key of the signed URLs of the files, derived from `APP_KEY`.
+    pub const SIGNED_URL: &str = "athenna:storage:v1:signed-url";
+
+    /// The path of a mount, as `/documents`, from `documents/` or `/documents`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_storage::framework::mount_path;
+    ///
+    /// assert_eq!(mount_path("documents/"), "/documents");
+    /// assert_eq!(mount_path("/"), "/");
+    /// ```
+    #[must_use]
+    pub fn mount_path(mount: &str) -> String {
+        format!("/{}", mount.trim().trim_matches('/'))
+    }
+}
+
 pub use config::{DiskConfig, StorageConfig};
 pub use disk::{
     CopyFile, Disk, GetBuffer, GetSignedUrl, GetStream, List, MoveFile, Put, PutFromUrl, PutStream,

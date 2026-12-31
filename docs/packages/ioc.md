@@ -22,7 +22,7 @@
 ## What the boot of `core` calls
 
 - `Ioc::check()`, after `Config::load()`: a `#[value]` whose key does not exist, and has no `default`, stops the application.
-- The providers, from the hidden `__private::providers(application)`: `register()` of all of them, then `boot()`, and `shutdown()` at the end.
+- The providers, from the hidden `__private::PROVIDERS` (done on 2026-12-30): `register()` of all of them, then `boot()`, one at a time, the ones of Athenna first and then the ones of the project, each group by name, and `shutdown()` at the end, in the reverse order. See [core](core.md).
 
 ## Security
 

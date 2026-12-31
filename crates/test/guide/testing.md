@@ -3,10 +3,12 @@
 - [Introduction](#introduction)
 - [Environment](#environment)
 - [Writing Tests](#writing-tests)
+    - [Starting the Application](#starting-the-application)
 - [Running Tests](#running-tests)
 - [Preparing Each Test](#preparing-each-test)
 - [Test Cases](#test-cases)
 - [Timeouts](#timeouts)
+- [The Database](#the-database)
 - [Assertions](#assertions)
 - [Mocks and Fakes](#mocks-and-fakes)
 
@@ -19,10 +21,10 @@ has a mock:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["http-client", "ioc"] }
+athenna-framework = { version = "0.1", features = ["http-client", "ioc"] }
 
 [dev-dependencies]
-athenna = { version = "0.1", features = ["http-client", "ioc", "test"] }
+athenna-framework = { version = "0.1", features = ["http-client", "ioc", "test"] }
 ```
 
 ## Environment
@@ -79,6 +81,20 @@ fn a_declined_card_stops_the_order() {
     panic!("the card was declined");
 }
 ```
+
+### Starting the Application
+
+A test without options is a unit test: nothing of your application starts. A test that needs
+your routes or your providers names the application, as `#[athenna::test(http)]`. Before the
+test, it checks the configuration, calls your [route files](../../core/guide/lifecycle.md#route-files)
+and runs the providers of that application, without listening on a port, and after the test
+it shuts them down, even when the test fails. [HTTP Tests](../../http/guide/http-tests.md)
+shows it with requests. The applications are `http`, `console`, `cron` and `worker`, and a
+test with one of them is `async`. It needs the feature `core` in your `[dev-dependencies]`,
+with the one of the application, as `http`.
+
+In a test of `tests/`, `#[athenna::test]` also keeps your `src/lib.rs` in the test, so its
+commands, sections, providers and routes are there, even when the test names nothing of it.
 
 ## Running Tests
 
@@ -161,6 +177,24 @@ async fn finishes_in_time() {
 A test with a timeout runs in a thread of its own, so it fails even when it blocks without
 an `.await`. The time counts the `setup` too. When the time ends, the test stops there, so the
 `Drop` of what it holds never runs.
+
+## The Database
+
+With the feature `postgres`, each test runs inside a transaction of the database of
+`.env.test` that never commits, so the tests run in parallel and leave nothing behind.
+`database = copy` gives a test a copy of that database instead, where the commits are real,
+for a command of `TestCommand::run()` or a task that must see them:
+
+```rust standalone_crate,no_run
+# use athenna::prelude::*;
+#[athenna::test(database = copy)]
+async fn the_command_sends_the_invoices() {
+    TestCommand::run("invoices:send").await.assert_succeeded();
+}
+```
+
+See [Database: Testing](../../database/guide/database.md#testing) for what runs inside the
+transaction of a test, and how to count the queries of a test.
 
 ## Assertions
 

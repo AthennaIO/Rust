@@ -20,30 +20,54 @@ testing = []
 swagger = []
 # The OpenAPI document in YAML: `Server::get_swagger_yaml()` and `/docs/yaml`.
 yaml = ["athenna-common/yaml"]
+# Keep the counters of the rate limit in a store of `cache`, as `http.rate_limit.store`.
+cache = ["dep:athenna-cache"]
+# The store `redis` of `cache`, whose counters a script of Lua changes at once.
+redis = ["cache", "athenna-cache/redis"]
+# `UploadedFile::store()`, which keeps an upload on a disk of `storage`.
+storage = ["dep:athenna-storage"]
+# The reads of a request stay on the primary database after it writes, with `.read([..])`.
+database = ["dep:athenna-database"]
+# The HTTP server on AWS Lambda, with the events of API Gateway and of an Application Load
+# Balancer: `Server::aws_lambda()`, which `Ignite::new().http_server().aws_lambda()` of `core` runs.
+aws-lambda = ["dep:lambda_http"]
 
 [dependencies]
 athenna-common = { workspace = true }
 athenna-config = { workspace = true }
+athenna-crypt = { workspace = true }
 athenna-ioc = { workspace = true }
 athenna-logger = { workspace = true }
 athenna-validator = { workspace = true }
 athenna-http-macros = { workspace = true }
 athenna-artisan = { workspace = true, optional = true }
+athenna-cache = { workspace = true, optional = true }
+athenna-storage = { workspace = true, optional = true }
+athenna-database = { workspace = true, optional = true }
 athenna-view = { workspace = true, optional = true }
 bytes.workspace = true
 futures-util.workspace = true
 http.workspace = true
 http-body.workspace = true
 http-body-util.workspace = true
+httpdate.workspace = true
+infer.workspace = true
+indexmap.workspace = true
 linkme.workspace = true
+lambda_http = { workspace = true, optional = true }
 hyper = { workspace = true, features = ["server", "http1", "http2"] }
 hyper-util = { workspace = true, features = ["server", "server-auto", "server-graceful", "http1", "http2", "tokio"] }
 mime_guess.workspace = true
+moka = { workspace = true, features = ["sync"] }
+multer.workspace = true
 percent-encoding.workspace = true
+regex.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt", "net", "sync", "time", "fs", "macros"] }
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "sync", "time", "fs", "macros", "io-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 url.workspace = true
@@ -51,7 +75,9 @@ uuid.workspace = true
 
 [dev-dependencies]
 athenna-config = { workspace = true }
-athenna-http = { path = ".", features = ["testing", "swagger", "yaml"] }
+athenna-artisan = { workspace = true, features = ["testing"] }
+athenna-database = { workspace = true }
+athenna-http = { path = ".", features = ["testing", "swagger", "yaml", "artisan", "database"] }
 athenna-ioc = { workspace = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util"] }

@@ -56,7 +56,7 @@ It works like Laravel, where the key of the application (`APP_KEY`) encrypts and
 
 ## Comes with other packages
 
-- `http`: signed URLs (`url::signed_route` in Laravel), and the keys of cookies and sessions, each one derived from `APP_KEY` with a purpose of its own.
+- `http`: signed URLs (`url::signed_route` in Laravel), and the keys of cookies and sessions, each one derived from `APP_KEY` with a purpose of its own. The crates of Athenna use `athenna_crypt::framework` (hidden from the docs), whose texts of HKDF never start with `athenna:crypt:`, and whose values may be bound to a context, as the name of a cookie. `framework::sign()` and `framework::verify()` give the HMAC-SHA256 of a use, which every key of `APP_PREVIOUS_KEYS` still verifies, all of them compared so the time does not tell which one matched. `framework::sign_url()` and `framework::check_url()` sign a path with its query and check one as it came, for the routes of `http` and the disks of `storage`, each with a key of its own.
 - `database`: a column `Encrypted<T>`, and `PasswordHash` as a column.
 - `artisan`: the command `key:generate`, which writes `Crypt::generate_key()` to the `.env` file of the environment.
 - `validator`: a field `Password` of a form, which prints as `***`.

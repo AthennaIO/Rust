@@ -70,3 +70,25 @@ pub mod prelude {
         Logger, LoggerError, Logging, Message, RequestLog, Stream,
     };
 }
+
+/// What other crates of Athenna use. Not part of the API.
+#[doc(hidden)]
+pub mod __private {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static PANICS_LOGGED: AtomicBool = AtomicBool::new(false);
+
+    /// Tell that a hook already writes every panic as `fatal`, with its place in the code,
+    /// as the one of `#[athenna::main]` of `core`.
+    #[doc(hidden)]
+    pub fn set_panics_logged() {
+        PANICS_LOGGED.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether a hook already writes every panic, so `http` does not write the error of a
+    /// panic again.
+    #[doc(hidden)]
+    pub fn panics_logged() -> bool {
+        PANICS_LOGGED.load(Ordering::SeqCst)
+    }
+}

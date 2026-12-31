@@ -24,6 +24,7 @@ use crate::middleware::{
     Interceptor, Middleware, Terminator, add_interceptor, add_middleware, add_terminator,
 };
 use crate::openapi;
+use crate::rate_limit::RateLimit;
 use crate::router::{self, Route};
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
@@ -200,6 +201,67 @@ impl Server {
     pub fn middleware(middleware: impl Middleware) {
         add_middleware(Arc::new(middleware));
         router::changed();
+    }
+
+    /// Give a store of sessions of the project a name, as Memcached, which
+    /// `http.session.driver` chooses. It takes the place of a store of Athenna with the
+    /// same name.
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use std::time::Duration;
+    ///
+    /// use athenna_common::prelude::*;
+    /// use athenna_config::prelude::*;
+    /// use athenna_http::prelude::*;
+    /// use athenna_http::{Identity, SessionStore, Write};
+    ///
+    /// struct Nowhere;
+    ///
+    /// impl SessionStore for Nowhere {
+    ///     async fn read(&self, _: &str, _: Duration) -> Result<Option<String>> {
+    ///         Ok(None)
+    ///     }
+    ///
+    ///     async fn write(&self, _: &str, _: String, _: Duration, _: &Identity, _: Write) -> Result<()> {
+    ///         Ok(())
+    ///     }
+    ///
+    ///     async fn destroy(&self, _: &str) -> Result<()> {
+    ///         Ok(())
+    ///     }
+    /// }
+    ///
+    /// Server::session_store("nowhere", Nowhere);
+    /// Config::set("http.session.driver", "nowhere")?;
+    /// # Ok::<(), athenna_common::Exception>(())
+    /// ```
+    pub fn session_store(name: &str, store: impl crate::session::store::SessionStore) {
+        crate::session::extend(name, store);
+    }
+
+    /// Change the limit of `http.rate_limit`, with what a configuration cannot have, as
+    /// who it counts or a closure past the limit. What it does not change comes from
+    /// `http.rate_limit`, and the limits of the routes take what they do not change from
+    /// it too. `RateLimit::none()` turns the limit of `http.rate_limit` off.
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Server::rate_limit(
+    ///     RateLimit::per_minute(300)
+    ///         .by(async |ctx: Context| ctx.request.header("x-api-key").map_or_else(|| ctx.request.ip(), ToString::to_string))
+    ///         .on_exceeded(async |_: Context, key: String| {
+    ///             athenna_logger::Log::warn(format!("{key} passed the limit"));
+    ///         }),
+    /// );
+    /// ```
+    pub fn rate_limit(limit: RateLimit) {
+        crate::rate_limit::set_server_limit(limit);
     }
 
     /// Change the body of the answer of every request, before the interceptors of the
@@ -474,6 +536,8 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
     let graceful = GracefulShutdown::new();
     let mut connections = JoinSet::new();
 
+    crate::stream::closing(false);
+
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -506,6 +570,9 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
 
     drop(listener);
 
+    // The event streams end now, so the browsers reconnect to the next server.
+    crate::stream::closing(true);
+
     let deadline = tokio::time::Instant::now() + limits.shutdown_timeout;
 
     tokio::select! {
@@ -516,6 +583,9 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
     connections.abort_all();
 
     while connections.join_next().await.is_some() {}
+
+    // An event stream of a test, in the same process, never ends because of it.
+    crate::stream::closing(false);
 
     // The terminators and the logs of the last requests, in the same time.
     AFTER.close();

@@ -568,14 +568,8 @@ fn read(
         ));
     }
 
-    if input
-        .short
-        .is_some_and(|short| short == 'h' || short == 'v')
-    {
-        return Err(Error::new(
-            ident.span(),
-            "`-h` and `-v` are options of Athenna",
-        ));
+    if input.short == Some('h') {
+        return Err(Error::new(ident.span(), "`-h` is an option of Athenna"));
     }
 
     Ok(Read {

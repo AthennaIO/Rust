@@ -1,6 +1,7 @@
 //! What runs around the method of a route: middlewares before it or around it, interceptors
 //! after it and terminators after the answer is sent.
 
+use std::any::type_name;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::marker::PhantomData;
@@ -12,6 +13,7 @@ use athenna_ioc::{Ioc, Service};
 use linkme::distributed_slice;
 
 use crate::context::Context;
+use crate::router::MiddlewareRecord;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -45,15 +47,21 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 ///     }
 /// }
 ///
-/// pub fn can(permission: &'static str) -> impl Middleware {
-///     move |ctx: Context| async move {
-///         let token = ctx.data.get::<String>("token")?;
+/// pub fn can(permission: &str) -> impl Middleware {
+///     let permission = permission.to_string();
 ///
-///         if !token.contains(permission) {
-///             return Err(ForbiddenException::new("You cannot do it."));
+///     move |ctx: Context| {
+///         let permission = permission.clone();
+///
+///         async move {
+///             let token = ctx.data.get::<String>("token")?;
+///
+///             if !token.contains(&permission) {
+///                 return Err(ForbiddenException::new("You cannot do it."));
+///             }
+///
+///             Ok(())
 ///         }
-///
-///         Ok(())
 ///     }
 /// }
 ///
@@ -232,11 +240,18 @@ where
 pub trait AnyMiddleware: Send + Sync {
     /// Run it.
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<()>>;
+
+    /// Its name in `route:list`.
+    fn name(&self) -> String;
 }
 
 impl<M: Middleware> AnyMiddleware for M {
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<()>> {
         Box::pin(self.handle(ctx))
+    }
+
+    fn name(&self) -> String {
+        name_of::<M>()
     }
 }
 
@@ -245,11 +260,18 @@ impl<M: Middleware> AnyMiddleware for M {
 pub trait AnyInterceptor: Send + Sync {
     /// Run it.
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<Value>>;
+
+    /// Its name in `route:list`.
+    fn name(&self) -> String;
 }
 
 impl<I: Interceptor> AnyInterceptor for I {
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<Value>> {
         Box::pin(self.intercept(ctx))
+    }
+
+    fn name(&self) -> String {
+        name_of::<I>()
     }
 }
 
@@ -258,11 +280,62 @@ impl<I: Interceptor> AnyInterceptor for I {
 pub trait AnyTerminator: Send + Sync {
     /// Run it.
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<()>>;
+
+    /// Its name in `route:list`.
+    fn name(&self) -> String;
 }
 
 impl<T: Terminator> AnyTerminator for T {
     fn call(&self, ctx: Context) -> BoxFuture<'_, Result<()>> {
         Box::pin(self.terminate(ctx))
+    }
+
+    fn name(&self) -> String {
+        name_of::<T>()
+    }
+}
+
+/// The name of a middleware, an interceptor or a terminator in `route:list`: the name of
+/// its struct or function, as `PreventRequestForgery`, or `closure`.
+fn name_of<T: ?Sized>() -> String {
+    let full = type_name::<T>();
+
+    if full.contains("{{closure}}") {
+        return "closure".to_string();
+    }
+
+    // A struct of the container is inside `Resolved`.
+    let inner = full
+        .strip_prefix(concat!(module_path!(), "::Resolved<"))
+        .and_then(|rest| rest.strip_suffix('>'))
+        .unwrap_or(full);
+    let path = inner.split('<').next().unwrap_or(inner);
+
+    path.rsplit("::").next().unwrap_or(path).to_string()
+}
+
+/// What `route:list` shows of a middleware, an interceptor or a terminator.
+#[doc(hidden)]
+pub trait Shown {
+    /// Its name.
+    fn shown(&self) -> String;
+}
+
+impl Shown for dyn AnyMiddleware {
+    fn shown(&self) -> String {
+        self.name()
+    }
+}
+
+impl Shown for dyn AnyInterceptor {
+    fn shown(&self) -> String {
+        self.name()
+    }
+}
+
+impl Shown for dyn AnyTerminator {
+    fn shown(&self) -> String {
+        self.name()
     }
 }
 
@@ -370,6 +443,16 @@ pub enum Use<T: ?Sized> {
     Named(String),
     /// A value or a closure.
     Value(Arc<T>),
+}
+
+impl<T: ?Sized + Shown> Use<T> {
+    /// Its name in `route:list`: the name that the route gave, or the one of its value.
+    pub(crate) fn shown(&self) -> String {
+        match self {
+            Self::Named(name) => name.clone(),
+            Self::Value(value) => value.shown(),
+        }
+    }
 }
 
 impl<T: ?Sized> Clone for Use<T> {
@@ -496,6 +579,14 @@ pub(crate) struct Known {
     pub(crate) interceptors: Vec<Arc<dyn AnyInterceptor>>,
     pub(crate) terminators: Vec<Arc<dyn AnyTerminator>>,
     named: BTreeMap<(Kind, &'static str), Registered>,
+    /// The names of the global ones, for `route:list`: the name of the attribute, or the
+    /// one of the value given to `Server`.
+    globals: MiddlewareRecord,
+}
+
+/// The global middlewares, interceptors and terminators, by name, in the order they run.
+pub(crate) fn globals() -> MiddlewareRecord {
+    Known::read(&mut Vec::new()).globals
 }
 
 impl Known {
@@ -511,10 +602,29 @@ impl Known {
                 interceptors: added.interceptors.clone(),
                 terminators: added.terminators.clone(),
                 named: BTreeMap::new(),
+                globals: MiddlewareRecord {
+                    middlewares: added.middlewares.iter().map(|each| each.name()).collect(),
+                    interceptors: added.interceptors.iter().map(|each| each.name()).collect(),
+                    terminators: added.terminators.iter().map(|each| each.name()).collect(),
+                },
             }
         };
         let mut globals: Vec<(&'static str, Registered)> = Vec::new();
         let mut seen = BTreeSet::new();
+
+        // The ones of Athenna, which a struct of the project with the same name replaces.
+        known.named.insert(
+            (Kind::Middleware, "session"),
+            Registered::Middleware(Arc::new(crate::session::StartSession)),
+        );
+        known.named.insert(
+            (Kind::Middleware, "signed"),
+            Registered::Middleware(Arc::new(crate::urls::ValidateSignature::new())),
+        );
+        known.named.insert(
+            (Kind::Middleware, "csrf"),
+            Registered::Middleware(Arc::new(crate::csrf::PreventRequestForgery::new())),
+        );
 
         for registration in REGISTRATIONS {
             let built = (registration.build)();
@@ -539,11 +649,22 @@ impl Known {
 
         globals.sort_by_key(|(name, _)| *name);
 
-        for (_, global) in globals {
+        for (name, global) in globals {
+            let name = name.to_string();
+
             match global {
-                Registered::Middleware(middleware) => known.middlewares.push(middleware),
-                Registered::Interceptor(interceptor) => known.interceptors.push(interceptor),
-                Registered::Terminator(terminator) => known.terminators.push(terminator),
+                Registered::Middleware(middleware) => {
+                    known.middlewares.push(middleware);
+                    known.globals.middlewares.push(name);
+                }
+                Registered::Interceptor(interceptor) => {
+                    known.interceptors.push(interceptor);
+                    known.globals.interceptors.push(name);
+                }
+                Registered::Terminator(terminator) => {
+                    known.terminators.push(terminator);
+                    known.globals.terminators.push(name);
+                }
             }
         }
 
@@ -595,7 +716,7 @@ impl Known {
 
 fn missing(kind: Kind, name: &str) -> String {
     format!(
-        "the {} `{name}` does not exist: give it to a struct with `#[{}(name = \"{name}\")]`",
+        "the {} `{name}`, which does not exist: give it to a struct with `#[{}(name = \"{name}\")]`",
         kind.label(),
         kind.label()
     )

@@ -82,7 +82,7 @@ the help text.
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["common"] }
+athenna-framework = { version = "0.1", features = ["common"] }
 thiserror = "2"
 ```
 

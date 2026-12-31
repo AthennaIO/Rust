@@ -13,6 +13,12 @@ pub trait Input: Sized + Send {
 
     /// The JSON of the value that was read.
     fn write(&self) -> Value;
+
+    /// Tell if the value alone stands for a list of one, as one file of a form sent
+    /// without `[]` to a `Vec` of files.
+    fn alone(_value: &Value) -> bool {
+        false
+    }
 }
 
 impl Input for String {

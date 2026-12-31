@@ -347,6 +347,19 @@ async fn asks_for_json_unless_another_accept_is_set() {
 }
 
 #[tokio::test]
+async fn a_stream_of_the_answer_gives_its_pieces() {
+    use athenna_common::stream::StreamExt;
+
+    let server = Server::start().await;
+    let url = format!("{}/echo", server.url);
+    let stream = HttpClientBuilder::new().url(&url).stream().await.unwrap();
+    let pieces: Vec<_> = stream.map(Result::unwrap).collect().await;
+
+    assert!(!pieces.is_empty());
+    assert_eq!(echo(&pieces.concat())["method"], "GET");
+}
+
+#[tokio::test]
 async fn an_error_status_is_an_error_with_the_answer() {
     let server = Server::start().await;
     let error = HttpClient::get(format!("{}/status/404?token=secret", server.url))

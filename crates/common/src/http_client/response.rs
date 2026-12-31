@@ -5,6 +5,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use bytes::{Bytes, BytesMut};
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
@@ -217,6 +218,8 @@ pub struct ClientStream {
     /// The URLs of each redirect, in order.
     pub redirect_urls: Vec<String>,
     pub(crate) body: Pin<Box<dyn AsyncRead + Send>>,
+    /// The piece that the stream reads now.
+    pub(crate) piece: BytesMut,
 }
 
 impl ClientStream {
@@ -248,6 +251,30 @@ impl AsyncRead for ClientStream {
         self.body.as_mut().poll_read(context, buffer)
     }
 }
+
+/// The body in pieces, as they arrive, so it may go on to another place without a copy
+/// in memory, as the answer of a route.
+impl futures_util::Stream for ClientStream {
+    type Item = std::io::Result<Bytes>;
+
+    fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+
+        if this.piece.capacity() == 0 {
+            this.piece.reserve(PIECE);
+        }
+
+        match tokio_util::io::poll_read_buf(this.body.as_mut(), context, &mut this.piece) {
+            Poll::Pending => Poll::Pending,
+            Poll::Ready(Ok(0)) => Poll::Ready(None),
+            Poll::Ready(Ok(_)) => Poll::Ready(Some(Ok(this.piece.split().freeze()))),
+            Poll::Ready(Err(error)) => Poll::Ready(Some(Err(error))),
+        }
+    }
+}
+
+/// The most bytes of a piece of a stream.
+const PIECE: usize = 8 * 1024;
 
 impl Debug for ClientStream {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -177,20 +177,7 @@ impl Tree {
 
     /// Find the route of a path, as `/orders/7`, without the query.
     pub(crate) fn find(&self, path: &str) -> Result<Found, Miss> {
-        let rest = path.strip_prefix('/').unwrap_or(path);
-        let mut segments = Vec::new();
-
-        for segment in rest.split('/') {
-            let decoded = percent_decode_str(segment)
-                .decode_utf8()
-                .map_err(|_| Miss::BadUrl)?;
-
-            if segment.contains('%') && !valid_escapes(segment) {
-                return Err(Miss::BadUrl);
-            }
-
-            segments.push(decoded);
-        }
+        let segments = decoded(path)?;
 
         let mut captures = Vec::new();
         let route = self
@@ -248,6 +235,26 @@ fn valid_escapes(segment: &str) -> bool {
             || (bytes.get(index + 1).is_some_and(u8::is_ascii_hexdigit)
                 && bytes.get(index + 2).is_some_and(u8::is_ascii_hexdigit))
     })
+}
+
+/// The parts of a path, decoded, as `/teams/a%20b` gives `teams` and `a b`.
+pub(crate) fn decoded(path: &str) -> Result<Vec<std::borrow::Cow<'_, str>>, Miss> {
+    let rest = path.strip_prefix('/').unwrap_or(path);
+    let mut segments = Vec::new();
+
+    for segment in rest.split('/') {
+        let decoded = percent_decode_str(segment)
+            .decode_utf8()
+            .map_err(|_| Miss::BadUrl)?;
+
+        if segment.contains('%') && !valid_escapes(segment) {
+            return Err(Miss::BadUrl);
+        }
+
+        segments.push(decoded);
+    }
+
+    Ok(segments)
 }
 
 #[cfg(test)]

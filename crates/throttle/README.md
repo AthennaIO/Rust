@@ -42,11 +42,11 @@ Install only this crate:
 athenna-throttle = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["throttle"] }
+athenna-framework = { version = "0.1", features = ["throttle"] }
 ```
 
 To keep the counters in Redis, also enable the feature `redis` of `athenna-cache`, or of

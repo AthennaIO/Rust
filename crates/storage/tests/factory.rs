@@ -140,6 +140,7 @@ async fn a_project_creates_its_own_driver() {
 
 #[tokio::test]
 async fn a_method_that_the_driver_does_not_have_names_the_driver() {
+    // `fs` signs URLs only for a disk with a `mount`.
     let error = Storage::disk("fs")
         .unwrap()
         .get_signed_url("a.txt")
@@ -150,7 +151,7 @@ async fn a_method_that_the_driver_does_not_have_names_the_driver() {
         error,
         StorageError::NotSupported {
             driver: "fs".into(),
-            method: "get_signed_url"
+            method: "get_signed_url without a mount"
         }
     );
 }

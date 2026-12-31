@@ -35,7 +35,7 @@ Enable the feature `vite` of Athenna, and install the npm packages. Vite needs N
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["core", "http", "view", "vite"] }
+athenna-framework = { version = "0.1", features = ["core", "http", "view", "vite"] }
 ```
 
 ```shell

@@ -82,7 +82,7 @@ Macros replace the decorators: `#[model]`, `#[controller]`, `#[service]`, `#[wor
 | `.athennarc.json` | The attribute of each service, command or provider. The section `rc` keeps `directories`, `templates` and `environments` |
 | Extending `BaseModel` or `BaseCommand` | A trait, usually implemented by a macro |
 | `Macroable` | A trait in the project that adds methods to our types |
-| Two signatures for one method | Two names: `where_eq`, `where_op` and `where_group` |
+| Two signatures for one method | Two names, or one argument that takes every form: each form of `where` is a condition of `filter`, as `filter(User::age.ge(18))` |
 | Options object of a call, as `load({ withSub: false })` | Methods after the call, ended by `.await`: `Folder::new("src").load().without_sub().await?`, as `Exec::command("ls").cwd("src").await?`. Each call accepts only its own options. A sync call ends with `.sync()`: `Folder::new("src").load().without_sub().sync()?`. What the whole object uses stays on it, before the call: `Log::config().level(Level::Trace)`, `HttpClient::builder().timeout(..)`. Decided on 2026-12-25: a struct with `..Default::default()` was hard to read, and options on the object mixed the options of every call. A struct stays only for data, as the filters that a request sends |
 | `Promise.all` | `try_join!`, or a set of tasks when the amount is unknown |
 | `AsyncLocalStorage` | A task-local value |

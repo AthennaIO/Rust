@@ -1,6 +1,7 @@
 use std::io::{ErrorKind, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use athenna_common::Url;
 use tokio::fs::{self, File};
@@ -8,8 +9,36 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::{
     DiskConfig, Driver, FileStream, ListFile, ListOptions, ListResult, PutOptions,
-    PutStreamOptions, ReadRange, StatResult, StorageError,
+    PutStreamOptions, ReadRange, SignedUrlMethod, SignedUrlOptions, SignedUrlResult, StatResult,
+    StorageError,
 };
+
+/// What a part of the path of a URL encodes, so a key keeps its folders and nothing else
+/// changes the path.
+const SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'%')
+    .add(b'/')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}')
+    .add(b'[')
+    .add(b']')
+    .add(b'\\')
+    .add(b'^')
+    .add(b'|');
+
+/// What a value of the query encodes: all but letters, digits and `-._~`.
+const QUERY: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 /// The end of the name of a file still being written. `list()` leaves these files out.
 const TEMPORARY: &str = ".athenna-tmp";
@@ -36,6 +65,9 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 pub struct FsDriver {
     root: PathBuf,
     url: Option<String>,
+    /// The path where `http` serves the files, as `/documents`.
+    mount: Option<String>,
+    public: bool,
 }
 
 impl FsDriver {
@@ -62,6 +94,8 @@ impl FsDriver {
         Ok(Self {
             root: PathBuf::from(root),
             url: config.url.clone(),
+            mount: config.mount.as_deref().map(crate::framework::mount_path),
+            public: config.public,
         })
     }
 
@@ -457,18 +491,108 @@ impl Driver for FsDriver {
     }
 
     fn url(&self, key: &str) -> Result<String, StorageError> {
-        match &self.url {
-            Some(url) => Ok(Url::join(url, key)),
-            None => Err(StorageError::NotSupported {
+        match (&self.url, &self.mount) {
+            (Some(url), _) => Ok(Url::join(url, key)),
+            (None, Some(mount)) if self.public => {
+                Ok(format!("{}{}", app_url(), self.path(mount, key)))
+            }
+            _ => Err(StorageError::NotSupported {
                 driver: "fs".into(),
                 method: "url",
             }),
         }
     }
 
+    async fn get_signed_url(
+        &self,
+        key: &str,
+        options: SignedUrlOptions,
+    ) -> Result<SignedUrlResult, StorageError> {
+        let unsupported = |method| StorageError::NotSupported {
+            driver: "fs".into(),
+            method,
+        };
+        let Some(mount) = &self.mount else {
+            return Err(unsupported("get_signed_url without a mount"));
+        };
+
+        if options.method != SignedUrlMethod::Get {
+            return Err(unsupported("get_signed_url with PUT"));
+        }
+
+        let too_long = || StorageError::Sign {
+            reason: "the time is too long for the clock".into(),
+        };
+        let expires_at = SystemTime::now()
+            .checked_add(options.expires_in)
+            .ok_or_else(too_long)?
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| too_long())?
+            .as_secs();
+        let mut url = self.path(mount, key);
+        let mut asked = Vec::new();
+
+        if let Some(content_type) = &options.response_content_type {
+            asked.push(format!(
+                "response-content-type={}",
+                percent_encoding::utf8_percent_encode(content_type, QUERY)
+            ));
+        }
+
+        if let Some(disposition) = &options.content_disposition {
+            asked.push(format!(
+                "response-content-disposition={}",
+                percent_encoding::utf8_percent_encode(disposition, QUERY)
+            ));
+        }
+
+        if !asked.is_empty() {
+            url.push('?');
+            url.push_str(&asked.join("&"));
+        }
+
+        let signed = athenna_crypt::framework::sign_url(
+            crate::framework::SIGNED_URL,
+            &url,
+            Some(expires_at),
+        )
+        .map_err(|error| StorageError::Sign {
+            reason: error.to_string(),
+        })?;
+
+        Ok(SignedUrlResult::new(
+            format!("{}{signed}", app_url()),
+            SignedUrlMethod::Get,
+            key,
+            options.expires_at(),
+        ))
+    }
+
     fn parse_url(&self, url: &str) -> Option<String> {
         super::parse_url(url, self.url.as_deref())
     }
+}
+
+impl FsDriver {
+    /// The path of a file under the mount, as `/documents/reports/2026%20q1.pdf`.
+    fn path(&self, mount: &str, key: &str) -> String {
+        let mut path = mount.trim_end_matches('/').to_string();
+
+        for part in key.split('/').filter(|part| !part.is_empty()) {
+            path.push('/');
+            path.extend(percent_encoding::utf8_percent_encode(part, SEGMENT));
+        }
+
+        path
+    }
+}
+
+/// The address of the application, `APP_URL`, without its last `/`.
+fn app_url() -> String {
+    athenna_config::Config::get::<athenna_config::App>()
+        .url
+        .trim_end_matches('/')
+        .to_string()
 }
 
 /// Delete a file, a link or a folder with all inside it. `remove_dir_all()` never follows

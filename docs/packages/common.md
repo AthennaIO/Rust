@@ -29,12 +29,14 @@
 - `Parser::time_to_ms()` and `Parser::byte_to_size()` return an error for a text that is not a time or a size, as `1KiB`.
 - `HttpClient` is the `http-client` feature, over reqwest. The body of an answer is read with `response.json::<User>()?`, `text()` or `bytes()`. Every request sends `accept: application/json`, unless another `accept` is set. `stream()` and `download()` leave it out.
 - The HTTP client trusts the certificates of the system, as the browsers do, so a Docker image needs the package `ca-certificates`, which `rust:slim` has and `debian:slim` does not. Without it, every request fails, even to `http://`, with an error that says to install it.
+- The `ClientStream` of `stream()` is an `AsyncRead` and a `Stream` of `Bytes`, in pieces of 8 KB at most, so `http` sends it as a download without keeping it in memory (decided with `http` on 2026-12-30).
 - The hooks are `before_request()` and `after_response()`.
 - `HttpClient::fake()` answers the requests in a test, approved with the plan of `test` on 2026-12-24. It exists only with the feature `testing`, which `athenna-test` turns on. A pattern answers with a status, a text, JSON, a sequence, a failed connection or a function. A request that matches no pattern goes to the network. It runs where the request would be sent, so the retries and the hooks work as always.
 - A status from 400 to 599 is an error, `CommonError::HttpStatus`, with the answer inside, unless `.throw_http_errors(false)`. A `GET`, `PUT`, `HEAD` or `DELETE` is tried 2 more times, and on a redirect only 303 becomes a `GET`.
 - `body()` sets the whole body and `input(key, value)` one field, `header()` one header and `headers()` many, and `query()` one param of the query and `search_params()` many, because Rust has no overloads. `retry()` takes the limit: `retry(3)`.
 - `when()` takes a `bool`, because Rust has no truthy values, and `when_some(id, ...)` runs with the value of an `Option`.
 - `Route::create_matcher()` returns a `RouteMatcher` with `is_match()`.
+- The module `stream` has what builds and changes streams: `futures_util::stream`, with `iter()` and `StreamExt`, and the macros `stream!` and `try_stream!` of `async-stream`, which write a stream with `yield`, as Laravel for Rust has `laravel::stream` (decided with `http` on 2026-12-30).
 - A wrong escape in a path or a query, as `%zz`, stays as it is in the helpers of `Route`, as `Url::decode_path()` does.
 - `ExceptionHandler` lives in `http` and `artisan`, which handle the errors of requests and commands, each with its own context.
 - `Exec` finds the program in `PATH` itself when the command has another working folder (`cwd`). Rust's standard library, on macOS, starts the program twice when a relative folder of `PATH` (such as `bin`) exists in both places; with a whole path it starts it once.

@@ -82,6 +82,7 @@ pub(crate) fn prefix() -> Option<String> {
 pub(crate) fn routes(prefix: &str) -> Vec<(String, Erased)> {
     let base = prefix.trim_end_matches('/');
 
+    #[cfg_attr(not(feature = "yaml"), allow(unused_mut))]
     let mut routes = vec![
         (prefix.to_string(), erase(page)),
         (format!("{base}/json"), erase(json)),

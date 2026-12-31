@@ -33,6 +33,7 @@
 //! | Write a test | `#[athenna::test]` |
 //! | Run a function before the test | `#[athenna::test(setup = function)]` |
 //! | Fail a test that takes longer | `#[athenna::test(timeout = 30.seconds())]` |
+//! | Give a test a database of its own, with real commits | `#[athenna::test(database = copy)]` |
 //! | Run a test once for each case | `#[case(1)]` |
 //! | Skip a test | `#[ignore]` |
 //! | Expect a test to fail | `#[should_panic]` |
@@ -93,7 +94,8 @@ pub mod __private {
 
     use athenna_config::Env;
 
-    /// Run a test: `APP_ENV=test`, the `.env.test` file and the timeout.
+    /// Run a test: `APP_ENV=test`, the `.env.test` file, the database of the test and the
+    /// timeout.
     ///
     /// With a timeout, the test runs in a thread of its own, so even a test that blocks
     /// without `.await` fails when the time ends.
@@ -108,6 +110,12 @@ pub mod __private {
         if let Err(error) = Env::load() {
             panic!("the `.env.test` file cannot be read: {error}");
         }
+
+        // The queries of the test run in a transaction of this process, which a command or
+        // a server in another process cannot see: they refuse to query, unless the test
+        // copies its database (`database = copy`), which sets it again.
+        athenna_common::__private::harness::enter();
+        Env::set("ATHENNA_TEST_DATABASE", "transaction");
 
         let Some(limit) = timeout else {
             return test();

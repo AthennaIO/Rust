@@ -3,6 +3,7 @@
 //! Do not install this crate alone: `athenna-test` brings it.
 
 mod krate;
+mod library;
 mod test;
 
 use proc_macro::TokenStream;
@@ -17,7 +18,17 @@ use proc_macro::TokenStream;
 /// | --- | --- |
 /// | `setup = function` | Runs the `async fn` before the test. The test may receive what it returns, as its first argument |
 /// | `timeout = duration` | Fails the test when it takes longer |
+/// | `http`, `console`, `cron`, `worker` | Starts the application before the setup, without listening: the configuration, the routes and its providers, which shut down after the test. It needs `athenna-core` |
+/// | `database = copy` | Gives the test a copy of the database of `.env.test`, with real connections and commits, before the setup and the application. It needs the feature `testing` of `athenna-database` |
 ///
+/// With the feature `testing` of `athenna-database`, the queries of a test run in one
+/// transaction of the test process, which is never committed, so nothing stays after it. A
+/// command or a server that the test starts in another process cannot see it: give that
+/// test `database = copy`.
+///
+/// Without an application, nothing of the application starts: it is a unit test. In a test of
+/// `tests/`, it also names the library of the package, `src/lib.rs`, so its commands,
+/// sections, providers and routes are in the test.
 /// `#[case(...)]` runs the test once for each case, with the values as its arguments.
 /// The cases are `name::case_1`, `name::case_2` and so on, so a test with
 /// cases is written in a module, not inside a function. `#[ignore]` and `#[should_panic]`

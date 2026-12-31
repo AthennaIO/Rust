@@ -30,11 +30,11 @@ Install only this crate:
 athenna-view = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["view"] }
+athenna-framework = { version = "0.1", features = ["view"] }
 ```
 
 Edge is MIT licensed: see [LICENSE-EDGE.md](LICENSE-EDGE.md).

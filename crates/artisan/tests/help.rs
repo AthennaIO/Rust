@@ -32,6 +32,25 @@ impl Command for Greet {
     }
 }
 
+/// Count the users.
+#[command("count")]
+struct Count {
+    /// Show each user.
+    #[opt(short = 'v')]
+    verbose: bool,
+}
+
+/// What `count` received.
+static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Command for Count {
+    async fn handle(&mut self) -> Result<()> {
+        VERBOSE.store(self.verbose, std::sync::atomic::Ordering::SeqCst);
+
+        Ok(())
+    }
+}
+
 /// Fail on purpose.
 #[command("fail")]
 struct Fail;
@@ -133,6 +152,7 @@ Usage:
   app [command] [arguments] [options]
 
 Available Commands:
+  count [options]         Count the users.
   fail                    Fail on purpose.
   greet [options] <name>  Greet somebody.
   help [command]          Display help for [command]
@@ -169,6 +189,20 @@ async fn shows_the_version() {
         "1.2.0\n"
     );
     assert_eq!(parse(&["greet", "Ana", "--version"]).await.1, "1.2.0\n");
+}
+
+#[tokio::test]
+async fn a_command_may_take_v_after_its_name() {
+    let (code, out, _) = parse(&["count", "-v"]).await;
+
+    assert_eq!(code, 0);
+    assert_ne!(out, "1.2.0\n");
+    assert!(VERBOSE.load(std::sync::atomic::Ordering::SeqCst));
+
+    // Before the name, after a command without a `-v` of its own, and `--version`: the version.
+    assert_eq!(parse(&["-v", "count"]).await.1, "1.2.0\n");
+    assert_eq!(parse(&["greet", "Ana", "-v"]).await.1, "1.2.0\n");
+    assert_eq!(parse(&["count", "--version"]).await.1, "1.2.0\n");
 }
 
 #[tokio::test]

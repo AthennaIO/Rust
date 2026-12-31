@@ -155,6 +155,10 @@ The `field` is the path of the field, with the position of the items of the list
 `index` is there when the field is an item of a list, and the `meta` when the rule has
 values, as the `min` of `min_length`. An error keeps the first 100 problems.
 
+A form of a page that fails on a route with a session goes back to the page instead, with
+its errors and what the user typed: see
+[Validation Errors and Old Input](../../http/guide/session.md#validation-errors-and-old-input).
+
 ## Optional Fields
 
 An `Option<T>` may be missing or `null`, and is `None` then. Add `nullable` when the field
@@ -362,6 +366,34 @@ pub struct CreatePost {
 | `confirmed` | Equal to `<name>_confirmation`, as `password_confirmation`, or `passwordConfirmation` in a struct with `rename_all = "camelCase"`. `confirmed("repeat")` names another field. |
 | `same_as("email")` | Equal to the field `email`. |
 | `not_same_as("email")` | Different from the field `email`. |
+
+### Files
+
+A field of a form with files, `multipart/form-data`, may be an `UploadedFile` of `http`. Use `Option<UploadedFile>` for a file the user may leave out, and `Vec<UploadedFile>` for an input named `photos[]`, whose rules check every file. One file sent as `photos`, without `[]`, is a list of one:
+
+```rust
+# use athenna::prelude::*;
+#[derive(Debug, Validate)]
+pub struct UpdateProfile {
+    #[validate(min_length(2))]
+    pub name: String,
+    #[validate(image, max_kilobytes(2048))]
+    pub avatar: UploadedFile,
+    #[validate(mimes("pdf", "image/*"), max_kilobytes(10240))]
+    pub resume: Option<UploadedFile>,
+}
+```
+
+| Rule | The field is |
+| --- | --- |
+| `file` | An uploaded file. |
+| `image` | A JPEG, PNG, GIF, BMP or WebP image. |
+| `mimes("pdf", "video/*")` | A file of one of these types, by its extension (`pdf`) or its type (`video/*` for any video). |
+| `extensions("csv")` | A file whose name ends with one of these extensions. |
+| `min_kilobytes(10)` | A file of at least 10 kilobytes. |
+| `max_kilobytes(2048)` | A file of at most 2,048 kilobytes. |
+
+`image` and `mimes` read the first bytes of the file, never the name the user gave it, so a text file named `photo.png` fails `image`. An SVG fails `image` too, because it may carry a script. A text format, as CSV, has nothing in its bytes that tells it, so `mimes("csv")` refuses every CSV: check it with `extensions("csv")`, which only reads the end of its name.
 
 ### Conditional Rules
 

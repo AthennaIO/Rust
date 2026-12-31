@@ -9,30 +9,39 @@ use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use athenna_common::{Exception, Result, Value};
 use athenna_config::Config;
 use athenna_logger::{Log, RequestLog};
 use bytes::Bytes;
 use futures_util::FutureExt;
-use http::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST};
+use http::header::CONTENT_TYPE;
 use http::{HeaderMap, Method};
-use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use http_body_util::{BodyExt, Full};
 use tokio::sync::oneshot;
 use tokio::task::JoinError;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span};
 
+use crate::body::{self, Streamed};
 use crate::config::HttpConfig;
 use crate::context::{Context, Data, Next, error_context};
+use crate::cors::CorsRequest;
 use crate::exception_handler::{self, internal};
-use crate::exceptions::{BadRequestException, HttpException, PayloadTooLargeException};
+use crate::exceptions::{BadRequestException, HttpException, ServiceUnavailableException};
 use crate::handler::Endpoint;
+use crate::helmet::{self, Helmet};
 use crate::middleware::{AnyInterceptor, AnyMiddleware, AnyTerminator};
+use crate::rate_limit::{self, RateLimit};
 use crate::request::{Request, RequestParts, not_found};
 use crate::response::{Guarded, HttpBody, Response, headers_to_json};
-use crate::router::{self, Table, path::Miss};
+use crate::router::{self, Limits, Matched, Table, path::Miss};
 use crate::schema::Untyped;
+use crate::session::Session;
+use crate::static_files::{self, StaticFile};
+use crate::trust::{self, Origin};
+use crate::upload::{self, FormLimits, Uploads};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -77,6 +86,10 @@ enum Stage {
     NoRoute(Exception),
     /// It failed before the middlewares, as a body too big.
     Failed(Exception),
+    /// A preflight of CORS, answered before the routes and their middlewares.
+    Preflight,
+    /// A file of `http.static_files`, after the global middlewares.
+    Static(Arc<StaticFile>),
 }
 
 /// A request with its route and its body, ready to run.
@@ -101,23 +114,93 @@ where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
-    let (head, body) = request.into_parts();
-    let id = uuid::Uuid::new_v4().to_string();
+    let (mut head, body) = request.into_parts();
+    let origin = trust::resolve(
+        &mut head.headers,
+        head.uri.authority().map(http::uri::Authority::as_str),
+        connection,
+    );
+    let cors = CorsRequest::read(&head.method, head.uri.path(), &head.headers);
     let span = tracing::info_span!(
         "request",
-        id = %id,
+        id = %origin.id,
         method = %head.method,
         path = %head.uri.path(),
         route = tracing::field::Empty,
     );
-    let prepared = prepare(head, body, connection, id, &span)
+    let id = origin.id.clone();
+    let prepared = prepare(head, body, connection, origin, cors.is_preflight(), &span)
         .instrument(span.clone())
         .await;
     let (answer, answered) = oneshot::channel();
 
-    tokio::spawn(pipeline(prepared, answer, span.clone()).instrument(span));
+    let uploads = prepared.ctx.request.uploads();
+    let origin = prepared.ctx.request.origin();
 
-    answered.await.unwrap_or_else(|_| plain_internal())
+    let work = crate::urls::scope(
+        origin,
+        upload::scope(uploads, pipeline(prepared, answer, span.clone())),
+    );
+
+    // After a write, the reads of this request stay on the primary database.
+    #[cfg(feature = "database")]
+    let work = athenna_database::__private::sticky(work);
+
+    tokio::spawn(work.instrument(span));
+
+    let mut response = answered.await.unwrap_or_else(|_| {
+        let mut response = plain_internal();
+
+        helmet::write(
+            response.headers_mut(),
+            &Config::get::<HttpConfig>().helmet,
+            None,
+            None,
+        );
+        response
+    });
+
+    finish(response.headers_mut(), &id, &cors);
+    response
+}
+
+/// Write the headers of security of an answer: the ones of the answer, then of the route,
+/// then of `http.helmet`.
+fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) {
+    let config = Config::get::<HttpConfig>();
+    let config = &config.helmet;
+    let (own, nonce) = response.security();
+    let helmet = match (own, route) {
+        (Some(mut own), Some(route)) => {
+            own.inherit(route);
+            Some(own)
+        }
+        (own, route) => own.or_else(|| route.cloned()),
+    };
+    // A nonce that the method asked for is always allowed.
+    let nonce = match nonce {
+        Some(nonce) => Some(nonce),
+        None if config.nonces(helmet.as_ref()) => Some(response.csp_nonce()),
+        None => None,
+    };
+
+    helmet::write(headers, config, helmet.as_ref(), nonce.as_ref());
+}
+
+/// Write what every answer has, an error too: the headers of CORS and the id of the
+/// request.
+fn finish(headers: &mut HeaderMap, id: &str, cors: &CorsRequest) {
+    cors.write(headers);
+
+    let request_id = Config::get::<HttpConfig>().request_id.clone();
+
+    if request_id.echo
+        && let Ok(name) = http::HeaderName::from_bytes(request_id.header.as_bytes())
+        && !headers.contains_key(&name)
+        && let Ok(value) = http::HeaderValue::from_str(id)
+    {
+        headers.insert(name, value);
+    }
 }
 
 /// Find the route and read the body.
@@ -125,26 +208,50 @@ async fn prepare<B>(
     head: http::request::Parts,
     body: B,
     connection: Connection,
-    id: String,
+    origin: Origin,
+    preflight: bool,
     span: &Span,
 ) -> Prepared
 where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
-    let (max_param_length, body_limit) = {
+    #[cfg(feature = "testing")]
+    let seed = head
+        .extensions
+        .get::<crate::testing::SessionSeed>()
+        .map(|seed| seed.0.clone());
+    let (max_param_length, body_limit, upload_limit, body_timeout, form) = {
         let config = Config::get::<HttpConfig>();
+        let uploads = &config.uploads;
+        let form = uploads.enabled.then(|| FormLimits {
+            fields_bytes: config.body_limit,
+            max_files: uploads.max_files,
+            max_fields: uploads.max_fields,
+            folder: uploads.dir.clone(),
+        });
 
-        (config.max_param_length, config.body_limit)
+        (
+            config.max_param_length,
+            config.body_limit,
+            uploads.limit,
+            config.body_timeout,
+            form,
+        )
     };
     let only_head = head.method == Method::HEAD;
+    #[cfg(feature = "testing")]
+    let session = Session::seeded(seed);
+    #[cfg(not(feature = "testing"))]
+    let session = Session::default();
     let mut parts = RequestParts {
-        id,
+        id: origin.id,
         method: head.method.clone(),
         uri: head.uri.clone(),
         version: head.version,
-        host: host(&head, connection),
-        secure: connection.secure,
+        host: origin.host,
+        secure: origin.secure,
+        client: origin.client,
         remote: connection.remote,
         local: connection.local,
         headers: headers_to_json(&head.headers),
@@ -155,75 +262,161 @@ where
         route_name: None,
         route_url: head.uri.path().to_string(),
         validated: OnceLock::new(),
+        uploads: Arc::default(),
+        streamed: Arc::default(),
+        counted: Vec::new(),
+        session: session.clone(),
+        write_only: OnceLock::new(),
     };
     let original = head.uri.path_and_query().map_or("/", |path| path.as_str());
-    let (table, route, stage) = match router::table() {
-        Err(error) => (None, None, Stage::Failed(error)),
-        Ok(table) => {
-            let found = table.find(&head.method, head.uri.path()).map(|matched| {
-                (
-                    matched.index,
-                    matched.params,
-                    matched.longest,
-                    matched.route.url.clone(),
-                    matched.route.name.clone(),
-                )
-            });
-
-            match found {
-                Err(Miss::NotFound) => (
-                    Some(table),
-                    None,
-                    Stage::NoRoute(not_found(&head.method, original)),
-                ),
-                Err(Miss::BadUrl) => (
-                    Some(table),
-                    None,
-                    Stage::Failed(BadRequestException::new(format!(
-                        "'{}' is not a valid url component",
-                        head.uri.path()
-                    ))),
-                ),
-                Ok((_, _, longest, _, _)) if longest > max_param_length => (
-                    Some(table),
-                    None,
-                    Stage::Failed(
-                        HttpException::new("The URL is too long.")
-                            .status(414)
-                            .code("E_URI_TOO_LONG"),
-                    ),
-                ),
-                Ok((index, params, _, url, name)) => {
-                    span.record("route", url.as_str());
-                    parts.params = params;
-                    parts.route_url = url;
-                    parts.route_name = name;
-
-                    let stage = match read(body, &head.headers, body_limit).await {
-                        Ok(raw) => match parse(&head.headers, &raw) {
-                            Ok(value) => {
-                                parts.body = value;
-                                parts.raw_body = raw;
-                                Stage::Ready
+    let (table, found) = if !trust::host_allowed(&parts.host) {
+        (
+            None,
+            Lookup::Failed(BadRequestException::new(
+                "The host of the request is not trusted.",
+            )),
+        )
+    } else if preflight {
+        (None, Lookup::Preflight)
+    } else {
+        match router::table() {
+            Err(error) => (None, Lookup::Failed(error)),
+            Ok(table) => {
+                let found = match table.find(&head.method, head.uri.path()) {
+                    // A route, then a file of `public/`, then one of a disk with a `mount`,
+                    // then a fallback, then a 404.
+                    Err(Miss::NotFound) => {
+                        match static_files::find(&head.method, head.uri.path()).await {
+                            Some(file) => Lookup::Static(file),
+                            #[cfg(feature = "storage")]
+                            None if let Some(mounted) =
+                                static_files::mounted(&head.method, &head.uri).await =>
+                            {
+                                match mounted {
+                                    Ok(file) => Lookup::Static(file),
+                                    Err(error) => Lookup::Failed(error),
+                                }
                             }
-                            Err(error) => Stage::Failed(error),
-                        },
-                        Err(error) => Stage::Failed(error),
-                    };
+                            None => match table.fallback(&head.method, head.uri.path()) {
+                                Ok(Some(matched)) if matched.longest > max_param_length => {
+                                    Lookup::Failed(too_long())
+                                }
+                                Ok(Some(matched)) => found_route(&mut parts, matched, span),
+                                Ok(None) => Lookup::NoRoute(not_found(&head.method, original)),
+                                Err(_) => Lookup::Failed(bad_url(head.uri.path())),
+                            },
+                        }
+                    }
+                    Err(Miss::BadUrl) => Lookup::Failed(bad_url(head.uri.path())),
+                    Ok(matched) if matched.longest > max_param_length => Lookup::Failed(too_long()),
+                    Ok(matched) => found_route(&mut parts, matched, span),
+                };
 
-                    (Some(table), Some(index), stage)
-                }
+                (Some(table), found)
             }
         }
     };
-    let ctx = Context {
+    let mut ctx = Context {
         request: Request {
             parts: Arc::new(parts),
             schema: Arc::new(Untyped),
         },
         response: Response::new(),
         data: Data::default(),
+        session,
         next: Next::default(),
+    };
+
+    ctx.response.use_request(
+        ctx.session.clone(),
+        ctx.request.origin(),
+        ctx.request.header("referer").map(ToString::to_string),
+    );
+
+    // The limit of `http.rate_limit`, or the ones of the route that need no closure,
+    // count the request before its body is read, so a client past them costs nothing more.
+    let limited = match &found {
+        Lookup::NoRoute(_) | Lookup::Static(_) => Some(None),
+        Lookup::Found {
+            rate_limited: false,
+            ..
+        } => Some(None),
+        Lookup::Found { rate_limits, .. } => Some(Some(rate_limits.clone())),
+        Lookup::Failed(_) | Lookup::Limited { .. } | Lookup::Preflight => None,
+    };
+    let found = match limited {
+        Some(own) => match (counted(&ctx, own).await, found) {
+            // The route keeps its headers, as in a 413 of its body.
+            (Err(error), Lookup::Found { index, .. }) => Lookup::Limited { index, error },
+            (Err(error), _) => Lookup::Failed(error),
+            (Ok(early), found) => {
+                // Its middlewares know what was counted, so they count it no more.
+                if !early.is_empty()
+                    && let Some(parts) = parts_mut(&mut ctx)
+                {
+                    parts.counted = early;
+                }
+
+                found
+            }
+        },
+        None => found,
+    };
+    let (route, stage) = match found {
+        Lookup::Failed(error) => (None, Stage::Failed(error)),
+        Lookup::Limited { index, error } => (Some(index), Stage::Failed(error)),
+        Lookup::Preflight => (None, Stage::Preflight),
+        Lookup::NoRoute(error) => (None, Stage::NoRoute(error)),
+        Lookup::Static(file) => (None, Stage::Static(Arc::new(file))),
+        // The method reads the body in pieces, as it arrives.
+        Lookup::Found { index, limits, .. } if limits.stream => {
+            let limit = limits.upload.unwrap_or(upload_limit);
+            let stage = match body::frames(body, &head.headers, limit, body_timeout) {
+                Ok(frames) => {
+                    if let Some(parts) = parts_mut(&mut ctx) {
+                        parts.streamed = Arc::new(Streamed::new(frames));
+                    }
+
+                    Stage::Ready
+                }
+                Err(error) => Stage::Failed(error),
+            };
+
+            (Some(index), stage)
+        }
+        Lookup::Found { index, limits, .. } => {
+            let form = form.as_ref().filter(|_| is_multipart(&head.headers));
+            let read = match form {
+                Some(form) => {
+                    let limit = limits.upload.unwrap_or(upload_limit);
+                    let form = FormLimits {
+                        fields_bytes: limits.body.unwrap_or(body_limit),
+                        ..form.clone()
+                    };
+
+                    read_form(body, &head.headers, limit, body_timeout, &form).await
+                }
+                None => {
+                    let limit = limits.body.unwrap_or(body_limit);
+
+                    read_body(body, &head.headers, limit, body_timeout).await
+                }
+            };
+            let stage = match read {
+                Ok(read) => {
+                    if let Some(parts) = parts_mut(&mut ctx) {
+                        parts.body = read.body;
+                        parts.raw_body = read.raw;
+                        parts.uploads = Arc::new(read.uploads);
+                    }
+
+                    Stage::Ready
+                }
+                Err(error) => Stage::Failed(error),
+            };
+
+            (Some(index), stage)
+        }
     };
 
     Prepared {
@@ -233,6 +426,142 @@ where
         stage,
         only_head,
     }
+}
+
+/// Count the request with the limit of `http.rate_limit`, or with the limits of its
+/// route that need no closure, which it gives back. Its closures run within
+/// `http.timeout`, and a panic of one fails the request.
+async fn counted(ctx: &Context, own: Option<Vec<Arc<RateLimit>>>) -> Result<Vec<Arc<RateLimit>>> {
+    let timeout = Config::get::<HttpConfig>().timeout;
+    let counting = caught(async {
+        match own {
+            Some(own) => rate_limit::early(ctx, &own).await,
+            None => rate_limit::global(ctx).await.map(|()| Vec::new()),
+        }
+    });
+
+    match timeout {
+        Some(timeout) => tokio::time::timeout(timeout, counting)
+            .await
+            .unwrap_or_else(|_| {
+                Err(
+                    ServiceUnavailableException::new("The request took too long.")
+                        .code("E_TIMEOUT"),
+                )
+            }),
+        None => counting.await,
+    }
+}
+
+/// The answer to a path that is not valid percent encoding, as `%zz`.
+fn bad_url(path: &str) -> Exception {
+    BadRequestException::new(format!("'{path}' is not a valid url component"))
+}
+
+/// The answer to a parameter longer than `http.max_param_length`.
+fn too_long() -> Exception {
+    HttpException::new("The URL is too long.")
+        .status(414)
+        .code("E_URI_TOO_LONG")
+}
+
+/// The route of a request, with its parameters in the parts.
+fn found_route(parts: &mut RequestParts, matched: Matched<'_>, span: &Span) -> Lookup {
+    span.record("route", matched.route.url.as_str());
+    parts.params = matched.params;
+    parts.route_url = matched.route.url.clone();
+    parts.route_name = matched.route.name.clone();
+
+    Lookup::Found {
+        index: matched.index,
+        limits: matched.route.limits,
+        rate_limited: matched.route.rate_limited,
+        rate_limits: matched.route.rate_limits.clone(),
+    }
+}
+
+/// What the body of a request had.
+struct Read {
+    body: Value,
+    raw: Bytes,
+    uploads: Uploads,
+}
+
+/// Read a body into memory: a JSON, a form or a text.
+async fn read_body<B>(
+    body: B,
+    headers: &HeaderMap,
+    limit: usize,
+    body_timeout: Option<Duration>,
+) -> Result<Read>
+where
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<Box<dyn Error + Send + Sync>>,
+{
+    let raw = body::read(body, headers, limit, body_timeout).await?;
+
+    Ok(Read {
+        body: parse(headers, &raw)?,
+        raw,
+        uploads: Uploads::default(),
+    })
+}
+
+/// Read a form with files: its fields into memory, and its files into temporary files.
+/// The raw body stays empty.
+async fn read_form<B>(
+    body: B,
+    headers: &HeaderMap,
+    limit: usize,
+    body_timeout: Option<Duration>,
+    form: &FormLimits,
+) -> Result<Read>
+where
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<Box<dyn Error + Send + Sync>>,
+{
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let frames = body::frames(body, headers, limit, body_timeout)?;
+    let (body, uploads) = upload::read(frames, content_type, form).await?;
+
+    Ok(Read {
+        body,
+        raw: Bytes::new(),
+        uploads,
+    })
+}
+
+/// What the router found for a request, before its body is read.
+enum Lookup {
+    Failed(Exception),
+    Preflight,
+    NoRoute(Exception),
+    /// A file of `http.static_files`, for a path without a route.
+    Static(StaticFile),
+    Found {
+        index: usize,
+        limits: Limits,
+        rate_limited: bool,
+        rate_limits: Vec<Arc<RateLimit>>,
+    },
+    /// A route whose limit the client passed, before its body.
+    Limited {
+        index: usize,
+        error: Exception,
+    },
+}
+
+/// The parts of the request, to write its body. A closure of the rate limit may still
+/// hold the context, so the parts are copied then.
+fn parts_mut(ctx: &mut Context) -> Option<&mut RequestParts> {
+    if Arc::get_mut(&mut ctx.request.parts).is_none() {
+        ctx.request.parts = Arc::new(ctx.request.parts.duplicate());
+    }
+
+    Arc::get_mut(&mut ctx.request.parts)
 }
 
 /// The middlewares, the method, the interceptors, and the answer, whose body runs the
@@ -271,6 +600,10 @@ async fn pipeline(
         }
     }
 
+    let timeout = compiled
+        .and_then(|route| route.limits.timeout)
+        .unwrap_or_else(|| Config::get::<HttpConfig>().timeout);
+
     match stage {
         Stage::Ready => {
             let chain = Chain {
@@ -284,7 +617,7 @@ async fn pipeline(
                 }),
             };
 
-            run(chain, &ctx).await;
+            run_within(chain, &ctx, timeout).await;
         }
         Stage::NoRoute(error) => {
             let chain = Chain {
@@ -292,9 +625,20 @@ async fn pipeline(
                 end: End::Missing(error),
             };
 
-            run(chain, &ctx).await;
+            run_within(chain, &ctx, timeout).await;
+        }
+        Stage::Static(file) => {
+            let chain = Chain {
+                middlewares: global_middlewares.to_vec(),
+                end: End::Static(file),
+            };
+
+            run_within(chain, &ctx, timeout).await;
         }
         Stage::Failed(error) => fail(&ctx, error).await,
+        Stage::Preflight => {
+            let _ = ctx.response.status(204).send(());
+        }
     }
 
     let interceptors: Vec<Arc<dyn AnyInterceptor>> = globals
@@ -319,7 +663,7 @@ async fn pipeline(
         }
     }
 
-    let response = match ctx.response.take(only_head) {
+    let response = match ctx.response.take(only_head, &ctx) {
         Ok(response) => response,
         Err(problem) => {
             // The answer cannot be sent as it is, so the handler writes another one.
@@ -327,7 +671,7 @@ async fn pipeline(
             fail(&ctx, problem).await;
 
             ctx.response
-                .take(only_head)
+                .take(only_head, &ctx)
                 .unwrap_or_else(|_| plain_internal())
         }
     };
@@ -351,15 +695,28 @@ async fn pipeline(
         #[cfg(feature = "testing")]
         done,
     };
-    let (head, body) = response.into_parts();
+    let (mut head, body) = response.into_parts();
+
+    secure(
+        &mut head.headers,
+        &ctx_response,
+        compiled.and_then(|route| route.helmet.as_ref()),
+    );
+
     #[cfg(feature = "testing")]
     let head = {
         let mut head = head;
 
         head.extensions
             .insert(Finished(Arc::new(std::sync::Mutex::new(Some(finished)))));
+        head.extensions
+            .insert(crate::testing::SessionSaved(after.ctx.session.saved()));
         head
     };
+
+    // A body that no method took goes away before the answer, so the connection never
+    // waits for it.
+    after.ctx.request.release_stream();
 
     let response = ctx_response;
     let body = Guarded::new(body, response, span, Box::pin(after.run())).boxed();
@@ -381,6 +738,8 @@ enum End {
     Method(Arc<dyn Endpoint>),
     /// No route has the method and the path: the 404.
     Missing(Exception),
+    /// A file of `http.static_files`.
+    Static(Arc<StaticFile>),
     /// Nothing, as a route without a method.
     Nothing,
 }
@@ -408,6 +767,26 @@ impl Link {
 /// handler of errors, and a middleware that fails or answers stops the request.
 async fn run(chain: Chain, ctx: &Context) {
     run_from(Arc::new(chain), 0, ctx.clone()).await;
+}
+
+/// Run the middlewares and the method within the time of the route. A slower request
+/// stops where it is waiting, and answers 503, unless it already answered.
+async fn run_within(chain: Chain, ctx: &Context, timeout: Option<Duration>) {
+    let Some(timeout) = timeout else {
+        return run(chain, ctx).await;
+    };
+
+    if tokio::time::timeout(timeout, run(chain, ctx))
+        .await
+        .is_err()
+        && !ctx.response.sent()
+    {
+        fail(
+            ctx,
+            ServiceUnavailableException::new("The request took too long.").code("E_TIMEOUT"),
+        )
+        .await;
+    }
 }
 
 /// Run the chain from a middleware on, in this task, so a scope opened around
@@ -451,14 +830,39 @@ fn run_from(chain: Arc<Chain>, from: usize, ctx: Context) -> BoxFuture<'static, 
 
         match &chain.end {
             End::Method(endpoint) => {
-                if let Err(error) = caught(endpoint.call(method)).await {
+                let called = caught(endpoint.call(method)).await;
+
+                // A body that the method did not read goes away now.
+                ctx.request.release_stream();
+
+                if let Err(error) = called {
                     fail(&ctx, error).await;
                 }
             }
             End::Missing(error) => fail(&ctx, error.clone()).await,
+            End::Static(file) => {
+                if let Err(error) = caught(static_files::serve(&method, file)).await {
+                    fail(&ctx, error).await;
+                }
+            }
             End::Nothing => {}
         }
     })
+}
+
+/// Give an error of a stream that already began to the handler of errors, as any error,
+/// so the log and what the project reports see it. The answer of the handler is dropped,
+/// because the client already has a part of another one.
+pub(crate) async fn report(ctx: Context, error: Exception) {
+    let mut failed = error_context(ctx, error);
+
+    failed.response = Response::new();
+
+    if let Err(error) = caught(exception_handler::handle(failed)).await
+        && !already_logged(&error)
+    {
+        Log::channel_or_vanilla("exception").error(error.to_log());
+    }
 }
 
 /// Wait for a step, and turn its panic into an error, as a 500.
@@ -470,18 +874,29 @@ async fn caught<T>(step: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 /// The error of a step that panicked.
-fn stopped(panic: &(dyn Any + Send)) -> Exception {
+pub(crate) fn stopped(panic: &(dyn Any + Send)) -> Exception {
     let message = panic
         .downcast_ref::<&str>()
         .map(ToString::to_string)
         .or_else(|| panic.downcast_ref::<String>().cloned());
 
-    match message {
+    let error = match message {
         Some(message) => Exception::new(format!(
             "The request stopped: it panicked with message {message:?}."
         )),
         None => Exception::new("The request stopped: it panicked."),
-    }
+    };
+
+    error.code(PANIC)
+}
+
+/// The code of the error of a step that panicked.
+pub(crate) const PANIC: &str = "E_PANIC";
+
+/// Whether the error is a panic that a hook already wrote, as the one of
+/// `#[athenna::main]`, so it is not written twice.
+pub(crate) fn already_logged(error: &Exception) -> bool {
+    error.code == PANIC && athenna_logger::__private::panics_logged()
 }
 
 /// Give the body to each interceptor, and keep what it gives back. An answer without a
@@ -494,9 +909,17 @@ async fn intercept(interceptors: &[Arc<dyn AnyInterceptor>], ctx: &Context) -> R
 
         let interceptor = Arc::clone(interceptor);
         let each = ctx.clone();
-        let value = tokio::spawn(async move { interceptor.call(each).await }.in_current_span())
-            .await
-            .unwrap_or_else(|error| Err(panicked(&error)))?;
+        let uploads = each.request.uploads();
+        let origin = each.request.origin();
+        let value = tokio::spawn(
+            crate::urls::scope(
+                origin,
+                upload::scope(uploads, async move { interceptor.call(each).await }),
+            )
+            .in_current_span(),
+        )
+        .await
+        .unwrap_or_else(|error| Err(panicked(&error)))?;
 
         ctx.response.replace_body(value);
     }
@@ -518,11 +941,21 @@ impl After {
         for terminator in &self.terminators {
             let terminator = Arc::clone(terminator);
             let each = self.ctx.clone();
-            let ended = tokio::spawn(async move { terminator.call(each).await }.in_current_span())
-                .await
-                .unwrap_or_else(|error| Err(panicked(&error)));
+            let uploads = each.request.uploads();
+            let origin = each.request.origin();
+            let ended = tokio::spawn(
+                crate::urls::scope(
+                    origin,
+                    upload::scope(uploads, async move { terminator.call(each).await }),
+                )
+                .in_current_span(),
+            )
+            .await
+            .unwrap_or_else(|error| Err(panicked(&error)));
 
-            if let Err(error) = ended {
+            if let Err(error) = ended
+                && !already_logged(&error)
+            {
                 Log::channel_or_vanilla("exception").error(error.to_log());
             }
         }
@@ -603,6 +1036,10 @@ pub(crate) fn matches_pattern(pattern: &str, path: &str) -> bool {
 /// opened around `ctx.next()` covers it, and its panic is a 500. The headers written
 /// before stay, as one of a middleware.
 async fn fail(ctx: &Context, error: Exception) {
+    // The body of a route with `.stream_body()` stopped, as a 413: the code that read it
+    // may have failed with another error.
+    let error = ctx.request.stopped_stream().unwrap_or(error);
+
     if !ctx.response.sent() {
         ctx.response.reset_for_error();
     }
@@ -610,7 +1047,9 @@ async fn fail(ctx: &Context, error: Exception) {
     let handled = caught(exception_handler::handle(error_context(ctx.clone(), error))).await;
 
     if let Err(error) = handled {
-        Log::channel_or_vanilla("exception").error(error.to_log());
+        if !already_logged(&error) {
+            Log::channel_or_vanilla("exception").error(error.to_log());
+        }
 
         ctx.response.reset_for_error();
         ctx.response.status(500);
@@ -622,7 +1061,12 @@ async fn fail(ctx: &Context, error: Exception) {
 }
 
 fn panicked(error: &JoinError) -> Exception {
-    Exception::new(format!("The request stopped: {error}."))
+    let exception = Exception::new(format!("The request stopped: {error}."));
+
+    match error.is_panic() {
+        true => exception.code(PANIC),
+        false => exception,
+    }
 }
 
 /// A 500 with nothing of the error, when even the handler of errors failed.
@@ -641,44 +1085,13 @@ fn plain_internal() -> http::Response<HttpBody> {
     response
 }
 
-/// The host and the port of the request: the `Host` header, the authority of the URL in
-/// HTTP/2, or the address of the server.
-fn host(head: &http::request::Parts, connection: Connection) -> String {
-    if let Some(host) = head.headers.get(HOST).and_then(|value| value.to_str().ok()) {
-        return host.to_string();
-    }
-
-    if let Some(authority) = head.uri.authority() {
-        return authority.to_string();
-    }
-
-    connection
-        .local
-        .map_or_else(|| "localhost".to_string(), |local| local.to_string())
-}
-
-/// Read the body, up to the limit.
-async fn read<B>(body: B, headers: &HeaderMap, limit: usize) -> Result<Bytes>
-where
-    B: http_body::Body<Data = Bytes> + Send + 'static,
-    B::Error: Into<Box<dyn Error + Send + Sync>>,
-{
-    let too_large =
-        || PayloadTooLargeException::new(format!("The body is bigger than {limit} bytes."));
-    let length = headers
-        .get(CONTENT_LENGTH)
+/// Tell if the body is a form with files, `multipart/form-data`.
+fn is_multipart(headers: &HeaderMap) -> bool {
+    headers
+        .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<usize>().ok());
-
-    if length.is_some_and(|length| length > limit) {
-        return Err(too_large());
-    }
-
-    match Limited::new(body, limit).collect().await {
-        Ok(collected) => Ok(collected.to_bytes()),
-        Err(error) if error.downcast_ref::<LengthLimitError>().is_some() => Err(too_large()),
-        Err(_) => Err(BadRequestException::new("The body could not be read.")),
-    }
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|essence| essence.trim().eq_ignore_ascii_case("multipart/form-data"))
 }
 
 /// The body as JSON: a JSON, a form or a text. An empty body is `{}`.
@@ -726,27 +1139,16 @@ fn parse(headers: &HeaderMap, raw: &[u8]) -> Result<Value> {
     )
 }
 
-/// The fields of a query or of a form, as `a=1&b=2&b=3`: `{ "a": "1", "b": ["2", "3"] }`.
+/// The fields of a query or of a form, as `a=1&b=2&b=3&c[]=4&d[e]=5`:
+/// `{ "a": "1", "b": ["2", "3"], "c": ["4"], "d": { "e": "5" } }`.
 fn fields(raw: &[u8]) -> Value {
-    let mut object = serde_json::Map::new();
+    let mut fields = body::Fields::default();
 
-    for (key, value) in url::form_urlencoded::parse(raw) {
-        let value = Value::String(value.into_owned());
-
-        match object.get_mut(key.as_ref()) {
-            Some(Value::Array(values)) => values.push(value),
-            Some(first) => {
-                let first = first.take();
-
-                object.insert(key.into_owned(), Value::Array(vec![first, value]));
-            }
-            None => {
-                object.insert(key.into_owned(), value);
-            }
-        }
+    for (name, value) in url::form_urlencoded::parse(raw) {
+        fields.put(&name, Value::String(value.into_owned()));
     }
 
-    Value::Object(object)
+    fields.finish()
 }
 
 #[cfg(test)]
@@ -781,6 +1183,81 @@ mod tests {
         assert_eq!(
             fields(b"a=1&b=2&b=3&b=4&c=a+b%21"),
             json!({ "a": "1", "b": ["2", "3", "4"], "c": "a b!" })
+        );
+    }
+
+    #[test]
+    fn a_field_with_brackets_is_nested_as_laravel_reads_it() {
+        assert_eq!(
+            fields(b"address[city]=Lima&address[street]=A&items[0][sku]=a&items[1][sku]=b"),
+            json!({
+                "address": { "city": "Lima", "street": "A" },
+                "items": [{ "sku": "a" }, { "sku": "b" }],
+            })
+        );
+        // The indexes make a list in their order, and `[]` a new item each time.
+        assert_eq!(
+            fields(b"items[1][sku]=b&items[0][sku]=a&rows[][n]=1&rows[][n]=2&a[b][]=1&a[b][]=2"),
+            json!({
+                "items": [{ "sku": "a" }, { "sku": "b" }],
+                "rows": [{ "n": "1" }, { "n": "2" }],
+                "a": { "b": ["1", "2"] },
+            })
+        );
+        // Indexes with gaps are a list in their order, of any size, and a key with a 0 in
+        // front, or a text among the indexes, an object.
+        assert_eq!(
+            fields(b"a[5]=x&a[]=y&a[2]=w&b[999999999]=z&c[01]=w&d[0]=1&d[e]=2"),
+            json!({
+                "a": ["w", "x", "y"],
+                "b": ["z"],
+                "c": { "01": "w" },
+                "d": { "0": "1", "e": "2" },
+            })
+        );
+    }
+
+    #[test]
+    fn a_name_repeated_many_times_costs_its_size() {
+        for name in ["a", "a[b]"] {
+            let raw = format!("{name}=&").repeat(200_000);
+            let start = std::time::Instant::now();
+            let read = fields(raw.as_bytes());
+            let list = match name {
+                "a" => &read["a"],
+                _ => &read["a"]["b"],
+            };
+
+            assert_eq!(list.as_array().map(Vec::len), Some(200_000));
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(5),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_names_that_conflict_or_break_follow_php() {
+        assert_eq!(
+            fields(b"a=1&a[b]=2&c[d]=2&c=1&e[f]=1&e[f]=2"),
+            json!({ "a": { "b": "2" }, "c": "1", "e": { "f": ["1", "2"] } })
+        );
+        assert_eq!(
+            fields(b"a[=1&[x]=2&b[c]d=3&e[f][g=4&h]=5"),
+            json!({ "a[": "1", "[x]": "2", "b": { "c": "3" }, "e": { "f": "4" }, "h]": "5" })
+        );
+
+        let deep = |levels: usize| format!("a{}=1", "[b]".repeat(levels));
+
+        assert!(fields(deep(64).as_bytes())["a"].is_object());
+        assert_eq!(fields(deep(65).as_bytes()), json!({}));
+    }
+
+    #[test]
+    fn a_field_with_brackets_is_always_a_list() {
+        assert_eq!(
+            fields(b"tags%5B%5D=a&ids[]=1&ids[]=2&ids=3&q[]"),
+            json!({ "tags": ["a"], "ids": ["1", "2", "3"], "q": [""] })
         );
     }
 

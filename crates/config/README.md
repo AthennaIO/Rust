@@ -32,9 +32,9 @@ Install only this crate:
 athenna-config = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["config"] }
+athenna-framework = { version = "0.1", features = ["config"] }
 ```

@@ -103,7 +103,16 @@ fn build(routes: Vec<Documented>) -> Value {
             .iter()
             .filter(|method| **method != Method::HEAD || !route.methods.contains(&Method::GET))
             .collect();
-        let parameters = parameters(&route.url, &parts, &security_headers);
+        let mut parameters = parameters(&route.url, &parts, &security_headers);
+
+        // An object of the query is sent as `filter[status]=paid`.
+        for parameter in &mut parameters {
+            if parameter["in"] == "query" && is_object(&parameter["schema"], &generator, 0) {
+                parameter["style"] = json!("deepObject");
+                parameter["explode"] = json!(true);
+            }
+        }
+
         let responses = responses(answers, &parts, &mut generator, &mut errors);
         let path = paths
             .entry(path_of(&route.url))
@@ -150,9 +159,14 @@ fn build(routes: Vec<Documented>) -> Value {
             }
 
             if let Some(body) = &parts.body {
+                let content_type = match has_file(body.as_value(), &generator, 0) {
+                    true => "multipart/form-data",
+                    false => "application/json",
+                };
+
                 operation.insert(
                     "requestBody".into(),
-                    json!({ "required": true, "content": { "application/json": { "schema": body } } }),
+                    json!({ "required": true, "content": { content_type: { "schema": body } } }),
                 );
             }
 
@@ -383,6 +397,53 @@ fn responses(
     }
 
     responses
+}
+
+/// Tell if a body has a file, as a field of `UploadedFile`: it is sent as a form,
+/// `multipart/form-data`.
+fn has_file(schema: &Value, generator: &SchemaGenerator, depth: usize) -> bool {
+    // A type that has itself has no end.
+    if depth > 8 {
+        return false;
+    }
+
+    let schema = schema["$ref"]
+        .as_str()
+        .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
+        .and_then(|name| generator.definitions().get(name))
+        .unwrap_or(schema);
+    let inside = |value: &Value| has_file(value, generator, depth + 1);
+
+    schema["format"] == "binary"
+        || schema["properties"]
+            .as_object()
+            .is_some_and(|properties| properties.values().any(inside))
+        || inside(&schema["items"])
+        || ["anyOf", "oneOf", "allOf"]
+            .iter()
+            .filter_map(|key| schema[key].as_array())
+            .any(|all| all.iter().any(inside))
+}
+
+/// Tell if a schema is an object, as a struct of the query, also behind a `$ref` or an
+/// `Option`.
+fn is_object(schema: &Value, generator: &SchemaGenerator, depth: usize) -> bool {
+    if depth > 8 {
+        return false;
+    }
+
+    let schema = schema["$ref"]
+        .as_str()
+        .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
+        .and_then(|name| generator.definitions().get(name))
+        .unwrap_or(schema);
+
+    schema["type"] == "object"
+        || schema["properties"].is_object()
+        || ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|key| schema[key].as_array())
+            .any(|all| all.iter().any(|each| is_object(each, generator, depth + 1)))
 }
 
 /// The `///` of a type with a name, or of the schema itself.

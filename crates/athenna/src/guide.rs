@@ -20,7 +20,23 @@ page!(
     "../../config/guide/configuration.md"
 );
 
+page!(
+    all(feature = "core", feature = "http"),
+    Deployment,
+    "../../core/guide/deployment.md"
+);
+
 // Architecture Concepts
+page!(
+    all(
+        feature = "core",
+        feature = "http",
+        feature = "logger",
+        feature = "artisan"
+    ),
+    ApplicationLifecycle,
+    "../../core/guide/lifecycle.md"
+);
 page!(
     all(feature = "ioc", feature = "config", feature = "test"),
     ServiceContainer,
@@ -38,6 +54,73 @@ page!(
 );
 
 // The Basics
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    Routing,
+    "../../http/guide/routing.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "ioc",
+        feature = "logger"
+    ),
+    Middleware,
+    "../../http/guide/middleware.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    CsrfProtection,
+    "../../http/guide/csrf.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "ioc"
+    ),
+    Controllers,
+    "../../http/guide/controllers.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "validator",
+        feature = "storage"
+    ),
+    HttpRequests,
+    "../../http/guide/requests.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "view",
+        feature = "storage"
+    ),
+    HttpResponses,
+    "../../http/guide/responses.md"
+);
 page!(
     all(feature = "view", feature = "config", feature = "common"),
     Views,
@@ -60,9 +143,45 @@ page!(
     "../../vite/guide/vite.md"
 );
 page!(
+    all(feature = "http", feature = "config", feature = "common"),
+    UrlGeneration,
+    "../../http/guide/urls.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "cache"
+    ),
+    HttpSession,
+    "../../http/guide/session.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    Cookies,
+    "../../http/guide/cookies.md"
+);
+page!(
     feature = "common",
     ErrorHandling,
     "../../common/guide/errors.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    HttpErrors,
+    "../../http/guide/errors.md"
 );
 
 page!(
@@ -83,7 +202,7 @@ page!(
 
 // Digging Deeper
 page!(
-    all(feature = "artisan", feature = "common"),
+    all(feature = "artisan", feature = "common", feature = "core"),
     ArtisanConsole,
     "../../artisan/guide/console.md"
 );
@@ -113,9 +232,42 @@ page!(
     "../../common/guide/http-client.md"
 );
 page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    HttpServer,
+    "../../http/guide/server.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "swagger",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    OpenApiAndSwagger,
+    "../../http/guide/openapi.md"
+);
+page!(
     feature = "common",
     Processes,
     "../../common/guide/processes.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "cache",
+        feature = "config",
+        feature = "common",
+        feature = "logger"
+    ),
+    RateLimiting,
+    "../../http/guide/rate-limiting.md"
 );
 page!(
     all(
@@ -130,6 +282,17 @@ page!(
 
 // Security
 page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "view"
+    ),
+    CorsAndSecurityHeaders,
+    "../../http/guide/security-headers.md"
+);
+page!(
     all(feature = "crypt", feature = "config"),
     Encryption,
     "../../crypt/guide/encryption.md"
@@ -140,11 +303,43 @@ page!(
     "../../crypt/guide/hashing.md"
 );
 
+// Database
+page!(
+    all(
+        feature = "postgres",
+        feature = "test",
+        feature = "artisan",
+        feature = "logger",
+        feature = "config",
+        feature = "common"
+    ),
+    DatabaseGettingStarted,
+    "../../database/guide/database.md"
+);
+
 // Testing
 page!(
-    all(feature = "test", feature = "ioc", feature = "http-client"),
+    all(
+        feature = "test",
+        feature = "ioc",
+        feature = "http-client",
+        feature = "postgres",
+        feature = "artisan"
+    ),
     Testing,
     "../../test/guide/testing.md"
+);
+page!(
+    all(
+        feature = "http",
+        feature = "test",
+        feature = "config",
+        feature = "common",
+        feature = "http-client",
+        feature = "core"
+    ),
+    HttpTests,
+    "../../http/guide/http-tests.md"
 );
 page!(
     all(feature = "test", feature = "artisan"),

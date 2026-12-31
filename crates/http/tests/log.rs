@@ -224,3 +224,84 @@ async fn every_log_of_a_request_has_its_id_in_the_middlewares_the_method_and_aft
         "{lines:?}"
     );
 }
+
+#[tokio::test]
+async fn the_errors_of_ignore_codes_and_ignore_statuses_are_not_written() {
+    let _ = DriverFactory::create_driver("memory", |channel| Memory { channel });
+
+    Config::set(
+        "logging.channels.exception",
+        Channel::new("memory").level(Level::Trace).formatter("json"),
+    )
+    .unwrap();
+    Config::set("app.prettify_exception", false).unwrap();
+    Config::set("http.logger.enabled", false).unwrap();
+    Config::set("http.logger.ignore_codes", vec!["E_ORDER_LOCKED"]).unwrap();
+    Config::set("http.logger.ignore_statuses", vec![404]).unwrap();
+
+    Route::get("/locked", async |_: Context| {
+        Err(Exception::new("The order is locked.")
+            .status(409)
+            .code("E_ORDER_LOCKED"))
+    });
+    Route::get("/missing", async |_: Context| {
+        Err(NotFoundException::new("The order was not found."))
+    });
+    Route::get("/changed", async |_: Context| {
+        Err(Exception::new("The order changed.").status(409))
+    });
+
+    let request = TestRequest::new();
+
+    request.get("/locked").await.assert_status_code(409);
+    request.get("/missing").await.assert_status_code(404);
+    assert!(lines().is_empty());
+
+    request.get("/changed").await.assert_status_code(409);
+    assert_eq!(lines().len(), 1);
+}
+
+#[tokio::test]
+async fn an_error_in_the_middle_of_a_stream_is_written_unless_ignored() {
+    let _ = DriverFactory::create_driver("memory", |channel| Memory { channel });
+
+    Config::set(
+        "logging.channels.exception",
+        Channel::new("memory").level(Level::Trace).formatter("json"),
+    )
+    .unwrap();
+    Config::set("app.prettify_exception", false).unwrap();
+    Config::set("http.logger.enabled", false).unwrap();
+    Config::set("http.logger.ignore_codes", vec!["E_ORDER_LOCKED"]).unwrap();
+
+    Route::get("/orders/:code", async |ctx: Context| {
+        let code: String = ctx.request.param("code")?;
+
+        ctx.response
+            .stream(async move |sender| {
+                sender.send("first").await?;
+
+                Err(Exception::new("The order is locked.")
+                    .status(409)
+                    .code(code))
+            })
+            .await
+    });
+
+    let request = TestRequest::new();
+
+    assert_eq!(request.get("/orders/E_ORDER_LOCKED").await.text(), "first");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(lines().is_empty());
+
+    assert_eq!(request.get("/orders/E_ORDER_CHANGED").await.text(), "first");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    let lines = lines();
+
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].to_string().contains("The order is locked."),
+        "{lines:?}"
+    );
+}

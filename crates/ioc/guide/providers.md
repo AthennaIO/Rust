@@ -40,8 +40,10 @@ impl Provider for AppProvider {
 ```
 
 When the application starts, Athenna runs the `register()` of every provider, then the
-`boot()` of every provider. When it stops, it runs their `shutdown()`. An error of
-`register()` or `boot()` stops the application before it takes the first request.
+`boot()` of every provider, one at a time: the ones of Athenna first, then yours, each group
+by name. When it stops, it runs their `shutdown()`, in the reverse order. An error of
+`register()` or `boot()` stops the application before it takes the first request. The
+[lifecycle](../../core/guide/lifecycle.md) page shows the whole start.
 
 ### The Register Method
 
@@ -130,14 +132,15 @@ uses.
 
 > [!WARNING]
 > Rust leaves out of the binary a crate that nothing uses, with its providers and services,
-> and nothing tells you. When your project has a `src/lib.rs`, as it does to have tests in
-> `tests/`, and your `main.rs` uses nothing of it, write `use my_app as _;` in `main.rs`,
-> with the name of your crate. Do the same for any crate of yours that has only providers or
-> services.
+> and nothing tells you. `#[athenna::main]` and `#[athenna::test]` keep your `src/lib.rs` in
+> the program and in the tests of `tests/`. For another crate of yours that has only
+> providers or services, write `use my_crate as _;` in `main.rs`, with the name of the crate.
 
 ## Testing Providers
 
-A provider is a struct, so a test may call its methods:
+`#[athenna::test(http)]` runs the providers of the HTTP server before the test, and their
+`shutdown()` after it, as the [tests](../../test/guide/testing.md) page shows. A provider is
+also a struct, so a test may call its methods:
 
 ```rust standalone_crate
 # use athenna::prelude::*;

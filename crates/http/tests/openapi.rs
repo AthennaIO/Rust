@@ -299,3 +299,88 @@ async fn gives_the_document_in_yaml() {
     assert!(yaml.starts_with("openapi: \"3.1.0\"\n"), "{yaml}");
     assert!(yaml.contains("/health:"), "{yaml}");
 }
+
+#[derive(Debug, Validate)]
+struct NewAvatar {
+    pub name: String,
+    #[validate(image)]
+    pub avatar: UploadedFile,
+    pub photos: Option<Vec<UploadedFile>>,
+}
+
+#[derive(RouteSchema)]
+struct StoreAvatar {
+    body: NewAvatar,
+}
+
+#[tokio::test]
+async fn a_body_with_files_is_a_form() {
+    Route::post("/avatars", async |ctx: Context<StoreAvatar>| {
+        ctx.response.send(())
+    });
+    Route::post("/notes", async |ctx: Context<AddNote>| {
+        ctx.response.send(())
+    });
+
+    let document = Server::get_swagger();
+    let avatars = &document["paths"]["/avatars"]["post"]["requestBody"]["content"];
+    let notes = &document["paths"]["/notes"]["post"]["requestBody"]["content"];
+    let schema = &document["components"]["schemas"]["NewAvatar"]["properties"];
+
+    assert!(avatars.get("multipart/form-data").is_some(), "{avatars}");
+    assert!(notes.get("application/json").is_some(), "{notes}");
+    assert_eq!(
+        schema["avatar"],
+        json!({ "type": "string", "format": "binary" })
+    );
+}
+
+#[derive(Debug, Validate)]
+struct Note {
+    pub text: String,
+}
+
+#[derive(RouteSchema)]
+struct AddNote {
+    body: Note,
+}
+
+#[derive(Debug, Validate)]
+struct StatusFilter {
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Validate)]
+struct Search {
+    pub page: Option<u32>,
+    pub filter: Option<StatusFilter>,
+}
+
+#[derive(RouteSchema)]
+struct SearchOrders {
+    query: Search,
+}
+
+#[tokio::test]
+async fn an_object_of_the_query_is_sent_with_brackets() {
+    Route::get("/orders", async |ctx: Context<SearchOrders>| {
+        ctx.response.send(())
+    });
+
+    let document = Server::get_swagger();
+    let parameters = document["paths"]["/orders"]["get"]["parameters"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let named = |name: &str| {
+        parameters
+            .iter()
+            .find(|parameter| parameter["name"] == name)
+            .unwrap()
+            .clone()
+    };
+
+    assert_eq!(named("filter")["style"], "deepObject");
+    assert_eq!(named("filter")["explode"], true);
+    assert!(named("page").get("style").is_none());
+}

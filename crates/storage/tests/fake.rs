@@ -361,3 +361,25 @@ async fn a_key_that_leaves_the_disk_is_refused() {
         .unwrap();
     assert_eq!(content, "x");
 }
+
+#[tokio::test]
+async fn a_stream_of_a_file_gives_its_pieces() {
+    use athenna_common::stream::StreamExt;
+
+    let big = "a".repeat(20_000);
+
+    fake().put("big.txt", big.clone()).await.unwrap();
+
+    let pieces: Vec<_> = fake()
+        .get_stream("big.txt")
+        .await
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+        .await;
+
+    // Pieces of 8 KB at most, so a slow client never holds the file in memory.
+    assert!(pieces.len() >= 3, "{}", pieces.len());
+    assert!(pieces.iter().all(|piece| piece.len() <= 8 * 1024));
+    assert_eq!(pieces.concat(), big.as_bytes());
+}

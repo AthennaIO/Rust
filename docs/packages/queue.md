@@ -24,5 +24,6 @@
 
 ## To decide in the plan
 
+- From `core` (2026-12-30): a worker on AWS Lambda, triggered by the messages of SQS, as `Ignite::new().worker().aws_lambda()`. Node.js only ran HTTP on Lambda, so it is new. Its worker polls SQS today.
 - Is automatic confirmation welcome in our projects?
 - From the plan of `test`, on 2026-12-24: a fake of `Queue`, with asserts of the jobs pushed. It goes behind the feature `testing`, which `athenna-test` turns on.

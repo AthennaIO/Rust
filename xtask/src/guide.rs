@@ -14,7 +14,7 @@ use crate::Result;
 /// Code that registers something for the whole program, or reads what all of it registered.
 /// The examples of one crate share a program, so two of them with the same section would
 /// break each other, and a list of the services would have the ones of other examples.
-const GLOBAL: [&str; 27] = [
+const GLOBAL: [&str; 37] = [
     "#[section(",
     "#[config]",
     "#[provider]",
@@ -32,6 +32,11 @@ const GLOBAL: [&str; 27] = [
     // A route is only registered, so the examples may create them. These read all of them.
     "Route::register(",
     "Route::list(",
+    "Route::fallback(",
+    "Server::session_store(",
+    "Route::url(",
+    "Route::signed_url(",
+    "Route::temporary_signed_url(",
     "Server::listen(",
     "Server::get_routes(",
     "Server::get_swagger",
@@ -43,6 +48,13 @@ const GLOBAL: [&str; 27] = [
     "Server::middleware(",
     "Server::intercept(",
     "Server::terminate(",
+    // The application: its `main`, its routes, and its boot, which reads all of them.
+    "#[athenna::main]",
+    "#[routes",
+    "Ignite::",
+    "Server::aws_lambda(",
+    // A function after each query of the whole program.
+    "Database::listen(",
 ];
 
 pub fn check(root: &Path) -> Result<Vec<String>> {

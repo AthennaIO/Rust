@@ -77,7 +77,7 @@ async fn a_route_does_not_name_a_global_struct() {
     assert!(
         error.details[0]
             .as_str()
-            .is_some_and(|detail| detail.contains("the middleware `a-first` does not exist")),
+            .is_some_and(|detail| detail.contains("the middleware `a-first`, which does not exist")),
         "{:?}",
         error.details
     );

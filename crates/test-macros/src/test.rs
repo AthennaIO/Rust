@@ -4,14 +4,26 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{Attribute, Error, Expr, FnArg, ItemFn, Path, Token};
 
-use crate::krate;
+use crate::{krate, library};
 
 /// The options of `#[athenna::test(...)]`.
 #[derive(Default)]
 struct Options {
     setup: Option<Path>,
     timeout: Option<Expr>,
+    /// The applications that start before the test, as `http`.
+    applications: Vec<Ident>,
+    /// `database = copy`: a database of its own, copied before the setup.
+    copy: Option<Ident>,
 }
+
+/// The applications that a test may start, and their names in `Application`.
+const APPLICATIONS: [(&str, &str); 4] = [
+    ("http", "Http"),
+    ("console", "Console"),
+    ("cron", "Cron"),
+    ("worker", "Worker"),
+];
 
 pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
     let options = options(attribute)?;
@@ -76,6 +88,24 @@ pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> syn::Result<T
 
     if let Some(FnArg::Receiver(_)) = signature.inputs.first() {
         return Err(Error::new(signature.span(), "a test cannot take `self`"));
+    }
+
+    if let Some(copy) = &options.copy
+        && signature.asyncness.is_none()
+    {
+        return Err(Error::new(
+            copy.span(),
+            "`#[athenna::test(database = copy)]` goes on an `async fn`",
+        ));
+    }
+
+    if let Some(application) = options.applications.first()
+        && signature.asyncness.is_none()
+    {
+        return Err(Error::new(
+            application.span(),
+            format!("`#[athenna::test({application})]` goes on an `async fn`"),
+        ));
     }
 
     let test = krate::test();
@@ -159,8 +189,33 @@ fn options(attribute: TokenStream) -> syn::Result<Options> {
         } else if meta.path.is_ident("timeout") {
             options.timeout = Some(meta.value()?.parse()?);
             Ok(())
+        } else if meta.path.is_ident("database") {
+            let mode: Ident = meta.value()?.parse()?;
+
+            if mode != "copy" {
+                return Err(syn::Error::new(
+                    mode.span(),
+                    "`database` takes `copy`: the default is a transaction",
+                ));
+            }
+
+            options.copy = Some(mode);
+            Ok(())
+        } else if let Some(name) = APPLICATIONS
+            .iter()
+            .find(|(name, _)| meta.path.is_ident(name))
+            .map(|(name, _)| format_ident!("{name}", span = meta.path.span()))
+        {
+            if !options.applications.contains(&name) {
+                options.applications.push(name);
+            }
+
+            Ok(())
         } else {
-            Err(meta.error("`#[athenna::test]` takes `setup = function` and `timeout = duration`"))
+            Err(meta.error(
+                "`#[athenna::test]` takes `http`, `console`, `cron`, `worker`, `setup = function`, \
+                 `timeout = duration` and `database = copy`",
+            ))
         }
     });
 
@@ -238,16 +293,57 @@ fn run(
         #discard
         #result;
     };
-    let steps = match is_async {
-        true => quote!(#test::__private::block_on(async { #steps })),
-        false => steps,
+    // The copy comes first: the setup and the applications already use it.
+    let copy = options.copy.as_ref().map(|_| {
+        let database = krate::database();
+
+        quote! {
+            if let ::core::result::Result::Err(error) =
+                #database::__private::copy_databases().await
+            {
+                ::core::panic!("the database of the test cannot be copied: {error}");
+            }
+        }
+    });
+    let steps = match (is_async, options.applications.is_empty()) {
+        (true, true) => quote!(#test::__private::block_on(async { #copy #steps })),
+        // The applications start before the setup, and stop after the test, even when it
+        // fails.
+        (true, false) => {
+            let core = krate::core();
+            let applications = options.applications.iter().map(|application| {
+                let variant = APPLICATIONS
+                    .iter()
+                    .find(|(name, _)| application == name)
+                    .map_or("Http", |(_, variant)| variant);
+                let variant = format_ident!("{variant}");
+
+                quote!(#core::__private::Application::#variant)
+            });
+
+            quote! {
+                #test::__private::block_on(async {
+                    #copy
+
+                    #core::__private::with_applications(
+                        &[#(#applications),*],
+                        async { #steps },
+                    )
+                    .await
+                })
+            }
+        }
+        (false, _) => steps,
     };
     let timeout = match &options.timeout {
         Some(timeout) => quote!(::core::option::Option::Some(#timeout)),
         None => quote!(::core::option::Option::None),
     };
 
+    let keep = library::keep();
+
     quote! {
+        #keep
         #test::__private::run(#timeout, || { #steps });
     }
 }

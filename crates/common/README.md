@@ -20,9 +20,9 @@ Three groups of helpers need a larger library, so they are features:
 athenna-common = { version = "0.1", features = ["csv", "yaml", "http-client"] }
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["common"] }
+athenna-framework = { version = "0.1", features = ["common"] }
 ```

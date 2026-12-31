@@ -46,6 +46,14 @@ pub trait ViaValidate<T> {
 
     /// The JSON of the value, from the JSON it was read from.
     fn write(self, value: &T, raw: Option<&Value>) -> Value;
+
+    /// Tell if the value alone stands for a list of one.
+    fn alone(self, _value: &Value) -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
 }
 
 impl<T: Validate> ViaValidate<T> for &&&&Leaf<T> {
@@ -66,6 +74,9 @@ pub trait ViaInput<T> {
 
     /// The JSON of the value.
     fn write(self, value: &T, raw: Option<&Value>) -> Value;
+
+    /// Tell if the value alone stands for a list of one.
+    fn alone(self, value: &Value) -> bool;
 }
 
 impl<T: Input> ViaInput<T> for &&&Leaf<T> {
@@ -75,6 +86,10 @@ impl<T: Input> ViaInput<T> for &&&Leaf<T> {
 
     fn write(self, value: &T, _: Option<&Value>) -> Value {
         value.write()
+    }
+
+    fn alone(self, value: &Value) -> bool {
+        T::alone(value)
     }
 }
 
@@ -86,6 +101,14 @@ pub trait ViaEnum<T> {
 
     /// The text of the value.
     fn write(self, value: &T, raw: Option<&Value>) -> Value;
+
+    /// Tell if the value alone stands for a list of one.
+    fn alone(self, _value: &Value) -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
 }
 
 impl<T: Enum + Send> ViaEnum<T> for &&Leaf<T> {
@@ -119,6 +142,14 @@ pub trait ViaSerde<T> {
 
     /// The JSON it was read from, as serde may not write the type.
     fn write(self, value: &T, raw: Option<&Value>) -> Value;
+
+    /// Tell if the value alone stands for a list of one.
+    fn alone(self, _value: &Value) -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
 }
 
 impl<T: DeserializeOwned> ViaSerde<T> for &Leaf<T> {

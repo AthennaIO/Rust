@@ -523,9 +523,24 @@ fn read_shape(shape: &Shape, rules: &[Rule], field: &Field, v: &TokenStream) -> 
                 _ => None,
             });
             let typed = typed_checks(rules, v, field, &skip);
+            // One file of a form, sent without `[]`, is a list of one.
+            let alone = match &**inner {
+                Shape::Leaf(ty) => quote! {
+                    let __one;
+                    let __raw = match __raw {
+                        #value::Object(_) if (&&&&#v::__private::Leaf::<#ty>::new()).alone(__raw) => {
+                            __one = #value::Array(::std::vec![__raw.clone()]);
+                            &__one
+                        }
+                        _ => __raw,
+                    };
+                },
+                _ => quote!(),
+            };
 
             quote! {{
                 let __mark = __cx.errors_len();
+                #alone
 
                 match __raw {
                     #value::Array(__all) => {
@@ -650,7 +665,8 @@ fn size_checks(
         .collect()
 }
 
-/// The rules of the project on a whole list or map, which run once its items are read.
+/// The rules of the project and of files on a whole list or map, which run once its
+/// items are read.
 fn typed_checks(
     rules: &[Rule],
     v: &TokenStream,
@@ -659,7 +675,7 @@ fn typed_checks(
 ) -> Vec<TokenStream> {
     rules
         .iter()
-        .filter(|rule| matches!(rule, Rule::Use(_)))
+        .filter(|rule| matches!(rule, Rule::Use(_)) || rule.is_file())
         .map(|rule| {
             let code = rule.check_code(v, &field.name, false);
 

@@ -340,8 +340,7 @@ impl Driver for S3Driver {
         let part_size = options.part_size.max(5 * 1024 * 1024);
         let mut first = Vec::new();
 
-        (&mut stream)
-            .take(part_size as u64)
+        AsyncReadExt::take(&mut stream, part_size as u64)
             .read_to_end(&mut first)
             .await
             .map_err(|error| StorageError::io(key, &error))?;

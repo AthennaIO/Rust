@@ -7,6 +7,7 @@ use athenna_http::prelude::*;
 
 #[tokio::test]
 async fn the_parts_of_a_request_are_read() {
+    Config::set("app.url", "https://example.com").unwrap();
     Route::get("/orders/:id", async |ctx: Context| {
         let request = &ctx.request;
 

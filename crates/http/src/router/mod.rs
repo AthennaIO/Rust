@@ -6,6 +6,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use athenna_common::{Exception, Result, Str, Value};
 use http::Method;
@@ -14,10 +15,12 @@ use serde::Serialize;
 use crate::answers::Answers;
 use crate::context::Context;
 use crate::handler::{Endpoint, Erased, Handler, ResourceController, erase};
+use crate::helmet::Helmet;
 use crate::middleware::{
     AnyInterceptor, AnyMiddleware, AnyTerminator, IntoInterceptor, IntoMiddleware, IntoTerminator,
     Kind, Known, Use,
 };
+use crate::rate_limit::RateLimit;
 use path::{Found, Miss, Pattern, Tree};
 
 static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
@@ -65,6 +68,39 @@ struct Definition {
     data: Vec<Shared>,
     /// What the OpenAPI document says of the route.
     doc: RouteDoc,
+    /// The limits of the route, when it has its own.
+    limits: Limits,
+    /// The headers of security of the route, over the ones of `http.helmet`.
+    helmet: Option<Helmet>,
+    /// The rate limits of the route and its groups, among its middlewares.
+    rate_limits: Vec<Arc<RateLimit>>,
+    /// `RateLimit::none()`: no rate limit of an outer group, nor of `http.rate_limit`.
+    rate_limit_none: bool,
+    /// `Route::fallback()`: it answers the paths under its prefixes that nothing else has.
+    fallback: bool,
+}
+
+/// The limits of a route, when it changes the ones of `http`.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Limits {
+    /// The biggest body read into memory, in bytes.
+    pub(crate) body: Option<usize>,
+    /// The biggest body of a form with files, in bytes.
+    pub(crate) upload: Option<usize>,
+    /// How long the middlewares and the method may take. `Some(None)` is no limit.
+    pub(crate) timeout: Option<Option<Duration>>,
+    /// The method reads the body in pieces, with `ctx.request.stream()`.
+    pub(crate) stream: bool,
+}
+
+impl Limits {
+    /// Take the limits of a group that the route does not have, as the one closest to the
+    /// route wins.
+    fn inherit(&mut self, group: Limits) {
+        self.body = self.body.or(group.body);
+        self.upload = self.upload.or(group.upload);
+        self.timeout = self.timeout.or(group.timeout);
+    }
 }
 
 /// What the OpenAPI document says of a route, besides its schema.
@@ -110,7 +146,58 @@ impl Definition {
             by_group: HashMap::new(),
             data: Vec::new(),
             doc: RouteDoc::default(),
+            limits: Limits::default(),
+            helmet: None,
+            rate_limits: Vec::new(),
+            rate_limit_none: false,
+            fallback: false,
         }
+    }
+
+    /// Tell if the route leaves the limit of `http.rate_limit`: it has its own, or none.
+    fn rate_limited(&self) -> bool {
+        self.rate_limit_none || !self.rate_limits.is_empty()
+    }
+
+    /// Give the route a rate limit of its own, at the end of its middlewares, or take its
+    /// own ones out with `RateLimit::none()`.
+    fn own_rate_limit(&mut self, limit: RateLimit) {
+        if limit.none {
+            let own = std::mem::take(&mut self.rate_limits);
+
+            self.middlewares.retain(|used| match used {
+                Use::Value(value) => !own
+                    .iter()
+                    .any(|limit| std::ptr::addr_eq(Arc::as_ptr(limit), Arc::as_ptr(value))),
+                Use::Named(_) => true,
+            });
+            self.rate_limit_none = true;
+
+            return;
+        }
+
+        let limit = Arc::new(limit);
+
+        self.middlewares
+            .push(Use::Value(Arc::clone(&limit) as Arc<dyn AnyMiddleware>));
+        self.rate_limits.push(limit);
+        self.rate_limit_none = false;
+    }
+
+    /// The limits of the route, in the order of its middlewares: of the outer groups
+    /// first.
+    fn rate_limits_in_order(&self) -> Vec<Arc<RateLimit>> {
+        self.middlewares
+            .iter()
+            .filter_map(|used| match used {
+                Use::Value(value) => self
+                    .rate_limits
+                    .iter()
+                    .find(|limit| std::ptr::addr_eq(Arc::as_ptr(limit), Arc::as_ptr(value)))
+                    .cloned(),
+                Use::Named(_) => None,
+            })
+            .collect()
     }
 
     /// Put one at the start of a list, after the ones the same group put before.
@@ -130,6 +217,19 @@ impl Definition {
         let prefixes: Vec<String> = self.prefixes.iter().rev().cloned().collect();
 
         path::join(&prefixes, &self.path)
+    }
+
+    /// The URL that the lists show: a fallback is `{fallback}` under its prefix, as
+    /// `/admin/{fallback}`.
+    fn shown_url(&self) -> String {
+        match self.fallback {
+            true => {
+                let prefixes: Vec<String> = self.prefixes.iter().rev().cloned().collect();
+
+                path::join(&prefixes, "{fallback}")
+            }
+            false => self.url(),
+        }
     }
 }
 
@@ -326,6 +426,34 @@ impl Route {
         ))
     }
 
+    /// Answer the `GET` and `HEAD` requests that no route and no file of `public/` has,
+    /// instead of a 404, as a page of an application of the browser that has its own
+    /// routes. In a group, it answers only the paths under the prefix of the group, and
+    /// runs its middlewares; the fallback of the longest prefix wins. Another method, as
+    /// a `POST` to a missing path, answers 404 without it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::fallback(async |ctx: Context| {
+    ///     ctx.response.header("Content-Type", "text/html").send("<div id=\"app\"></div>")
+    /// });
+    /// ```
+    pub fn fallback<M: 'static>(handler: impl Handler<M>) -> Self {
+        let mut definition = Definition::new(
+            String::new(),
+            vec![Method::GET, Method::HEAD],
+            erase(handler),
+            None,
+        );
+
+        definition.fallback = true;
+        add(definition)
+    }
+
     /// Answer `GET` and `HEAD` at a path with a redirect to another URL, with this status,
     /// as 301 or 302.
     ///
@@ -496,6 +624,98 @@ impl Route {
         RouteResource { routes }
     }
 
+    /// The URL of the route with the name, as `https://example.com/users/7?tab=posts`: the
+    /// parameters with the names of its path fill it, `*` the rest of a path, and the
+    /// others go to the query, encoded, with brackets for lists and objects. In a request,
+    /// the protocol and the host are its own, and `APP_URL` outside, as in a command.
+    ///
+    /// # Errors
+    ///
+    /// When no route has the name, or a parameter of its path is missing.
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use athenna_common::prelude::*;
+    /// use athenna_config::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Config::set("app.url", "https://example.com")?;
+    /// Route::get("/users/:id", async |ctx: Context| ctx.response.send(())).name("users.show");
+    ///
+    /// let url = Route::url("users.show", json!({ "id": 7, "tab": "posts" }))?;
+    ///
+    /// assert_eq!(url, "https://example.com/users/7?tab=posts");
+    /// # Ok::<(), athenna_common::Exception>(())
+    /// ```
+    pub fn url(name: &str, params: impl Serialize) -> Result<String> {
+        crate::urls::route(name, params)
+    }
+
+    /// The URL of [`Route::url()`] with a signature of `APP_KEY`, so the middleware
+    /// `signed` refuses it when anything changed, as an unsubscribe link of a mail. The
+    /// signature covers the path and the query, not the host, so a proxy with `https`
+    /// does not break it, nor the body.
+    ///
+    /// # Errors
+    ///
+    /// The ones of [`Route::url()`], a parameter named `signature` or `expires`, which the
+    /// URL keeps for itself, and a missing `APP_KEY`.
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use athenna_common::prelude::*;
+    /// use athenna_config::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
+    /// Config::set("app.url", "https://example.com")?;
+    /// Route::get("/unsubscribe/:user", async |ctx: Context| ctx.response.send(()))
+    ///     .name("unsubscribe")
+    ///     .middleware("signed");
+    ///
+    /// let url = Route::signed_url("unsubscribe", json!({ "user": 7 }))?;
+    ///
+    /// assert!(url.starts_with("https://example.com/unsubscribe/7?signature="));
+    /// # Ok::<(), athenna_common::Exception>(())
+    /// ```
+    pub fn signed_url(name: &str, params: impl Serialize) -> Result<String> {
+        crate::urls::signed(name, params, None)
+    }
+
+    /// The URL of [`Route::signed_url()`] that expires after a time, as a link to download
+    /// an invoice.
+    ///
+    /// # Errors
+    ///
+    /// The ones of [`Route::signed_url()`].
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use athenna_common::prelude::*;
+    /// use athenna_config::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
+    /// Route::get("/invoices/:id", async |ctx: Context| ctx.response.send(()))
+    ///     .name("invoices.download")
+    ///     .middleware("signed");
+    ///
+    /// let url = Route::temporary_signed_url("invoices.download", 30.minutes(), json!({ "id": 42 }))?;
+    ///
+    /// assert!(url.contains("?expires="));
+    /// # Ok::<(), athenna_common::Exception>(())
+    /// ```
+    pub fn temporary_signed_url(
+        name: &str,
+        expires_in: Duration,
+        params: impl Serialize,
+    ) -> Result<String> {
+        crate::urls::signed(name, params, Some(expires_in))
+    }
+
     /// The routes, with the prefixes of their groups.
     ///
     /// # Examples
@@ -513,15 +733,34 @@ impl Route {
     /// assert_eq!(routes[0].name.as_deref(), Some("orders.index"));
     /// ```
     pub fn list() -> Vec<RouteJson> {
+        let globals = crate::middleware::globals();
+        let joined = |global: &[String], own: Vec<String>| {
+            global.iter().cloned().chain(own).collect::<Vec<_>>()
+        };
+
         registry()
             .routes
             .iter()
             .filter(|route| !route.deleted)
             .map(|route| RouteJson {
-                url: route.url(),
+                url: route.shown_url(),
                 methods: route.methods.iter().map(ToString::to_string).collect(),
                 name: route.name.clone(),
                 handler: route.handler.name.clone(),
+                middlewares: MiddlewareRecord {
+                    middlewares: joined(
+                        &globals.middlewares,
+                        route.middlewares.iter().map(Use::shown).collect(),
+                    ),
+                    interceptors: joined(
+                        &globals.interceptors,
+                        route.interceptors.iter().map(Use::shown).collect(),
+                    ),
+                    terminators: joined(
+                        &globals.terminators,
+                        route.terminators.iter().map(Use::shown).collect(),
+                    ),
+                },
             })
             .collect()
     }
@@ -780,6 +1019,136 @@ impl Route {
         });
         self
     }
+
+    /// Change the biggest body of the route, in bytes, as a JSON, a form or a text. A
+    /// bigger one answers 413 before the middlewares. Without it, `http.body_limit`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::post("/imports", async |ctx: Context| ctx.response.status(202).send(()))
+    ///     .body_limit(10.megabytes());
+    /// ```
+    pub fn body_limit(self, bytes: usize) -> Self {
+        change(self.id, |route| route.limits.body = Some(bytes));
+        self
+    }
+
+    /// Change the biggest body of a form with files of the route, in bytes. A bigger one
+    /// answers 413 before the middlewares. Without it, `http.uploads.limit`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::post("/videos", async |ctx: Context| ctx.response.status(201).send(()))
+    ///     .upload_limit(500.megabytes());
+    /// ```
+    pub fn upload_limit(self, bytes: usize) -> Self {
+        change(self.id, |route| route.limits.upload = Some(bytes));
+        self
+    }
+
+    /// Read the body in the method, in pieces as it arrives, with `ctx.request.stream()`,
+    /// instead of before the middlewares, as for a big file that goes to a disk without
+    /// staying in memory. `body()` is then empty, and the limit of the body is the one of
+    /// the forms with files, `.upload_limit()` or `http.uploads.limit`. The method reads
+    /// the body, so the time of `http.timeout` counts it: give a big body `.timeout(None)`,
+    /// and `http.body_timeout` still stops one that arrives too slowly.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::put("/backups/:name", async |ctx: Context| {
+    ///     let mut body = ctx.request.stream()?;
+    ///
+    ///     while let Some(chunk) = body.chunk().await? {
+    ///         // write the chunk
+    ///     }
+    ///
+    ///     ctx.response.status(204).send(())
+    /// })
+    /// .stream_body()
+    /// .upload_limit(1.gigabytes())
+    /// .timeout(None);
+    /// ```
+    pub fn stream_body(self) -> Self {
+        change(self.id, |route| route.limits.stream = true);
+        self
+    }
+
+    /// Change how long the middlewares and the method of the route may take. A slower
+    /// request answers 503, and its method stops. `None` takes the limit away, as for a
+    /// long poll. Without it, `http.timeout`.
+    ///
+    /// An answer that streams goes on after the method returned, so it is never cut.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::get("/reports/export", async |ctx: Context| ctx.response.send(json!([])))
+    ///     .timeout(2.minutes());
+    /// Route::get("/events/poll", async |ctx: Context| ctx.response.send(json!([])))
+    ///     .timeout(None);
+    /// ```
+    pub fn timeout(self, timeout: impl Into<Option<Duration>>) -> Self {
+        let timeout = timeout.into();
+
+        change(self.id, |route| route.limits.timeout = Some(timeout));
+        self
+    }
+
+    /// Limit how many requests each client may make to the route, and the route leaves
+    /// the limit of `http.rate_limit`. It counts the request before its body is read and
+    /// before the middlewares, so a client past it sends no form to the disk. A limit
+    /// whose `.by()` or `.allow()` is a closure counts as a middleware instead, after the
+    /// ones given before it, as the closure may read the body or the user that a
+    /// middleware found. `RateLimit::none()` takes the route out of every limit, of its
+    /// groups too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::post("/messages", async |ctx: Context| ctx.response.status(201).send(json!({})))
+    ///     .rate_limit(RateLimit::per_minute(60));
+    ///
+    /// Route::get("/health", async |ctx: Context| ctx.response.send("ok")).rate_limit(RateLimit::none());
+    /// ```
+    pub fn rate_limit(self, limit: RateLimit) -> Self {
+        change(self.id, |route| route.own_rate_limit(limit));
+        self
+    }
+
+    /// Change the headers of security of the route, over the ones of `http.helmet`.
+    /// `Helmet::off()` sends none of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::get("/widget", async |ctx: Context| ctx.response.html("<p>Hi</p>"))
+    ///     .helmet(Helmet::new().x_frame_options(None));
+    /// ```
+    pub fn helmet(self, helmet: Helmet) -> Self {
+        change(self.id, |route| route.helmet = Some(helmet));
+        self
+    }
 }
 
 /// The routes created inside `Route::group()`. Its functions change each of them.
@@ -941,6 +1310,145 @@ impl RouteGroup {
     /// ```
     pub fn security(self, name: &str) -> Self {
         self.each(|route| route.doc.secure(name.to_string()));
+        self
+    }
+
+    /// Change the biggest body of each route of the group, in bytes, unless the route or
+    /// an inner group changed it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::group(|| {
+    ///     Route::post("/imports", async |ctx: Context| ctx.response.status(202).send(()));
+    /// })
+    /// .body_limit(10.megabytes());
+    /// ```
+    pub fn body_limit(self, bytes: usize) -> Self {
+        let limits = Limits {
+            body: Some(bytes),
+            ..Limits::default()
+        };
+
+        self.each(|route| route.limits.inherit(limits));
+        self
+    }
+
+    /// Change the biggest body of a form with files of each route of the group, in bytes,
+    /// unless the route or an inner group changed it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::group(|| {
+    ///     Route::post("/videos", async |ctx: Context| ctx.response.status(201).send(()));
+    /// })
+    /// .upload_limit(500.megabytes());
+    /// ```
+    pub fn upload_limit(self, bytes: usize) -> Self {
+        let limits = Limits {
+            upload: Some(bytes),
+            ..Limits::default()
+        };
+
+        self.each(|route| route.limits.inherit(limits));
+        self
+    }
+
+    /// Change how long the middlewares and the method of each route of the group may take,
+    /// unless the route or an inner group changed it. `None` takes the limit away.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::group(|| {
+    ///     Route::get("/reports", async |ctx: Context| ctx.response.send(json!([])));
+    /// })
+    /// .timeout(2.minutes());
+    /// ```
+    pub fn timeout(self, timeout: impl Into<Option<Duration>>) -> Self {
+        let limits = Limits {
+            timeout: Some(timeout.into()),
+            ..Limits::default()
+        };
+
+        self.each(|route| route.limits.inherit(limits));
+        self
+    }
+
+    /// Limit how many requests each client may make to each route of the group, as
+    /// `.rate_limit()` of a route: before the body, or, with a closure, before the
+    /// middlewares of the group given after it. A route with a limit of its own has
+    /// both, and a route or an inner group with `RateLimit::none()` has neither. Its routes
+    /// leave the limit of `http.rate_limit`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::group(|| {
+    ///     Route::get("/api/orders", async |ctx: Context| ctx.response.send(json!([])));
+    ///     Route::get("/api/health", async |ctx: Context| ctx.response.send("ok")).rate_limit(RateLimit::none());
+    /// })
+    /// .rate_limit(RateLimit::per_minute(120));
+    /// ```
+    pub fn rate_limit(self, limit: RateLimit) -> Self {
+        let group = self.id;
+        let none = limit.none;
+        let limit = Arc::new(limit);
+
+        self.each(|route| {
+            if route.rate_limit_none {
+                return;
+            }
+
+            if none {
+                // A limit of the route, or of an inner group, is closer and stays.
+                route.rate_limit_none = route.rate_limits.is_empty();
+                return;
+            }
+
+            route.insert_for_group(group, Kind::Middleware, |route, at| {
+                let middleware: Arc<dyn AnyMiddleware> = Arc::clone(&limit) as _;
+
+                route.middlewares.insert(at, Use::Value(middleware));
+            });
+            route.rate_limits.push(Arc::clone(&limit));
+        });
+        self
+    }
+
+    /// Change the headers of security of each route of the group, over the ones of
+    /// `http.helmet`. A route or an inner group that changes the same header keeps its
+    /// own.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::group(|| {
+    ///     Route::get("/embed/orders", async |ctx: Context| ctx.response.html("<p>Orders</p>"));
+    /// })
+    /// .helmet(Helmet::new().x_frame_options(None));
+    /// ```
+    pub fn helmet(self, helmet: Helmet) -> Self {
+        self.each(|route| match &mut route.helmet {
+            Some(own) => own.inherit(&helmet),
+            None => route.helmet = Some(helmet.clone()),
+        });
         self
     }
 
@@ -1244,6 +1752,160 @@ impl RouteResource {
         self
     }
 
+    /// Change the biggest body of each route of the resource, in bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// #[controller]
+    /// pub struct OrderController;
+    ///
+    /// #[controller]
+    /// impl OrderController {
+    ///     pub async fn store(&self, ctx: Context) -> Result<Response> {
+    ///         ctx.response.status(201).send(json!({}))
+    ///     }
+    /// }
+    ///
+    /// Route::resource::<OrderController>("orders").body_limit(2.megabytes());
+    /// ```
+    pub fn body_limit(self, bytes: usize) -> Self {
+        for (_, route) in &self.routes {
+            change(route.id, |definition| definition.limits.body = Some(bytes));
+        }
+
+        self
+    }
+
+    /// Change the biggest body of a form with files of each route of the resource, in
+    /// bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// #[controller]
+    /// pub struct PhotoController;
+    ///
+    /// #[controller]
+    /// impl PhotoController {
+    ///     pub async fn store(&self, ctx: Context) -> Result<Response> {
+    ///         ctx.response.status(201).send(json!({}))
+    ///     }
+    /// }
+    ///
+    /// Route::resource::<PhotoController>("photos").upload_limit(50.megabytes());
+    /// ```
+    pub fn upload_limit(self, bytes: usize) -> Self {
+        for (_, route) in &self.routes {
+            change(route.id, |definition| {
+                definition.limits.upload = Some(bytes)
+            });
+        }
+
+        self
+    }
+
+    /// Change how long the middlewares and the method of each route of the resource may
+    /// take. `None` takes the limit away.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// #[controller]
+    /// pub struct ReportController;
+    ///
+    /// #[controller]
+    /// impl ReportController {
+    ///     pub async fn index(&self, ctx: Context) -> Result<Response> {
+    ///         ctx.response.send(json!([]))
+    ///     }
+    /// }
+    ///
+    /// Route::resource::<ReportController>("reports").timeout(2.minutes());
+    /// ```
+    pub fn timeout(self, timeout: impl Into<Option<Duration>>) -> Self {
+        let timeout = timeout.into();
+
+        for (_, route) in &self.routes {
+            change(route.id, |definition| {
+                definition.limits.timeout = Some(timeout);
+            });
+        }
+
+        self
+    }
+
+    /// Limit how many requests each client may make to each route of the resource, as
+    /// `.rate_limit()` of a route.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// #[controller]
+    /// pub struct NoteController;
+    ///
+    /// #[controller]
+    /// impl NoteController {
+    ///     pub async fn index(&self, ctx: Context) -> Result<Response> {
+    ///         ctx.response.send(json!([]))
+    ///     }
+    /// }
+    ///
+    /// Route::resource::<NoteController>("notes").rate_limit(RateLimit::per_minute(60));
+    /// ```
+    pub fn rate_limit(self, limit: RateLimit) -> Self {
+        for (_, route) in &self.routes {
+            let limit = limit.clone();
+
+            change(route.id, |definition| definition.own_rate_limit(limit));
+        }
+
+        self
+    }
+
+    /// Change the headers of security of each route of the resource, over the ones of
+    /// `http.helmet`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// #[controller]
+    /// pub struct WidgetController;
+    ///
+    /// #[controller]
+    /// impl WidgetController {
+    ///     pub async fn show(&self, ctx: Context) -> Result<Response> {
+    ///         ctx.response.html("<p>Hi</p>")
+    ///     }
+    /// }
+    ///
+    /// Route::resource::<WidgetController>("widgets").helmet(Helmet::new().x_frame_options(None));
+    /// ```
+    pub fn helmet(self, helmet: Helmet) -> Self {
+        for (_, route) in &self.routes {
+            change(route.id, |definition| {
+                definition.helmet = Some(helmet.clone());
+            });
+        }
+
+        self
+    }
+
     fn remove(self, remove: impl Fn(RouteResourceType) -> bool) -> Self {
         for (kind, route) in &self.routes {
             if remove(*kind) {
@@ -1281,6 +1943,38 @@ pub struct RouteJson {
     pub name: Option<String>,
     /// The method that answers, as `OrderController::show`, or `closure`.
     pub handler: String,
+    /// What runs around the method, the global ones first, by name.
+    pub middlewares: MiddlewareRecord,
+}
+
+/// The middlewares, the interceptors and the terminators of a route, in the order they run,
+/// the global ones first. Each one is its name: the one that the route gave, as `session`,
+/// the one of its struct, as `PreventRequestForgery`, or `closure`.
+///
+/// # Examples
+///
+/// ```rust standalone_crate
+/// use athenna_common::prelude::*;
+/// use athenna_http::prelude::*;
+///
+/// Route::get("/orders", async |ctx: Context| ctx.response.send(()))
+///     .middleware("session")
+///     .rate_limit(RateLimit::per_minute(60));
+///
+/// let record = &Route::list()[0].middlewares;
+///
+/// assert_eq!(record.middlewares, ["session", "RateLimit"]);
+/// assert!(record.terminators.is_empty());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct MiddlewareRecord {
+    /// The middlewares.
+    pub middlewares: Vec<String>,
+    /// The interceptors.
+    pub interceptors: Vec<String>,
+    /// The terminators.
+    pub terminators: Vec<String>,
 }
 
 fn add(definition: Definition) -> Route {
@@ -1325,7 +2019,7 @@ pub(crate) fn documented() -> (u64, Vec<Documented>) {
     let routes = registry
         .routes
         .iter()
-        .filter(|route| !route.deleted && !route.doc.hidden)
+        .filter(|route| !route.deleted && !route.doc.hidden && !route.fallback)
         .map(|route| Documented {
             url: route.url(),
             methods: route.methods.clone(),
@@ -1347,6 +2041,8 @@ pub(crate) fn changed() {
 pub(crate) struct Table {
     trees: Vec<(Method, Tree)>,
     routes: Vec<Compiled>,
+    /// The parts of the prefix of each fallback, as `admin` and `:team`, and its route.
+    fallbacks: Vec<(Vec<String>, usize)>,
     /// The ones of every request.
     pub(crate) globals: Known,
 }
@@ -1362,6 +2058,12 @@ pub(crate) struct Compiled {
     pub(crate) interceptors: Vec<Arc<dyn AnyInterceptor>>,
     pub(crate) terminators: Vec<Arc<dyn AnyTerminator>>,
     pub(crate) data: Vec<Shared>,
+    pub(crate) limits: Limits,
+    pub(crate) helmet: Option<Helmet>,
+    /// The route leaves the limit of `http.rate_limit`.
+    pub(crate) rate_limited: bool,
+    /// The limits of the route, of its groups too.
+    pub(crate) rate_limits: Vec<Arc<RateLimit>>,
     names: Vec<String>,
 }
 
@@ -1410,6 +2112,77 @@ impl Table {
         })
     }
 
+    /// The fallback of a path that no route nor file has: the one of the longest prefix
+    /// of the path, for `GET` and `HEAD`.
+    pub(crate) fn fallback(
+        &self,
+        method: &Method,
+        path: &str,
+    ) -> std::result::Result<Option<Matched<'_>>, Miss> {
+        if *method != Method::GET && *method != Method::HEAD || self.fallbacks.is_empty() {
+            return Ok(None);
+        }
+
+        let parts = path::decoded(path)?;
+        let parts: Vec<&str> = parts
+            .iter()
+            .map(AsRef::as_ref)
+            .filter(|part| !part.is_empty())
+            .collect();
+        // The longest prefix wins, and then the one with more fixed parts, as `/teams/admin`
+        // over `/teams/:team`.
+        let found = self
+            .fallbacks
+            .iter()
+            .filter_map(|(scope, index)| {
+                let mut params = serde_json::Map::new();
+
+                if scope.len() > parts.len() {
+                    return None;
+                }
+
+                for (each, part) in scope.iter().zip(&parts) {
+                    match each.strip_prefix(':') {
+                        Some(name) => {
+                            params.insert(name.to_string(), Value::from(*part));
+                        }
+                        None if each == part => {}
+                        None => return None,
+                    }
+                }
+
+                Some(((scope.len(), scope.len() - params.len()), *index, params))
+            })
+            .max_by_key(|(rank, ..)| *rank);
+        let Some((_, index, params)) = found else {
+            return Ok(None);
+        };
+        let Some(route) = self.routes.get(index) else {
+            return Ok(None);
+        };
+        let longest = params
+            .values()
+            .filter_map(Value::as_str)
+            .map(str::len)
+            .max()
+            .unwrap_or(0);
+
+        Ok(Some(Matched {
+            route,
+            index,
+            params: Value::Object(params),
+            longest,
+        }))
+    }
+
+    /// The route with the name: the last one, when two have it, as Laravel.
+    pub(crate) fn named(&self, name: &str) -> Option<&Compiled> {
+        self.routes
+            .iter()
+            .rev()
+            .find(|route| route.name.as_deref() == Some(name))
+    }
+
     /// A route that `find()` gave.
     pub(crate) fn route(&self, index: usize) -> Option<&Compiled> {
         self.routes.get(index)
@@ -1448,6 +2221,7 @@ fn docs() -> Option<String> {
 fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
     let mut trees: Vec<(Method, Tree)> = Vec::new();
     let mut routes = Vec::new();
+    let mut fallbacks: Vec<(Vec<String>, usize)> = Vec::new();
     let mut mistakes = Vec::new();
     let globals = Known::read(&mut mistakes);
 
@@ -1463,7 +2237,22 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
         let index = routes.len();
         let mut taken: Vec<(String, &str)> = Vec::new();
 
-        for method in &definition.methods {
+        // A fallback answers what the trees do not have.
+        if definition.fallback {
+            let scope: Vec<String> = url
+                .split('/')
+                .filter(|part| !part.is_empty())
+                .map(ToString::to_string)
+                .collect();
+
+            if fallbacks.iter().any(|(each, _)| *each == scope) {
+                mistakes.push(format!("two fallbacks answer the paths under {url}"));
+            }
+
+            fallbacks.push((scope, index));
+        }
+
+        for method in definition.methods.iter().filter(|_| !definition.fallback) {
             let position = match trees.iter().position(|(each, _)| each == method) {
                 Some(position) => position,
                 None => {
@@ -1517,7 +2306,8 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
             .collect();
 
         routes.push(Compiled {
-            url,
+            // The span and the logs show a fixed label, never the path of the request.
+            url: definition.shown_url(),
             name: definition.name.clone(),
             endpoint: Arc::clone(&definition.handler.endpoint),
             answers: Answers::build((definition.handler.described.answers)()),
@@ -1525,6 +2315,10 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
             interceptors,
             terminators,
             data: definition.data.clone(),
+            limits: definition.limits,
+            helmet: definition.helmet.clone(),
+            rate_limited: definition.rate_limited(),
+            rate_limits: definition.rate_limits_in_order(),
             names: pattern.names,
         });
     }
@@ -1560,6 +2354,10 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
                 interceptors: Vec::new(),
                 terminators: Vec::new(),
                 data: Vec::new(),
+                limits: Limits::default(),
+                helmet: None,
+                rate_limited: false,
+                rate_limits: Vec::new(),
                 names: pattern.names,
             });
         }
@@ -1582,6 +2380,7 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
     Ok(Table {
         trees,
         routes,
+        fallbacks,
         globals,
     })
 }

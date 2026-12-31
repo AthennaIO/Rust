@@ -1,0 +1,585 @@
+//! The headers of security of each answer, in `http.helmet`, and the ones of a route.
+
+use std::collections::BTreeMap;
+
+use http::{HeaderMap, HeaderName, HeaderValue};
+use serde::{Deserialize, Serialize};
+
+use crate::config::HttpHelmet;
+
+/// A `Content-Security-Policy`: where the page may load scripts, styles, images and the
+/// rest from.
+///
+/// `Csp::new()` has the directives of a strict page, and each method changes one of
+/// them. In the configuration, `directives` has the names of the directives, as
+/// `script-src`.
+///
+/// # Examples
+///
+/// ```
+/// use athenna_http::prelude::*;
+///
+/// let csp = Csp::new()
+///     .script_src(["'self'", "https://cdn.example.com"])
+///     .img_src(["'self'", "data:", "https://images.example.com"]);
+///
+/// assert_eq!(csp.value(), Some(csp.to_string()));
+/// assert!(csp.to_string().contains("script-src 'self' https://cdn.example.com"));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Csp {
+    /// Start from the directives of a strict page: `default-src 'self'` and the others of
+    /// [`Csp::new()`]. Without it, only the ones of `directives`.
+    pub use_defaults: bool,
+
+    /// The directives, by name, as `script-src`, with their values, as `'self'`. A
+    /// directive here takes the place of the default one of the same name.
+    pub directives: BTreeMap<String, Vec<String>>,
+
+    /// Send `Content-Security-Policy-Report-Only`: the browser reports what the policy
+    /// would block, and blocks nothing.
+    pub report_only: bool,
+}
+
+impl Default for Csp {
+    /// The same as [`Csp::new()`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// assert_eq!(Csp::default(), Csp::new());
+    /// ```
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The directives of `Csp::new()`.
+const DEFAULT_DIRECTIVES: [(&str, &[&str]); 11] = [
+    ("default-src", &["'self'"]),
+    ("base-uri", &["'self'"]),
+    ("font-src", &["'self'", "https:", "data:"]),
+    ("form-action", &["'self'"]),
+    ("frame-ancestors", &["'self'"]),
+    ("img-src", &["'self'", "data:"]),
+    ("object-src", &["'none'"]),
+    ("script-src", &["'self'"]),
+    ("script-src-attr", &["'none'"]),
+    ("style-src", &["'self'", "https:", "'unsafe-inline'"]),
+    ("upgrade-insecure-requests", &[]),
+];
+
+macro_rules! directives {
+    ($($method:ident => $name:literal),* $(,)?) => {
+        $(
+            #[doc = concat!("Change the values of `", $name, "`.")]
+            ///
+            /// # Examples
+            ///
+            /// ```
+            /// use athenna_http::prelude::*;
+            ///
+            #[doc = concat!("let csp = Csp::new().", stringify!($method), "([\"'self'\", \"https://example.com\"]);")]
+            ///
+            #[doc = concat!("assert!(csp.to_string().contains(\"", $name, " 'self' https://example.com\"));")]
+            /// ```
+            #[must_use]
+            pub fn $method<T: Into<String>>(self, values: impl IntoIterator<Item = T>) -> Self {
+                self.directive($name, values)
+            }
+        )*
+    };
+}
+
+impl Csp {
+    /// The directives of a strict page: the page, its scripts, its styles, its images and
+    /// its fonts come from the site itself, plus styles and fonts of `https:`, images of
+    /// `data:`, no `<object>`, and no other site may show it in a frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// assert!(Csp::new().to_string().starts_with("default-src 'self';"));
+    /// ```
+    pub fn new() -> Self {
+        Self {
+            use_defaults: true,
+            directives: BTreeMap::new(),
+            report_only: false,
+        }
+    }
+
+    /// A policy with only the directives given after it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// let csp = Csp::empty().default_src(["'self'", "data:", "*.example.com"]);
+    ///
+    /// assert_eq!(csp.to_string(), "default-src 'self' data: *.example.com");
+    /// ```
+    pub fn empty() -> Self {
+        Self {
+            use_defaults: false,
+            ..Self::new()
+        }
+    }
+
+    /// Change the values of a directive, as `connect-src`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// let csp = Csp::new().directive("connect-src", ["'self'", "wss://example.com"]);
+    ///
+    /// assert!(csp.to_string().contains("connect-src 'self' wss://example.com"));
+    /// ```
+    #[must_use]
+    pub fn directive<T: Into<String>>(
+        mut self,
+        name: &str,
+        values: impl IntoIterator<Item = T>,
+    ) -> Self {
+        self.directives.insert(
+            name.to_string(),
+            values.into_iter().map(Into::into).collect(),
+        );
+        self
+    }
+
+    /// Only report what the policy would block, with `Content-Security-Policy-Report-Only`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// assert!(Csp::new().report_only().report_only);
+    /// ```
+    #[must_use]
+    pub fn report_only(mut self) -> Self {
+        self.report_only = true;
+        self
+    }
+
+    directives! {
+        default_src => "default-src",
+        script_src => "script-src",
+        style_src => "style-src",
+        img_src => "img-src",
+        font_src => "font-src",
+        connect_src => "connect-src",
+        frame_src => "frame-src",
+        frame_ancestors => "frame-ancestors",
+        media_src => "media-src",
+        worker_src => "worker-src",
+        form_action => "form-action",
+    }
+
+    /// The value of the header, or `None` when the policy has no directive.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// assert_eq!(Csp::empty().value(), None);
+    /// ```
+    pub fn value(&self) -> Option<String> {
+        self.with_nonce(None)
+    }
+
+    /// The value of the header, with a nonce in `script-src` and `style-src`.
+    fn with_nonce(&self, nonce: Option<&CspNonce>) -> Option<String> {
+        let mut directives: Vec<(String, Vec<String>)> = Vec::new();
+
+        if self.use_defaults {
+            for (name, values) in DEFAULT_DIRECTIVES {
+                directives.push((
+                    name.to_string(),
+                    values.iter().map(ToString::to_string).collect(),
+                ));
+            }
+        }
+
+        for (name, values) in &self.directives {
+            match directives.iter_mut().find(|(each, _)| each == name) {
+                Some((_, each)) => each.clone_from(values),
+                None => directives.push((name.clone(), values.clone())),
+            }
+        }
+
+        if let Some(nonce) = nonce {
+            for (name, nonce) in [("script-src", &nonce.script), ("style-src", &nonce.style)] {
+                let value = format!("'nonce-{nonce}'");
+
+                match directives.iter_mut().find(|(each, _)| each == name) {
+                    Some((_, values)) => values.push(value),
+                    None => directives.push((name.to_string(), vec![value])),
+                }
+            }
+        }
+
+        if directives.is_empty() {
+            return None;
+        }
+
+        Some(
+            directives
+                .iter()
+                .map(|(name, values)| {
+                    if values.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{name} {}", values.join(" "))
+                    }
+                })
+                .collect::<Vec<String>>()
+                .join("; "),
+        )
+    }
+}
+
+impl std::fmt::Display for Csp {
+    /// The value of the header.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.value().unwrap_or_default())
+    }
+}
+
+/// The nonces of an answer, for the `<script>` and `<style>` written inside a page. The
+/// `Content-Security-Policy` of the answer allows them.
+///
+/// # Examples
+///
+/// ```
+/// use athenna_common::prelude::*;
+/// use athenna_http::prelude::*;
+///
+/// async fn home(ctx: Context) -> Result<Response> {
+///     let nonce = ctx.response.csp_nonce();
+///
+///     ctx.response.html(format!(r#"<script nonce="{}">start()</script>"#, nonce.script))
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CspNonce {
+    /// The nonce of the scripts.
+    pub script: String,
+    /// The nonce of the styles.
+    pub style: String,
+}
+
+impl CspNonce {
+    /// Two new nonces, of 122 random bits each.
+    pub(crate) fn generate() -> Self {
+        Self {
+            script: uuid::Uuid::new_v4().simple().to_string(),
+            style: uuid::Uuid::new_v4().simple().to_string(),
+        }
+    }
+}
+
+/// A text or `None`, the value of a header of [`Helmet`], where `None` turns it off.
+///
+/// # Examples
+///
+/// ```
+/// use athenna_http::prelude::*;
+///
+/// let helmet = Helmet::new().x_frame_options("DENY").referrer_policy(None);
+/// ```
+pub trait HelmetValue {
+    /// The value, or `None` to send no header.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// assert_eq!("DENY".into_header(), Some("DENY".to_string()));
+    /// assert_eq!(None::<&str>.into_header(), None);
+    /// ```
+    fn into_header(self) -> Option<String>;
+}
+
+impl HelmetValue for &str {
+    fn into_header(self) -> Option<String> {
+        Some(self.to_string())
+    }
+}
+
+impl HelmetValue for String {
+    fn into_header(self) -> Option<String> {
+        Some(self)
+    }
+}
+
+impl HelmetValue for Option<&str> {
+    fn into_header(self) -> Option<String> {
+        self.map(ToString::to_string)
+    }
+}
+
+/// The headers of security of a route, a group, a resource or an answer, over the ones of
+/// `http.helmet`. What it does not change comes from `http.helmet`.
+///
+/// # Examples
+///
+/// ```
+/// use athenna_common::prelude::*;
+/// use athenna_http::prelude::*;
+///
+/// // A page that other sites may show in a frame.
+/// Route::get("/widget", async |ctx: Context| ctx.response.html("<p>Hi</p>"))
+///     .helmet(Helmet::new().x_frame_options(None).content_security_policy(
+///         Csp::new().frame_ancestors(["https://*.example.com"]),
+///     ));
+///
+/// // A route without them.
+/// Route::get("/legacy", async |ctx: Context| ctx.response.send(json!({}))).helmet(Helmet::off());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Helmet {
+    pub(crate) off: Option<bool>,
+    pub(crate) content_security_policy: Option<Option<Csp>>,
+    pub(crate) enable_csp_nonces: Option<bool>,
+    pub(crate) values: BTreeMap<&'static str, Option<String>>,
+}
+
+macro_rules! headers {
+    ($($method:ident => $header:literal),* $(,)?) => {
+        $(
+            #[doc = concat!("Change `", $header, "`, or turn it off with `None`.")]
+            ///
+            /// # Examples
+            ///
+            /// ```
+            /// use athenna_http::prelude::*;
+            ///
+            #[doc = concat!("let helmet = Helmet::new().", stringify!($method), "(None);")]
+            /// ```
+            #[must_use]
+            pub fn $method(mut self, value: impl HelmetValue) -> Self {
+                self.values.insert($header, value.into_header());
+                self
+            }
+        )*
+    };
+}
+
+impl Helmet {
+    /// Change nothing yet: each method after it changes one header.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// let helmet = Helmet::new().x_frame_options("DENY");
+    /// ```
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Send none of the headers of `http.helmet`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// Route::get("/legacy", async |ctx: Context| ctx.response.send(json!({}))).helmet(Helmet::off());
+    /// ```
+    pub fn off() -> Self {
+        Self {
+            off: Some(true),
+            ..Self::default()
+        }
+    }
+
+    /// Change the `Content-Security-Policy`, or turn it off with `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// let helmet = Helmet::new().content_security_policy(Csp::new().script_src(["'self'", "https://cdn.example.com"]));
+    /// let without = Helmet::new().content_security_policy(None);
+    /// ```
+    #[must_use]
+    pub fn content_security_policy(mut self, csp: impl Into<Option<Csp>>) -> Self {
+        self.content_security_policy = Some(csp.into());
+        self
+    }
+
+    /// Put a new nonce of each answer in the `Content-Security-Policy`, as
+    /// `ctx.response.csp_nonce()` gives it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_http::prelude::*;
+    ///
+    /// let helmet = Helmet::new().enable_csp_nonces(true);
+    /// ```
+    #[must_use]
+    pub fn enable_csp_nonces(mut self, enabled: bool) -> Self {
+        self.enable_csp_nonces = Some(enabled);
+        self
+    }
+
+    headers! {
+        cross_origin_embedder_policy => "cross-origin-embedder-policy",
+        cross_origin_opener_policy => "cross-origin-opener-policy",
+        cross_origin_resource_policy => "cross-origin-resource-policy",
+        origin_agent_cluster => "origin-agent-cluster",
+        referrer_policy => "referrer-policy",
+        strict_transport_security => "strict-transport-security",
+        x_content_type_options => "x-content-type-options",
+        x_dns_prefetch_control => "x-dns-prefetch-control",
+        x_download_options => "x-download-options",
+        x_frame_options => "x-frame-options",
+        x_permitted_cross_domain_policies => "x-permitted-cross-domain-policies",
+        x_xss_protection => "x-xss-protection",
+    }
+
+    /// Take what this one does not change from another one, as a route from its group.
+    pub(crate) fn inherit(&mut self, other: &Helmet) {
+        self.off = self.off.or(other.off);
+        self.enable_csp_nonces = self.enable_csp_nonces.or(other.enable_csp_nonces);
+
+        if self.content_security_policy.is_none() {
+            self.content_security_policy
+                .clone_from(&other.content_security_policy);
+        }
+
+        for (name, value) in &other.values {
+            self.values.entry(name).or_insert_with(|| value.clone());
+        }
+    }
+}
+
+impl HttpHelmet {
+    /// The value of each header, with the changes of a route.
+    fn headers(&self, route: Option<&Helmet>) -> Vec<(&'static str, Option<String>)> {
+        let own = |name: &'static str, value: &Option<String>| {
+            let value = route
+                .and_then(|route| route.values.get(name).cloned())
+                .unwrap_or_else(|| value.clone());
+
+            (name, value)
+        };
+
+        vec![
+            own(
+                "cross-origin-embedder-policy",
+                &self.cross_origin_embedder_policy,
+            ),
+            own(
+                "cross-origin-opener-policy",
+                &self.cross_origin_opener_policy,
+            ),
+            own(
+                "cross-origin-resource-policy",
+                &self.cross_origin_resource_policy,
+            ),
+            own("origin-agent-cluster", &self.origin_agent_cluster),
+            own("referrer-policy", &self.referrer_policy),
+            own("strict-transport-security", &self.strict_transport_security),
+            own("x-content-type-options", &self.x_content_type_options),
+            own("x-dns-prefetch-control", &self.x_dns_prefetch_control),
+            own("x-download-options", &self.x_download_options),
+            own("x-frame-options", &self.x_frame_options),
+            own(
+                "x-permitted-cross-domain-policies",
+                &self.x_permitted_cross_domain_policies,
+            ),
+            own("x-xss-protection", &self.x_xss_protection),
+        ]
+    }
+
+    /// Tell if an answer has nonces in its policy.
+    pub(crate) fn nonces(&self, route: Option<&Helmet>) -> bool {
+        route
+            .and_then(|route| route.enable_csp_nonces)
+            .unwrap_or(self.enable_csp_nonces)
+    }
+}
+
+/// Write the headers of security on an answer. A header that the answer already has stays.
+pub(crate) fn write(
+    headers: &mut HeaderMap,
+    config: &HttpHelmet,
+    route: Option<&Helmet>,
+    nonce: Option<&CspNonce>,
+) {
+    if !config.enabled || route.and_then(|route| route.off) == Some(true) {
+        return;
+    }
+
+    for (name, value) in config.headers(route) {
+        insert(headers, name, value.as_deref());
+    }
+
+    let csp = route
+        .and_then(|route| route.content_security_policy.clone())
+        .unwrap_or_else(|| config.content_security_policy.clone());
+
+    if let Some(csp) = csp {
+        let name = if csp.report_only {
+            "content-security-policy-report-only"
+        } else {
+            "content-security-policy"
+        };
+
+        insert(headers, name, csp.with_nonce(nonce).as_deref());
+    }
+}
+
+fn insert(headers: &mut HeaderMap, name: &'static str, value: Option<&str>) {
+    let name = HeaderName::from_static(name);
+
+    if headers.contains_key(&name) {
+        return;
+    }
+
+    if let Some(value) = value.and_then(|value| HeaderValue::from_str(value).ok()) {
+        headers.insert(name, value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Csp;
+
+    #[test]
+    fn the_default_policy_is_the_one_of_a_strict_page() {
+        assert_eq!(
+            Csp::new().to_string(),
+            "default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data:; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https: 'unsafe-inline'; upgrade-insecure-requests"
+        );
+    }
+
+    #[test]
+    fn a_directive_takes_the_place_of_the_default_one() {
+        let csp = Csp::new().script_src(["'self'", "https://cdn.example.com"]);
+
+        assert!(
+            csp.to_string()
+                .contains("; script-src 'self' https://cdn.example.com;")
+        );
+        assert_eq!(csp.to_string().matches("script-src ").count(), 1);
+    }
+}

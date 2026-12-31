@@ -89,7 +89,17 @@ async fn follows_the_configuration() {
             .contains(r#"href="/api/docs/static/swagger-ui.css""#)
     );
 
+    // Without its own policy, the docs have the one of `http.helmet`.
     Config::set("http.swagger.static_csp", false).unwrap();
+    assert_eq!(
+        request
+            .get("/api/docs")
+            .await
+            .header("content-security-policy"),
+        Csp::new().value().as_deref()
+    );
+
+    Config::set("http.helmet.content_security_policy", None::<Csp>).unwrap();
     request
         .get("/api/docs")
         .await

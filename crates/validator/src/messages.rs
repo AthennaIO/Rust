@@ -27,6 +27,14 @@ pub(crate) fn default(rule: &str) -> &'static str {
         "ipAddress" => "The {{ field }} field must be a valid IP address",
         "uuid" => "The {{ field }} field must be a valid UUID",
         "hexCode" => "The {{ field }} field must be a valid hex color code",
+        "file" => "The {{ field }} field must be a file",
+        "image" => "The {{ field }} field must be an image",
+        "mimes" => "The {{ field }} field must be a file of type: {{ types }}",
+        "extensions" => {
+            "The {{ field }} field must have one of the following extensions: {{ extensions }}"
+        }
+        "minKilobytes" => "The {{ field }} field must be at least {{ min }} kilobytes",
+        "maxKilobytes" => "The {{ field }} field must not be greater than {{ max }} kilobytes",
         "boolean" => "The value must be a boolean",
         "number" => "The {{ field }} field must be a number",
         "min" => "The {{ field }} field must be at least {{ min }}",

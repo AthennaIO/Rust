@@ -9,6 +9,7 @@
 //! | [`Enum`](trait@Enum) | List the values of an enum, and convert them from and to text |
 //! | [`Secret`] | Keep a password or key that never appears in a log |
 //! | [`Time`] | Write an amount of time: `15.minutes()` |
+//! | [`Size`] | Write a size in bytes: `16.megabytes()` |
 //! | [`Parser`] | Convert between formats: time, sizes, base64, forms, YAML, CSV, database URLs |
 //! | [`Json`] | Read and change JSON values with paths such as `users[0].name` |
 //! | [`ObjectBuilder`] | Build a JSON object key by key |
@@ -88,8 +89,38 @@ mod random;
 mod retry;
 mod route;
 mod secret;
+mod size;
 mod sleep;
 mod str;
+
+/// Streams: values that arrive one by one, as the rows of a database or the pieces of a
+/// file, without a whole list in memory. [`iter()`](stream::iter) makes one of a list,
+/// [`StreamExt`](stream::StreamExt) changes one as an iterator, and
+/// [`stream!`](stream::stream) and [`try_stream!`](stream::try_stream) write one with
+/// `yield`.
+///
+/// # Examples
+///
+/// ```
+/// use athenna_common::stream::{self, StreamExt};
+///
+/// # #[tokio::main(flavor = "current_thread")]
+/// # async fn main() {
+/// let pages = stream::stream! {
+///     for page in 1..=3 {
+///         yield format!("page {page}");
+///     }
+/// };
+/// let names: Vec<String> = pages.map(|page| page.to_uppercase()).collect().await;
+///
+/// assert_eq!(names, ["PAGE 1", "PAGE 2", "PAGE 3"]);
+/// assert_eq!(stream::iter([1, 2]).map(|number| number * 2).collect::<Vec<_>>().await, [2, 4]);
+/// # }
+/// ```
+pub mod stream {
+    pub use async_stream::{stream, try_stream};
+    pub use futures_util::stream::*;
+}
 mod time;
 mod timeout;
 mod url;
@@ -128,6 +159,7 @@ pub use path::{Path, PathDirs};
 pub use retry::{Retrier, Retry, RetryBuilder};
 pub use route::{Route, RouteMatcher};
 pub use secret::Secret;
+pub use size::Size;
 pub use sleep::{sleep, sleep_sync, sleep_while, sleep_while_sync};
 pub use str::Str;
 pub use time::Time;
@@ -152,7 +184,7 @@ pub mod prelude {
     // To read and write the streams of a file.
     pub use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     // Only their methods are needed, so their names stay free for the project.
-    pub use crate::{Concurrently as _, List as _, Time as _, WithException as _};
+    pub use crate::{Concurrently as _, List as _, Size as _, Time as _, WithException as _};
     #[cfg(feature = "http-client")]
     pub use crate::{FormData, HttpClient, HttpClientBuilder};
     pub use crate::{sleep, sleep_sync, sleep_while, sleep_while_sync};
@@ -168,6 +200,28 @@ pub mod __private {
     pub use crate::secret::with_exposed_secrets;
     pub use inventory;
     pub use serde;
+
+    /// Whether `#[athenna::test]` runs in this process. Only the harness sets it, never a
+    /// variable of the environment, so a build for production never sees it.
+    #[cfg(feature = "testing")]
+    #[doc(hidden)]
+    pub mod harness {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+
+        /// `#[athenna::test]` starts a test in this process.
+        #[doc(hidden)]
+        pub fn enter() {
+            RUNNING.store(true, Ordering::Release);
+        }
+
+        /// Whether a test of `#[athenna::test]` runs in this process.
+        #[doc(hidden)]
+        pub fn running() -> bool {
+            RUNNING.load(Ordering::Acquire)
+        }
+    }
 
     /// Turn off every fake of this crate. `Mock::restore_all()` of `athenna-test` calls it.
     #[cfg(feature = "testing")]

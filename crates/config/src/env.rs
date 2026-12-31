@@ -271,6 +271,33 @@ impl Env {
         Config::clear();
     }
 
+    /// Read this `.env` file instead of the one of the environment, as the `env_path` of
+    /// `#[athenna::main]` asks. [`Env::file()`] gives it after, so `key:generate` writes the
+    /// key there. It returns `false` when the file does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file exists but cannot be read.
+    #[doc(hidden)]
+    pub fn load_path(path: impl AsRef<StdPath>) -> Result<bool, ConfigError> {
+        let path = path.as_ref().to_path_buf();
+        let read = Self::load_file(&path)?;
+
+        *LOADED.write().unwrap_or_else(PoisonError::into_inner) = Some(path);
+
+        Ok(read)
+    }
+
+    /// Tell if [`Env::load()`] already read the `.env` of the environment, as the runner of
+    /// the tests does, so the boot of `core` does not read it again.
+    #[doc(hidden)]
+    pub fn is_loaded() -> bool {
+        LOADED
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+    }
+
     /// The variables that Athenna read or that a test set, to give them to the
     /// process. Only the boot of the application and `Artisan::call_in_child()` use it.
     #[doc(hidden)]

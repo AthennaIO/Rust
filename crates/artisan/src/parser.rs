@@ -40,10 +40,19 @@ pub(crate) fn parse(
     let wants_help = arguments[..before]
         .iter()
         .any(|argument| argument == "-h" || argument == "--help");
-    let wants_version = arguments[..before]
-        .iter()
-        .any(|argument| argument == "-v" || argument == "--version");
     let position = command_position(&arguments[..before]);
+    // `--version` is of the program wherever it is. `-v` too, unless it comes after the name
+    // of a command that has a `-v` of its own, as `route:list -v`.
+    let wants_version = |own_v: bool| {
+        arguments[..before]
+            .iter()
+            .enumerate()
+            .any(|(index, argument)| match argument.as_str() {
+                "--version" => true,
+                "-v" => !own_v || position.is_none_or(|position| index < position),
+                _ => false,
+            })
+    };
     let find = |name: &str| {
         commands
             .iter()
@@ -79,19 +88,26 @@ pub(crate) fn parse(
             return Ok(Parsed::Help(None));
         }
 
-        if wants_version {
+        if wants_version(false) {
             return Ok(Parsed::Version);
         }
 
         return Ok(Parsed::Nothing);
     };
 
-    // `-v` is of the program wherever it is, and no command may take it.
-    if wants_version && !wants_help {
+    let name = &arguments[position];
+    let own_v = name != "help"
+        && find(name).is_some_and(|registration| {
+            registration
+                .spec
+                .options
+                .iter()
+                .any(|option| option.short == Some('v'))
+        });
+
+    if wants_version(own_v) && !wants_help {
         return Ok(Parsed::Version);
     }
-
-    let name = &arguments[position];
 
     if name == "help" {
         return match arguments.get(position + 1) {

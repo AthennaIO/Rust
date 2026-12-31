@@ -10,13 +10,34 @@ authors.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# The driver `postgres`, for PostgreSQL.
+postgres = ["dep:sqlx", "dep:jiff"]
+# The database of the tests of `#[athenna::test]`: a transaction of the test process, or a copy.
+# The tests of a project turn it on in `[dev-dependencies]` (`test` of `athenna`).
+testing = ["athenna-common/testing"]
+
 [dependencies]
 athenna-common = { workspace = true }
 athenna-config = { workspace = true }
 athenna-ioc = { workspace = true }
 athenna-logger = { workspace = true }
 athenna-artisan = { workspace = true }
+base64 = { workspace = true }
+jiff = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
 
+[dev-dependencies]
+athenna-test = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
 
 [lints]
 workspace = true

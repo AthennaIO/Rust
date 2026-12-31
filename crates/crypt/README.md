@@ -30,11 +30,11 @@ Install only this crate:
 athenna-crypt = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["crypt"] }
+athenna-framework = { version = "0.1", features = ["crypt"] }
 ```
 
 Hashing takes about a second without optimization, so optimize it in debug builds:

@@ -86,7 +86,7 @@ The driver `redis` needs the feature `redis` of Athenna. It works with Redis and
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["redis"] }
+athenna-framework = { version = "0.1", features = ["redis"] }
 ```
 
 Its store is `StoreConfig::redis()`, with the URL of the server. The URL is a `String`, so

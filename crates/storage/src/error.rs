@@ -96,6 +96,14 @@ pub enum StorageError {
         seconds: u64,
     },
 
+    /// A URL of `fs` could not be signed, as without `APP_KEY`.
+    #[error("the URL could not be signed: {reason}")]
+    #[exception(help = "Set `APP_KEY`, and give the URL a time that the clock holds.")]
+    Sign {
+        /// Why.
+        reason: String,
+    },
+
     /// The disk failed to read or write a file.
     #[error(r#"the file "{key}" could not be read or written: {reason}"#)]
     #[exception(help = "Check the permissions and the space of the disk.")]

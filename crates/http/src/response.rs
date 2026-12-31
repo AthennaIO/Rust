@@ -11,8 +11,8 @@ use athenna_common::{Exception, Path, Result, Value};
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 use http::header::{
-    CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,
-    LAST_MODIFIED, LOCATION, SET_COOKIE,
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE,
+    CONTENT_TYPE, COOKIE, ETAG, LAST_MODIFIED, LOCATION, SET_COOKIE,
 };
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use http_body::Frame;
@@ -23,7 +23,10 @@ use serde::Serialize;
 use tokio_util::io::ReaderStream;
 
 use crate::answers::Answers;
+use crate::cookie::Cookie;
 use crate::exceptions::NotFoundException;
+use crate::helmet::{CspNonce, Helmet};
+use crate::session::Session;
 
 /// The body of the answer of the server.
 pub(crate) type HttpBody = BoxBody<Bytes, std::io::Error>;
@@ -68,12 +71,26 @@ struct State {
     finished: Option<Duration>,
     /// The schemas of the answers of the route, that `send()` parses the body with.
     answers: Option<Arc<Answers>>,
+    /// The headers of security of this answer, over the ones of the route.
+    helmet: Option<Helmet>,
+    /// The nonces of the `Content-Security-Policy`, once asked for.
+    nonce: Option<CspNonce>,
+    /// The session of the request, whose token of CSRF the views receive.
+    session: Option<Session>,
+    /// The protocol and the host of the request, as `https://example.com`.
+    origin: Option<String>,
+    /// The `Referer` of the request, for `redirect_back()`.
+    referer: Option<String>,
 }
 
 pub(crate) enum Body {
     Empty,
     Full(Bytes),
     File(tokio::fs::File),
+    /// A part of a file, from where it is read.
+    Part(tokio::io::Take<tokio::fs::File>),
+    /// Pieces made while the answer goes out, from `stream()` and the others.
+    Stream(crate::stream::Streaming),
 }
 
 impl Debug for Response {
@@ -102,6 +119,11 @@ impl Response {
                 left: false,
                 finished: None,
                 answers: None,
+                helmet: None,
+                nonce: None,
+                session: None,
+                origin: None,
+                referer: None,
             })),
             started: Instant::now(),
         }
@@ -307,6 +329,108 @@ impl Response {
         self
     }
 
+    /// Give a cookie to the browser, encrypted unless its name is in `http.cookies.plain`.
+    /// It takes the place of a cookie of the answer with the same name, path and domain.
+    ///
+    /// It works until the answer leaves for the client, as [`header()`](Self::header). A
+    /// name that cannot be a cookie, or a cookie bigger than browsers keep, 4096 bytes,
+    /// makes the request fail with a 500 in debug mode and in the tests; otherwise the
+    /// cookie is left out and the log has a warning.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// async fn update(ctx: Context) -> Result<Response> {
+    ///     ctx.response
+    ///         .cookie(("theme", "dark"))
+    ///         .cookie(Cookie::new("cookie_consent", "accepted").forever());
+    ///
+    ///     ctx.response.send("Saved")
+    /// }
+    /// ```
+    pub fn cookie(&self, cookie: impl Into<Cookie>) -> &Self {
+        self.write_cookie(&cookie.into())
+    }
+
+    /// Tell the browser to delete a cookie, with one that already expired. A cookie given
+    /// with a path or a domain of its own is only deleted with the same ones.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// async fn dismiss(ctx: Context) -> Result<Response> {
+    ///     ctx.response
+    ///         .without_cookie("tour")
+    ///         .without_cookie(Cookie::new("tab", "").path("/admin"));
+    ///
+    ///     ctx.response.send("Dismissed")
+    /// }
+    /// ```
+    pub fn without_cookie(&self, cookie: impl Into<Cookie>) -> &Self {
+        self.write_cookie(&cookie.into().removed())
+    }
+
+    fn write_cookie(&self, cookie: &Cookie) -> &Self {
+        if self.lock().left {
+            return self;
+        }
+
+        // Encrypted before the lock, as it reads the configuration.
+        let written = cookie.written().and_then(|written| {
+            HeaderValue::from_str(&written.header)
+                .map(|value| (written, value))
+                .map_err(|_| Exception::new("The cookie cannot be a header."))
+        });
+        let mut state = self.lock();
+
+        if state.left {
+            return self;
+        }
+
+        match written {
+            Ok((written, value)) => {
+                let kept: Vec<HeaderValue> = state
+                    .headers
+                    .get_all(SET_COOKIE)
+                    .iter()
+                    .filter(|each| !each.to_str().is_ok_and(|each| written.replaces(each)))
+                    .cloned()
+                    .collect();
+
+                state.headers.remove(SET_COOKIE);
+
+                for each in kept {
+                    state.headers.append(SET_COOKIE, each);
+                }
+
+                state.headers.append(SET_COOKIE, value);
+            }
+            Err(problem) => {
+                drop(state);
+
+                let app = athenna_config::Config::get::<athenna_config::App>();
+
+                if app.debug || app.environment.is_test() {
+                    self.lock().problem = Some(problem);
+                } else {
+                    athenna_logger::Log::warn(format!(
+                        "The cookie `{}` was left out: {}",
+                        cookie.name(),
+                        problem.message
+                    ));
+                }
+            }
+        }
+
+        self
+    }
+
     /// Remove a header.
     ///
     /// # Examples
@@ -332,6 +456,63 @@ impl Response {
         self
     }
 
+    /// Change the headers of security of this answer, over the ones of `http.helmet` and of
+    /// `.helmet()` of the route. A header that the answer already has stays.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// async fn embed(ctx: Context) -> Result<Response> {
+    ///     ctx.response.helmet(Helmet::new().x_frame_options(None));
+    ///
+    ///     ctx.response.html("<p>Hi</p>")
+    /// }
+    /// ```
+    pub fn helmet(&self, helmet: Helmet) -> &Self {
+        let mut state = self.lock();
+        let mut helmet = helmet;
+
+        if let Some(before) = &state.helmet {
+            helmet.inherit(before);
+        }
+
+        state.helmet = Some(helmet);
+        drop(state);
+        self
+    }
+
+    /// The nonces of the answer, for a `<script>` or a `<style>` written inside the page.
+    /// The `Content-Security-Policy` of the answer allows them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// async fn home(ctx: Context) -> Result<Response> {
+    ///     let nonce = ctx.response.csp_nonce();
+    ///
+    ///     ctx.response.html(format!(r#"<script nonce="{}">start()</script>"#, nonce.script))
+    /// }
+    /// ```
+    pub fn csp_nonce(&self) -> CspNonce {
+        self.lock()
+            .nonce
+            .get_or_insert_with(CspNonce::generate)
+            .clone()
+    }
+
+    /// The headers of security of this answer, and its nonces when they were asked for.
+    pub(crate) fn security(&self) -> (Option<Helmet>, Option<CspNonce>) {
+        let state = self.lock();
+
+        (state.helmet.clone(), state.nonce.clone())
+    }
+
     /// Tell if a header is written, without a difference of case in its name.
     ///
     /// # Examples
@@ -350,6 +531,15 @@ impl Response {
     /// ```
     pub fn has_header(&self, name: &str) -> bool {
         self.lock().headers.contains_key(name)
+    }
+
+    /// The value of a header written, as a text.
+    pub(crate) fn header_value(&self, name: &str) -> Option<String> {
+        self.lock()
+            .headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(ToString::to_string)
     }
 
     /// Answer with a value: a JSON, or a text, `text/plain`, when the value is a text. `()`
@@ -541,6 +731,12 @@ impl Response {
 
     /// Answer with a template of `resources/views`, as HTML.
     ///
+    /// On a route with a session, a JSON object of data also has `csrf_token`, the token
+    /// of CSRF, and `csrf_field`, the field of a form with it, written with
+    /// `{{{ csrf_field }}}`, as it is HTML. After a form that failed its validation, it
+    /// also has `errors`, the messages of each field, as `errors.email[0]`, and `old`,
+    /// what the user typed, as `{{ old.email ?? '' }}`, so the form shows them again.
+    ///
     /// # Errors
     ///
     /// When the template does not exist or fails.
@@ -557,9 +753,108 @@ impl Response {
     /// ```
     #[cfg(feature = "view")]
     pub async fn view(&self, name: &str, data: impl Serialize) -> Result<Response> {
+        let mut data = serde_json::to_value(data).map_err(|error| {
+            Exception::new(format!("The data of the view is not valid: {error}"))
+        })?;
+        let token = self
+            .lock()
+            .session
+            .as_ref()
+            .and_then(|session| session.token().ok());
+
+        if let (Value::Object(data), Some(token)) = (&mut data, token) {
+            let field = format!(r#"<input type="hidden" name="_token" value="{token}">"#);
+            let session = self.lock().session.clone().unwrap_or_default();
+            let flashed = |key| {
+                session
+                    .get::<Value>(key)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()))
+            };
+
+            data.entry("csrf_field").or_insert(Value::from(field));
+            data.entry("csrf_token").or_insert(Value::from(token));
+            data.entry("errors")
+                .or_insert_with(|| flashed(crate::session::ERRORS));
+            data.entry("old")
+                .or_insert_with(|| flashed(crate::session::OLD_INPUT));
+        }
+
         let html = athenna_view::View::render(name, data).await?;
 
         self.html(html)
+    }
+
+    /// Give the answer what it needs of its request: the session, for the views, and the
+    /// origin and the `Referer`, for `redirect_back()`.
+    pub(crate) fn use_request(&self, session: Session, origin: String, referer: Option<String>) {
+        let mut state = self.lock();
+
+        state.session = Some(session);
+        state.origin = Some(origin);
+        state.referer = referer;
+    }
+
+    /// The page that the user came from: the `Referer`, or else the last page that the
+    /// session saw, when they are pages of the application, or else `/`.
+    pub(crate) fn back_url(&self) -> String {
+        let (origin, referer, session) = {
+            let state = self.lock();
+
+            (
+                state.origin.clone(),
+                state.referer.clone(),
+                state.session.clone(),
+            )
+        };
+        let ours = |url: &String| {
+            origin.as_deref().is_some_and(|origin| {
+                url.strip_prefix(origin)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?']))
+            })
+        };
+        let previous = || {
+            session
+                .and_then(|session| session.previous_url().ok().flatten())
+                .filter(ours)
+        };
+
+        referer
+            .filter(ours)
+            .or_else(previous)
+            .unwrap_or_else(|| "/".to_string())
+    }
+
+    /// Go back to the page that the user came from, with a 302: the `Referer` of the
+    /// request, or else the last page that the session saw, when they are pages of the
+    /// application, or else `/`. A `Referer` of another site is never followed, so nobody
+    /// sends the user away from the application.
+    ///
+    /// # Errors
+    ///
+    /// It never fails here, as `redirect_to()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_common::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// async fn update(ctx: Context) -> Result<Response> {
+    ///     ctx.session.flash("status", "Profile saved!")?;
+    ///
+    ///     ctx.response.redirect_back()
+    /// }
+    /// ```
+    pub fn redirect_back(&self) -> Result<Response> {
+        let session = self.lock().session.clone();
+
+        if let Some(session) = session {
+            session.went_back();
+        }
+
+        self.redirect_to(&self.back_url())
     }
 
     /// The value parsed by the schema of the answer of its status, or the value itself.
@@ -581,7 +876,7 @@ impl Response {
         self.lock().answers = answers;
     }
 
-    fn answer(&self, body: Body, content_type: Option<&str>, data: Value) -> Response {
+    pub(crate) fn answer(&self, body: Body, content_type: Option<&str>, data: Value) -> Response {
         let mut state = self.lock();
 
         if state.sent {
@@ -608,6 +903,7 @@ impl Response {
         let mut state = self.lock();
 
         state.headers.clear();
+        state.helmet = None;
         Self::clear(&mut state);
     }
 
@@ -615,6 +911,20 @@ impl Response {
     /// headers written before, as one of a middleware, except the ones of the old body.
     pub(crate) fn reset_for_error(&self) {
         let mut state = self.lock();
+
+        // The headers that a streamed answer wrote for itself.
+        if matches!(state.body, Body::Stream(_)) {
+            let events = state
+                .headers
+                .get(CONTENT_TYPE)
+                .is_some_and(|value| value.as_bytes().starts_with(b"text/event-stream"));
+
+            state.headers.remove("x-accel-buffering");
+
+            if events {
+                state.headers.remove(CACHE_CONTROL);
+            }
+        }
 
         for name in [
             CONTENT_TYPE,
@@ -701,7 +1011,11 @@ impl Response {
     /// # Errors
     ///
     /// The problem of a header or of a status.
-    pub(crate) fn take(&self, head: bool) -> Result<http::Response<HttpBody>> {
+    pub(crate) fn take(
+        &self,
+        head: bool,
+        ctx: &crate::context::Context,
+    ) -> Result<http::Response<HttpBody>> {
         let mut state = self.lock();
 
         if let Some(problem) = state.problem.take() {
@@ -728,6 +1042,10 @@ impl Response {
             Body::File(file) => {
                 BodyExt::boxed(StreamBody::new(ReaderStream::new(file).map_ok(Frame::data)))
             }
+            Body::Part(part) => {
+                BodyExt::boxed(StreamBody::new(ReaderStream::new(part).map_ok(Frame::data)))
+            }
+            Body::Stream(streaming) => streaming.start(&crate::stream::Start::of(ctx)),
         };
         let mut response = http::Response::new(body);
 
@@ -887,11 +1205,7 @@ impl SendFile {
         let file = tokio::fs::File::open(&path)
             .await
             .map_err(|_| not_found())?;
-        let mime = mime_guess::from_path(&path).first_or_octet_stream();
-        let content_type = match mime.type_() {
-            mime_guess::mime::TEXT => format!("{mime}; charset=utf-8"),
-            _ => mime.to_string(),
-        };
+        let content_type = content_type_of(&path);
         let response = &self.response;
 
         response.safe_header(CONTENT_LENGTH.as_str(), metadata.len());
@@ -935,7 +1249,17 @@ fn resolve(root: Option<&StdPath>, path: &StdPath) -> Option<PathBuf> {
 
 /// `attachment; filename="invoice.pdf"`, with the name escaped, and `filename*` for a name
 /// that is not ASCII.
-fn disposition(name: &str) -> String {
+/// The type of content of a file, by its extension, with `charset=utf-8` for a text.
+pub(crate) fn content_type_of(path: impl AsRef<StdPath>) -> String {
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+
+    match mime.type_() {
+        mime_guess::mime::TEXT => format!("{mime}; charset=utf-8"),
+        _ => mime.to_string(),
+    }
+}
+
+pub(crate) fn disposition(name: &str) -> String {
     const ENCODE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'.').remove(b'-').remove(b'_');
 
     let plain: String = name
@@ -967,7 +1291,7 @@ fn header(name: &str, value: &str) -> Result<(HeaderName, HeaderValue)> {
 }
 
 /// The headers as a JSON object: the names in lower case, the values of a repeated name
-/// joined by `, `, and `set-cookie` as a list.
+/// joined by `, `, `cookie` by `; ` as HTTP/2 splits it, and `set-cookie` as a list.
 pub(crate) fn headers_to_json(headers: &HeaderMap) -> Value {
     let mut json = serde_json::Map::new();
 
@@ -980,6 +1304,7 @@ pub(crate) fn headers_to_json(headers: &HeaderMap) -> Value {
         let value = match (name == SET_COOKIE, values.len()) {
             (true, _) => Value::from(values),
             (false, 1) => Value::from(values[0].clone()),
+            (false, _) if name == COOKIE => Value::from(values.join("; ")),
             (false, _) => Value::from(values.join(", ")),
         };
 

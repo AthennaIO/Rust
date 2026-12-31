@@ -140,8 +140,9 @@ impl Artisan {
     /// signatures: `<name>`, `[name]`, `--force` or `--level <level>`. Each change counts
     /// at once.
     ///
-    /// Write the routes before [`Artisan::parse()`], as in `main`: a route written by a
-    /// provider comes too late to be found. A mistake in a route, as a signature that is
+    /// Write the routes before [`Artisan::parse()`], as in `main`, or, in an application, in
+    /// a function with `#[routes(console)]` of `athenna-core`: a route written by a provider
+    /// comes too late to be found. A mistake in a route, as a signature that is
     /// not right, stops `Artisan::parse()` with `E_INVALID_ROUTE`.
     ///
     /// # Examples
@@ -479,11 +480,39 @@ async fn execute(
 fn apply_env(registration: &Registration, env: Option<String>) {
     let given = athenna_config::env::<String, _>("APP_ENV", String::new());
 
-    match (env, registration.spec.env) {
-        (Some(env), _) => Env::set("APP_ENV", env),
-        (None, Some(env)) if given.is_empty() => Env::set("APP_ENV", env),
-        _ => {}
+    // The boot of `core` may have chosen it already: setting it again would clear the
+    // configuration that the boot loaded.
+    if let Some(wanted) = wanted(registration, env, &given)
+        && wanted != given
+    {
+        Env::set("APP_ENV", wanted);
     }
+}
+
+fn wanted(registration: &Registration, env: Option<String>, given: &str) -> Option<String> {
+    match (env, registration.spec.env) {
+        (Some(env), _) => Some(env),
+        (None, Some(env)) if given.is_empty() => Some(env.to_string()),
+        _ => None,
+    }
+}
+
+/// The `APP_ENV` that the command of the arguments asks for, found before the application
+/// starts, so its boot reads the right `.env`. The arguments come without the name of the
+/// program. It writes nothing: `None` when they name no command or have a mistake, which the
+/// run of the command reports later.
+#[doc(hidden)]
+pub fn wanted_env(arguments: &[String]) -> Option<String> {
+    let commands = commands().ok()?;
+    let parser::Parsed::Run {
+        registration, env, ..
+    } = parser::parse(&commands, arguments).ok()?
+    else {
+        return None;
+    };
+    let given = athenna_config::env::<String, _>("APP_ENV", String::new());
+
+    wanted(registration, env, &given)
 }
 
 /// Wait for `stay_alive`, then run what comes after the command, keeping the first error.

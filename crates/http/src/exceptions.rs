@@ -74,6 +74,8 @@ exceptions! {
     PayloadTooLargeException, 413, "E_PAYLOAD_TOO_LARGE_ERROR", "The file is too big";
     /// 422: the request is understood, but its data is wrong.
     UnprocessableEntityException, 422, "E_UNPROCESSABLE_ENTITY_ERROR", "The date is in the past";
+    /// 429: the client made too many requests, as past a rate limit.
+    TooManyRequestsException, 429, "E_TOO_MANY_REQUESTS_ERROR", "Rate limit exceeded, retry in 1 minute";
     /// 500: something failed in the application.
     InternalServerException, 500, "E_INTERNAL_ERROR", "The report could not be created";
     /// 501: the server does not do it yet.

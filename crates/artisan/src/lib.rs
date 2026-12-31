@@ -101,7 +101,7 @@ pub mod prelude {
 /// What the code of `#[command]` uses. It is not part of the API.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::artisan::run;
+    pub use crate::artisan::{run, wanted_env};
     pub use crate::boot::{Hooks, set_hooks};
     pub use crate::read::{
         Blank, ChoicesOf, Number, ReadEnum, ReadInto, ReadNumber, ReadText, Reader, blank,

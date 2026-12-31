@@ -74,6 +74,14 @@ pub(crate) enum Rule {
     RequiredIfMissing(Vec<LitStr>),
     RequiredIfAnyMissing(Vec<LitStr>),
 
+    // Files.
+    File,
+    Image,
+    Mimes(Vec<LitStr>),
+    Extensions(Vec<LitStr>),
+    MinKilobytes(Expr),
+    MaxKilobytes(Expr),
+
     // A rule of the project.
     Use(Expr),
 }
@@ -110,7 +118,7 @@ fn letters(meta: &ParseNestedMeta<'_>) -> Result<Letters> {
     Ok(letters)
 }
 
-const NAMES: &str = "trim, to_lower_case, to_upper_case, to_camel_case, escape, min_length, max_length, fixed_length, email, url, uuid, regex, alpha, alpha_numeric, ascii, ip_address, hex_code, jwt, coordinates, starts_with, ends_with, in, not_in, literal, confirmed, same_as, not_same_as, min, max, range, positive, negative, decimal, without_decimals, accepted, not_empty, distinct, compact, each, required_when, required_if_exists, required_if_any_exists, required_if_missing, required_if_any_missing, use, nullable, default, parse, bail, flatten and unknown";
+const NAMES: &str = "trim, to_lower_case, to_upper_case, to_camel_case, escape, min_length, max_length, fixed_length, email, url, uuid, regex, alpha, alpha_numeric, ascii, ip_address, hex_code, jwt, coordinates, starts_with, ends_with, in, not_in, literal, confirmed, same_as, not_same_as, min, max, range, positive, negative, decimal, without_decimals, accepted, not_empty, distinct, compact, each, required_when, required_if_exists, required_if_any_exists, required_if_missing, required_if_any_missing, file, image, mimes, extensions, min_kilobytes, max_kilobytes, use, nullable, default, parse, bail, flatten and unknown";
 
 fn parens<T>(
     meta: &ParseNestedMeta<'_>,
@@ -125,6 +133,22 @@ fn parens<T>(
     }
 
     Ok(value)
+}
+
+/// Texts, as `"pdf", "video/*"`, or a list of them.
+fn texts(input: ParseStream<'_>) -> Result<Vec<LitStr>> {
+    let texts = match input.peek(syn::token::Bracket) {
+        true => names(input)?,
+        false => syn::punctuated::Punctuated::<LitStr, Token![,]>::parse_terminated(input)?
+            .into_iter()
+            .collect(),
+    };
+
+    if texts.is_empty() {
+        return Err(input.error("Write at least one text, as `\"pdf\"`."));
+    }
+
+    Ok(texts)
 }
 
 fn names(input: ParseStream<'_>) -> Result<Vec<LitStr>> {
@@ -304,6 +328,12 @@ pub(crate) fn parse(meta: &ParseNestedMeta<'_>) -> Result<Rule> {
         "required_if_any_exists" => Rule::RequiredIfAnyExists(parens(meta, names)?),
         "required_if_missing" => Rule::RequiredIfMissing(parens(meta, names)?),
         "required_if_any_missing" => Rule::RequiredIfAnyMissing(parens(meta, names)?),
+        "file" => Rule::File,
+        "image" => Rule::Image,
+        "mimes" => Rule::Mimes(parens(meta, texts)?),
+        "extensions" => Rule::Extensions(parens(meta, texts)?),
+        "min_kilobytes" => Rule::MinKilobytes(parens(meta, |input| input.parse())?),
+        "max_kilobytes" => Rule::MaxKilobytes(parens(meta, |input| input.parse())?),
         "use" => Rule::Use(parens(meta, |input| input.parse())?),
         _ => return Err(meta.error(format!("Unknown rule. The rules are {NAMES}."))),
     })
@@ -353,6 +383,12 @@ impl Rule {
             Rule::Each(_) => "each",
             Rule::RequiredWhen(..) => "required_when",
             Rule::RequiredIfExists(_) => "required_if_exists",
+            Rule::File => "file",
+            Rule::Image => "image",
+            Rule::Mimes(_) => "mimes",
+            Rule::Extensions(_) => "extensions",
+            Rule::MinKilobytes(_) => "min_kilobytes",
+            Rule::MaxKilobytes(_) => "max_kilobytes",
             Rule::RequiredIfAnyExists(_) => "required_if_any_exists",
             Rule::RequiredIfMissing(_) => "required_if_missing",
             Rule::RequiredIfAnyMissing(_) => "required_if_any_missing",
@@ -376,6 +412,19 @@ impl Rule {
         matches!(
             self,
             Rule::Confirmed(_) | Rule::SameAs(_) | Rule::NotSameAs(_)
+        )
+    }
+
+    /// A rule of files, which checks each file of a list.
+    pub(crate) fn is_file(&self) -> bool {
+        matches!(
+            self,
+            Rule::File
+                | Rule::Image
+                | Rule::Mimes(_)
+                | Rule::Extensions(_)
+                | Rule::MinKilobytes(_)
+                | Rule::MaxKilobytes(_)
         )
     }
 
@@ -429,6 +478,17 @@ impl Rule {
                 }
             }
             Rule::MinLength(_) | Rule::MaxLength(_) | Rule::FixedLength(_) | Rule::Use(_) => Ok(()),
+            // A rule of files checks each file of a list.
+            rule if rule.is_file() => {
+                if matches!(present, Shape::Map(..)) {
+                    error(format!(
+                        "`{}` needs a field of a file, as `UploadedFile`, or a `Vec` of them.",
+                        rule.name()
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
             rule if collection => error(format!(
                 "`{}` checks one value. For the items of a list or of a map, write `each({})`.",
                 rule.name(),
@@ -457,6 +517,18 @@ impl Rule {
                 quote!(#rules::fixed_length(&__value, (#size) as usize, __cx);)
             }
             Rule::Email => quote!(#rules::email(&__value, __cx);),
+            Rule::File => quote!(#rules::file(&__value, __cx);),
+            Rule::Image => quote!(#rules::image(&__value, __cx);),
+            Rule::Mimes(types) => quote!(#rules::mimes(&__value, &[#(#types),*], __cx);),
+            Rule::Extensions(extensions) => {
+                quote!(#rules::extensions(&__value, &[#(#extensions),*], __cx);)
+            }
+            Rule::MinKilobytes(min) => {
+                quote!(#rules::min_kilobytes(&__value, (#min) as u64, __cx);)
+            }
+            Rule::MaxKilobytes(max) => {
+                quote!(#rules::max_kilobytes(&__value, (#max) as u64, __cx);)
+            }
             Rule::Url => quote!(#rules::url(&__value, __cx);),
             Rule::Uuid(versions) => quote!(#rules::uuid(&__value, &[#(#versions),*], __cx);),
             Rule::Regex(pattern) => quote! {{
@@ -596,5 +668,25 @@ pub(crate) fn presence_code(rules: &[Rule], v: &TokenStream) -> TokenStream {
         quote!(false)
     } else {
         quote!(#(#checks)||*)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::texts;
+    use syn::parse::Parser;
+
+    #[test]
+    fn the_types_of_files_are_never_empty() {
+        let read = |source: &str| {
+            texts
+                .parse_str(source)
+                .map(|texts| texts.iter().map(syn::LitStr::value).collect::<Vec<_>>())
+        };
+
+        assert_eq!(read(r#""pdf", "image/*""#).unwrap(), ["pdf", "image/*"]);
+        assert_eq!(read(r#"["csv"]"#).unwrap(), ["csv"]);
+        assert!(read("").is_err());
+        assert!(read("[]").is_err());
     }
 }

@@ -5,15 +5,27 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
 
 - ## Getting Started
     - [Configuration](../crates/config/guide/configuration.md)
+    - [Deployment](../crates/core/guide/deployment.md)
 - ## Architecture Concepts
+    - [Application Lifecycle](../crates/core/guide/lifecycle.md)
     - [Service Container](../crates/ioc/guide/container.md)
     - [Service Providers](../crates/ioc/guide/providers.md)
     - [Facades](../crates/ioc/guide/facades.md)
 - ## The Basics
+    - [Routing](../crates/http/guide/routing.md)
+    - [Middleware](../crates/http/guide/middleware.md)
+    - [CSRF Protection](../crates/http/guide/csrf.md)
+    - [Controllers](../crates/http/guide/controllers.md)
+    - [HTTP Requests](../crates/http/guide/requests.md)
+    - [HTTP Responses](../crates/http/guide/responses.md)
     - [Views](../crates/view/guide/views.md)
     - [Edge Templates](../crates/view/guide/templates.md)
     - [Asset Bundling](../crates/vite/guide/vite.md)
+    - [URL Generation](../crates/http/guide/urls.md)
+    - [HTTP Session](../crates/http/guide/session.md)
+    - [Cookies](../crates/http/guide/cookies.md)
     - [Error Handling](../crates/common/guide/errors.md)
+    - [HTTP Errors](../crates/http/guide/errors.md)
     - [Logging](../crates/logger/guide/logging.md)
     - [Validation](../crates/validator/guide/validation.md)
 - ## Digging Deeper
@@ -22,13 +34,20 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
     - [Concurrency](../crates/common/guide/concurrency.md)
     - [File Storage](../crates/storage/guide/storage.md)
     - [HTTP Client](../crates/common/guide/http-client.md)
+    - [HTTP Server](../crates/http/guide/server.md)
+    - [OpenAPI and Swagger](../crates/http/guide/openapi.md)
     - [Processes](../crates/common/guide/processes.md)
+    - [Rate Limiting](../crates/http/guide/rate-limiting.md)
     - [Throttle](../crates/throttle/guide/throttle.md)
 - ## Security
+    - [CORS and Security Headers](../crates/http/guide/security-headers.md)
     - [Encryption](../crates/crypt/guide/encryption.md)
     - [Hashing](../crates/crypt/guide/hashing.md)
+- ## Database
+    - [Getting Started](../crates/database/guide/database.md)
 - ## Testing
     - [Getting Started](../crates/test/guide/testing.md)
+    - [HTTP Tests](../crates/http/guide/http-tests.md)
     - [Console Tests](../crates/artisan/guide/console-tests.md)
 - ## Utilities
     - [Checks](../crates/common/guide/checks.md)

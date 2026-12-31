@@ -10,6 +10,7 @@
     - [Reading Part of a File](#reading-part-of-a-file)
     - [File URLs](#file-urls)
     - [Signed URLs](#signed-urls)
+    - [Serving Files Over HTTP](#serving-files-over-http)
     - [File Metadata](#file-metadata)
 - [Storing Files](#storing-files)
     - [Streaming Large Files](#streaming-large-files)
@@ -103,6 +104,8 @@ leaves its option out.
 | `.credentials(key, secret)` | The access key of S3. Without it, the ones of the machine |
 | `.endpoint(env("AWS_ENDPOINT", ""))` | The address of a service that speaks the API of S3 |
 | `.path_style()` | Puts the bucket in the path of the address, as MinIO needs |
+| `.mount("/documents")` | Serves the files of a disk `fs` [over HTTP](#serving-files-over-http), under a path |
+| `.public()` | Lets anybody read the files of a mounted disk, without a signed URL |
 | `.fail("bucket down")` | Makes every action of a `fake` disk fail, for the tests |
 | `.option(name, value)` | An option of a [custom driver](#custom-drivers) |
 
@@ -110,7 +113,7 @@ The driver `s3` lives behind the feature `s3`, so turn it on in your `Cargo.toml
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["storage", "s3"] }
+athenna-framework = { version = "0.1", features = ["storage", "s3"] }
 ```
 
 Without `.credentials()`, or with empty ones, the driver uses the credentials of the machine:
@@ -250,7 +253,8 @@ assert_eq!(disk.get_buffer("guide/range.txt").range(6..).await?, b"world");
 ### File URLs
 
 `url()` gives the public URL of a file: the `url` of the disk with the key. Without `url`, a
-disk `s3` uses the address of its bucket, and a disk `fs` fails with
+disk `s3` uses the address of its bucket, a [public mounted](#serving-files-over-http) disk
+`fs` uses your `APP_URL` with its mount, and another disk `fs` fails with
 `StorageError::NotSupported`. `parse_url()` reads the key back from a URL, and gives `None`
 for a URL of another place:
 
@@ -313,7 +317,54 @@ let upload = Storage::disk("s3")?
 | `.response_content_type("application/pdf")` | For `Get`: the `Content-Type` of the answer |
 
 A client may send any bytes with the `Content-Type` you signed, so check the file before you
-use it. Only `s3` and `fake` sign URLs.
+use it. Only `s3`, `fake` and a [mounted](#serving-files-over-http) disk `fs` sign URLs, and
+`fs` signs only `Get`.
+
+### Serving Files Over HTTP
+
+A disk `fs` may be served by your application, with the feature `http`, under a path of its
+own. Give it a `mount`:
+
+```rust standalone_crate
+# use athenna::prelude::*;
+#[config]
+fn storage() -> StorageConfig {
+    StorageConfig {
+        disks: StorageConfig::disks([
+            ("documents", DiskConfig::fs(Path::storage("documents")).mount("/documents")),
+            ("avatars", DiskConfig::fs(Path::storage("avatars")).mount("/avatars").public()),
+        ]),
+        ..StorageConfig::default()
+    }
+}
+#
+# assert_eq!(Config::get::<StorageConfig>().disks["avatars"].mount.as_deref(), Some("/avatars"));
+```
+
+A file of a mounted disk opens only with a URL of `get_signed_url()`, signed with your
+`APP_KEY`, as a private invoice. With `.public()`, anybody reads its files, and `url()` gives
+their address, as for the avatars of your users. A route, and a file of the folder `public`,
+come before a mount.
+
+```rust no_run
+# use athenna::prelude::*;
+# tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
+let invoice = Storage::disk("documents")?
+    .get_signed_url("invoices/1.pdf")
+    .content_disposition(r#"attachment; filename="invoice.pdf""#)
+    .await?;
+
+// As https://example.com/documents/invoices/1.pdf?response-content-disposition=..&expires=..&signature=..
+println!("{}", invoice.url);
+# Ok::<(), Exception>(())
+# })?;
+# Ok::<(), Exception>(())
+```
+
+A link that changed, or that expired, receives a 403. A page, as HTML or XML, is downloaded
+instead of shown, unless the link asks for its type, and every file has a
+`Content-Security-Policy` that runs no script, so a file that a user uploaded never runs as
+a page of your site. Only `GET` and `HEAD` reach a mount.
 
 ### File Metadata
 

@@ -11,6 +11,7 @@ use crate::dispatch::Link;
 use crate::request::Request;
 use crate::response::Response;
 use crate::schema::{RouteSchema, Untyped};
+use crate::session::Session;
 
 /// The context of a request: its [`Request`], its [`Response`] and its [`Data`].
 ///
@@ -44,6 +45,8 @@ pub struct Context<S: RouteSchema = Untyped> {
     pub response: Response,
     /// The values that the middlewares share with the method, by name.
     pub data: Data,
+    /// The session of the user, on a route with the middleware `session`.
+    pub session: Session,
     /// What `next()` runs: the middlewares after this one and the method.
     pub(crate) next: Next,
 }
@@ -54,6 +57,7 @@ impl<S: RouteSchema> Clone for Context<S> {
             request: self.request.clone(),
             response: self.response.clone(),
             data: self.data.clone(),
+            session: self.session.clone(),
             next: self.next.clone(),
         }
     }
@@ -130,6 +134,7 @@ impl Context {
             },
             response: self.response,
             data: self.data,
+            session: self.session,
             next: Next::default(),
         })
     }
@@ -166,6 +171,8 @@ pub struct ErrorContext {
     pub response: Response,
     /// The values that the middlewares wrote before the error.
     pub data: Data,
+    /// The session of the user, on a route with the middleware `session`.
+    pub session: Session,
     /// The error.
     pub error: Exception,
 }
@@ -320,6 +327,7 @@ pub(crate) fn error_context(ctx: Context, error: Exception) -> ErrorContext {
         request: ctx.request,
         response: ctx.response,
         data: ctx.data,
+        session: ctx.session,
         error,
     }
 }

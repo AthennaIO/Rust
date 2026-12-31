@@ -372,6 +372,15 @@ impl<'a> Reader<'a> {
     pub async fn part<T: Validate>(&mut self, part: Part) -> Result<Option<T>> {
         let raw = self.request.raw(part);
 
+        if part == Part::Body {
+            // A slot of one request, written once. The fields are only read when a form
+            // goes back to its page, whatever failed.
+            let _ = self
+                .request
+                .write_only
+                .set(crate::forms::write_only::<T> as fn() -> Vec<String>);
+        }
+
         match T::validate(raw.clone()).await {
             Ok(value) => {
                 self.validated.set(part, value.__to_value(raw), raw);

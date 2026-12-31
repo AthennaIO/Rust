@@ -112,6 +112,7 @@ pub(super) async fn stream(builder: HttpClientBuilder) -> Result<ClientStream, C
         request_url: arrived.request_url,
         redirect_urls: arrived.redirect_urls,
         body: Box::pin(tokio_util::io::StreamReader::new(body)),
+        piece: bytes::BytesMut::new(),
     })
 }
 

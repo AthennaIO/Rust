@@ -36,24 +36,35 @@ cargo artisan help key:generate
 ```
 
 `cargo artisan` builds your application and runs the command with it. In production, the
-program that you deploy runs the same commands, as `./app --help`. The
-program reads its arguments with `Artisan::parse()`, which gives the exit code:
+program that you deploy runs the same commands, as `./app --help`. Its `main` hands the
+arguments to `Ignite::new().console()`, which starts the
+[application](../../core/guide/lifecycle.md) and runs the command, and the program exits with
+the code of the command:
 
 ```rust no_run standalone_crate
 use athenna::prelude::*;
+
+#[athenna::main]
+async fn main() -> Result<()> {
+    Ignite::new().display_name("Acme").console().await
+}
+```
+
+`-v` shows the version of your `Cargo.toml`, and `display_name()` writes the name of your
+application in big letters above the help. A program without the application, as a tool of
+its own, may read its arguments with `Artisan::parse()`, which gives the exit code:
+
+```rust no_run standalone_crate
+# use athenna::prelude::*;
 use std::process::ExitCode;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     Artisan::parse(std::env::args())
         .version(env!("CARGO_PKG_VERSION"))
-        .display_name("Acme")
         .await
 }
 ```
-
-`-v` shows the version, and `display_name()` writes the name of your application in big
-letters above the help.
 
 ## Writing Commands
 
@@ -98,8 +109,9 @@ other field starts with the default of its type. `#[command]` also gives the str
 `Default`, so it must not derive one.
 
 > [!NOTE]
-> A command of another crate is in the program only when the program uses that crate. When
-> `list` does not show it, add `use my_crate as _;` to your `main.rs`.
+> A command of another crate is in the program only when the program uses that crate.
+> `#[athenna::main]` keeps your `src/lib.rs` in it. When `list` does not show a command of
+> another crate of yours, add `use my_crate as _;` to your `main.rs`.
 
 ### Route Commands
 
@@ -132,8 +144,10 @@ Artisan::call("greet Ana --loud").await?;
 ```
 
 Each method changes the route at once, so the chain needs no end. The routes must exist
-before `Artisan::parse()` reads the arguments, so write them in `main`, before it: a route
-written by a provider comes too late to be found. A mistake in a route, as a signature that
+before the arguments are read, so write them in a function with `#[routes(console)]`, usually
+in `src/routes/console.rs`, which the application calls first, as the
+[lifecycle](../../core/guide/lifecycle.md#route-files) page shows: a route written by a
+provider comes too late to be found. A mistake in a route, as a signature that
 is not right, stops the program with `E_INVALID_ROUTE` and the name of the route. A value
 that does not fit its type fails when the function reads it, after the
 [settings](#command-settings) of the route ran.
@@ -237,8 +251,9 @@ struct SendInvoices {
 ```
 
 You may type a value as `--limit 10` or `--limit=10`, and a `Vec` once for each value, as
-`--cc ana@example.com --cc lima@example.com`. `--help`, `-h`, `--version`, `-v` and `--env`
-belong to every command, so a field cannot take them.
+`--cc ana@example.com --cc lima@example.com`. `--help`, `-h`, `--version` and `--env` belong
+to every command, so a field cannot take them. `-v` shows the version too, but a command may
+take it, as `route:list -v`: after the name of that command, `-v` is its own.
 
 ### Input Types
 
@@ -453,7 +468,8 @@ exits with 1:
 - Any other shows `Name: message`.
 
 A mistake in the arguments shows the error and the help of the command, and also exits
-with 1. You may write your own handler and register it before `Artisan::parse()`:
+with 1. You may write your own handler and register it in `main`, before
+`Ignite::new().console()`:
 
 ```rust standalone_crate
 # use athenna::prelude::*;

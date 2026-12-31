@@ -743,8 +743,8 @@ fn option(signature: &str) -> Result<(String, Shape, Option<char>), String> {
         return Err(format!("`--{long}` is an option of Athenna"));
     }
 
-    if matches!(short, Some('h' | 'v')) {
-        return Err("`-h` and `-v` are options of Athenna".to_string());
+    if short == Some('h') {
+        return Err("`-h` is an option of Athenna".to_string());
     }
 
     let shape = match value {
@@ -956,7 +956,8 @@ mod tests {
         );
         assert_eq!(
             option("-h, --hello").unwrap_err(),
-            "`-h` and `-v` are options of Athenna"
+            "`-h` is an option of Athenna"
         );
+        assert_eq!(option("-v, --verbose").unwrap().2, Some('v'));
     }
 }

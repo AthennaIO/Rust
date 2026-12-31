@@ -188,3 +188,24 @@ async fn a_file_is_sent_from_its_folder_and_never_from_outside() {
 
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[tokio::test]
+async fn sent_tells_whether_the_answer_was_given() {
+    Route::get("/orders", async |ctx: Context| ctx.response.send("ok")).middleware(
+        async |ctx: Context| {
+            let before = ctx.response.sent();
+
+            ctx.next().await;
+            ctx.response
+                .header("X-Sent", format!("{before} {}", ctx.response.sent()));
+
+            Ok(())
+        },
+    );
+
+    TestRequest::new()
+        .get("/orders")
+        .await
+        .assert_status_code(200)
+        .assert_header_contains(json!({ "x-sent": "false true" }));
+}

@@ -348,10 +348,10 @@ assert_eq!(Ioc::get::<Users>().find(7).await?, "Ana");
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["ioc"] }
+athenna-framework = { version = "0.1", features = ["ioc"] }
 
 [dev-dependencies]
-athenna = { version = "0.1", features = ["ioc", "test"] }
+athenna-framework = { version = "0.1", features = ["ioc", "test"] }
 ```
 
 The method may answer in these ways:

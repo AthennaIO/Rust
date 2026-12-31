@@ -76,7 +76,7 @@ impl Crypt {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn encrypt_string(text: &str) -> Result<String, CryptError> {
-        seal::seal(&seal::info(Kind::Text, None), None, text.as_bytes())
+        seal::seal(&seal::info(Kind::Text, None), &[], None, text.as_bytes())
     }
 
     /// Decrypt a text that [`Crypt::encrypt_string()`] encrypted.
@@ -98,7 +98,7 @@ impl Crypt {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn decrypt_string(text: &str) -> Result<String, CryptError> {
-        text_of(seal::open(&seal::info(Kind::Text, None), text)?)
+        text_of(seal::open(&seal::info(Kind::Text, None), &[], text)?)
     }
 
     /// Encrypt any value that serde writes, as JSON.
@@ -125,7 +125,7 @@ impl Crypt {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn encrypt(value: &impl Serialize) -> Result<String, CryptError> {
-        seal::seal(&seal::info(Kind::Json, None), None, &to_json(value)?)
+        seal::seal(&seal::info(Kind::Json, None), &[], None, &to_json(value)?)
     }
 
     /// Decrypt a value that [`Crypt::encrypt()`] encrypted, to the type you ask for.
@@ -147,7 +147,7 @@ impl Crypt {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn decrypt<T: DeserializeOwned>(text: &str) -> Result<T, CryptError> {
-        from_json(&seal::open(&seal::info(Kind::Json, None), text)?)
+        from_json(&seal::open(&seal::info(Kind::Json, None), &[], text)?)
     }
 
     /// Encrypt for one purpose, such as `"signup"`. Only the same purpose decrypts it, so a
@@ -342,7 +342,12 @@ impl Purpose {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn encrypt_string(&self, text: &str) -> Result<String, CryptError> {
-        seal::seal(&self.info(Kind::Text), self.expires_in, text.as_bytes())
+        seal::seal(
+            &self.info(Kind::Text),
+            &[],
+            self.expires_in,
+            text.as_bytes(),
+        )
     }
 
     /// Decrypt a text of this purpose.
@@ -363,7 +368,7 @@ impl Purpose {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn decrypt_string(&self, text: &str) -> Result<String, CryptError> {
-        text_of(seal::open(&self.info(Kind::Text), text)?)
+        text_of(seal::open(&self.info(Kind::Text), &[], text)?)
     }
 
     /// Encrypt any value that serde writes, for this purpose.
@@ -385,7 +390,12 @@ impl Purpose {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn encrypt(&self, value: &impl Serialize) -> Result<String, CryptError> {
-        seal::seal(&self.info(Kind::Json), self.expires_in, &to_json(value)?)
+        seal::seal(
+            &self.info(Kind::Json),
+            &[],
+            self.expires_in,
+            &to_json(value)?,
+        )
     }
 
     /// Decrypt a value of this purpose, to the type you ask for.
@@ -406,7 +416,7 @@ impl Purpose {
     /// # Ok::<(), CryptError>(())
     /// ```
     pub fn decrypt<T: DeserializeOwned>(&self, text: &str) -> Result<T, CryptError> {
-        from_json(&seal::open(&self.info(Kind::Json), text)?)
+        from_json(&seal::open(&self.info(Kind::Json), &[], text)?)
     }
 }
 

@@ -12,20 +12,35 @@ publish.workspace = true
 
 [features]
 default = []
+# The HTTP server: `Ignite::new().http_server()` and the command `serve`.
 http = ["dep:athenna-http"]
+# The HTTP server on AWS Lambda: `Ignite::new().http_server().aws_lambda()`.
+aws-lambda = ["http", "athenna-http/aws-lambda"]
 cron = ["dep:athenna-cron"]
 queue = ["dep:athenna-queue"]
+# The reads of a command stay on the primary database after it writes, with `.read([..])`.
+database = ["dep:athenna-database"]
 
 [dependencies]
 athenna-common = { workspace = true }
 athenna-config = { workspace = true }
+athenna-core-macros = { workspace = true }
 athenna-ioc = { workspace = true }
 athenna-logger = { workspace = true }
 athenna-artisan = { workspace = true }
-athenna-http = { workspace = true, optional = true }
+athenna-http = { workspace = true, optional = true, features = ["artisan"] }
 athenna-cron = { workspace = true, optional = true }
+athenna-database = { workspace = true, optional = true }
 athenna-queue = { workspace = true, optional = true }
+linkme = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal", "sync", "time"] }
 
+[dev-dependencies]
+athenna-artisan = { workspace = true, features = ["testing"] }
+athenna-http = { workspace = true, features = ["testing", "artisan"] }
+athenna-test = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util", "net"] }
 
 [lints]
 workspace = true

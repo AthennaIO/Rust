@@ -32,11 +32,11 @@ Put it only in `[dev-dependencies]`, so a normal build never has a mock:
 athenna-test = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dev-dependencies]
-athenna = { version = "0.1", features = ["test"] }
+athenna-framework = { version = "0.1", features = ["test"] }
 ```
 
 Run the tests with `cargo nextest run`, which gives each test its own process.

@@ -582,3 +582,81 @@ fn a_previous_key_with_a_comma_is_written_as_a_json_list() {
 
     assert_eq!(Crypt::decrypt_string(&token).unwrap(), "secret");
 }
+
+#[test]
+fn the_crates_of_athenna_encrypt_with_keys_of_their_own() {
+    use athenna_crypt::framework;
+
+    use_key(KEY);
+
+    let value = framework::seal("athenna:http:v1:cookie", b"theme", None, b"dark").unwrap();
+
+    assert_eq!(
+        framework::open("athenna:http:v1:cookie", b"theme", &value).unwrap(),
+        b"dark"
+    );
+    // Another context, another use, or a use of `Crypt`, never opens it.
+    assert!(matches!(
+        framework::open("athenna:http:v1:cookie", b"tour", &value),
+        Err(CryptError::Invalid)
+    ));
+    assert!(framework::open("athenna:http:v1:session", b"theme", &value).is_err());
+    assert!(Crypt::decrypt_string(&value).is_err());
+    assert!(matches!(
+        framework::seal("athenna:crypt:v1:text", b"", None, b"dark"),
+        Err(CryptError::Invalid)
+    ));
+
+    // A previous key still opens it.
+    Env::set("APP_PREVIOUS_KEYS", KEY);
+    use_key(OTHER_KEY);
+
+    assert_eq!(
+        framework::open("athenna:http:v1:cookie", b"theme", &value).unwrap(),
+        b"dark"
+    );
+
+    Env::set("APP_PREVIOUS_KEYS", "");
+    Config::clear();
+}
+
+#[test]
+fn the_crates_of_athenna_sign_with_keys_of_their_own() {
+    use athenna_crypt::framework;
+
+    const INFO: &str = "athenna:http:v1:signed-url";
+
+    use_key(KEY);
+
+    let signature = framework::sign(INFO, b"/unsubscribe/7").unwrap();
+
+    assert!(framework::verify(INFO, b"/unsubscribe/7", &signature).unwrap());
+    // Other bytes, another use, or `Crypt::hmac()`, never match.
+    assert!(!framework::verify(INFO, b"/unsubscribe/8", &signature).unwrap());
+    assert!(
+        !framework::verify(
+            "athenna:storage:v1:signed-url",
+            b"/unsubscribe/7",
+            &signature
+        )
+        .unwrap()
+    );
+    assert_ne!(signature, Crypt::hmac("/unsubscribe/7").unwrap());
+    assert!(matches!(
+        framework::sign("athenna:crypt:v1:hmac", b"/unsubscribe/7"),
+        Err(CryptError::Invalid)
+    ));
+
+    // A previous key still verifies it, and never signs.
+    Env::set("APP_PREVIOUS_KEYS", KEY);
+    use_key(OTHER_KEY);
+
+    assert!(framework::verify(INFO, b"/unsubscribe/7", &signature).unwrap());
+    assert_ne!(framework::sign(INFO, b"/unsubscribe/7").unwrap(), signature);
+
+    Env::set("APP_PREVIOUS_KEYS", "");
+    use_key(OTHER_KEY);
+
+    assert!(!framework::verify(INFO, b"/unsubscribe/7", &signature).unwrap());
+    Config::clear();
+}

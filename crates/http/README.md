@@ -41,7 +41,9 @@ async fn main() -> Result<()> {
 ```
 
 `Server::close().await` stops it: the server takes no new request and waits for the ones
-in the middle, up to `http.shutdown_timeout`.
+in the middle, up to `http.shutdown_timeout`. In an application,
+[athenna-core](https://crates.io/crates/athenna-core) does both, with `./app serve`, and the
+feature `aws-lambda` answers the events of API Gateway and of a load balancer on AWS Lambda.
 
 An error returned by a method becomes the answer, through `HttpExceptionHandler`: an error of
 500 or more hides its message unless `APP_DEBUG` is on. `Route::resource::<OrderController>("orders")`
@@ -58,9 +60,9 @@ Install only this crate:
 athenna-http = "0.1"
 ```
 
-Or use it through the `athenna` crate:
+Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna = { version = "0.1", features = ["http"] }
+athenna-framework = { version = "0.1", features = ["http"] }
 ```

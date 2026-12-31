@@ -20,6 +20,38 @@ pub(crate) fn test() -> TokenStream {
     }
 }
 
+/// Find how the project calls `athenna-core`, for `#[athenna::test(http)]`.
+pub(crate) fn core() -> TokenStream {
+    if let Ok(found) = crate_name("athenna-core") {
+        return path(found, "athenna_core");
+    }
+
+    match crate_name("athenna") {
+        Ok(found) => {
+            let athenna = path(found, "athenna");
+
+            quote!(#athenna::core)
+        }
+        Err(_) => quote!(::athenna_core),
+    }
+}
+
+/// Find how the project calls `athenna-database`, for `#[athenna::test(database = copy)]`.
+pub(crate) fn database() -> TokenStream {
+    if let Ok(found) = crate_name("athenna-database") {
+        return path(found, "athenna_database");
+    }
+
+    match crate_name("athenna") {
+        Ok(found) => {
+            let athenna = path(found, "athenna");
+
+            quote!(#athenna::database)
+        }
+        Err(_) => quote!(::athenna_database),
+    }
+}
+
 fn path(found: FoundCrate, own_name: &str) -> TokenStream {
     let name = match found {
         FoundCrate::Itself => format_ident!("{own_name}"),

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
+use bytes::{Bytes, BytesMut};
 use serde::{Deserialize, Serialize, Serializer};
 use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 
@@ -606,7 +607,9 @@ impl SignedUrlOptions {
 }
 
 /// The bytes of a file as they arrive, from `get_stream()`. It is an [`AsyncRead`], so
-/// `tokio::io::copy()` writes it anywhere.
+/// `tokio::io::copy()` writes it anywhere, and a stream of pieces, so the answer of a
+/// route sends it with `ctx.response.try_download_stream()` without the whole file in
+/// memory.
 ///
 /// # Examples
 ///
@@ -624,6 +627,8 @@ impl SignedUrlOptions {
 pub struct FileStream {
     /// What the bytes come from.
     reader: Pin<Box<dyn AsyncRead + Send>>,
+    /// The piece that the stream reads now.
+    piece: BytesMut,
 }
 
 impl FileStream {
@@ -639,6 +644,7 @@ impl FileStream {
     pub fn new(reader: impl AsyncRead + Send + 'static) -> Self {
         Self {
             reader: Box::pin(reader),
+            piece: BytesMut::new(),
         }
     }
 
@@ -690,6 +696,28 @@ impl AsyncRead for FileStream {
         self.reader.as_mut().poll_read(context, buffer)
     }
 }
+
+impl futures_util::Stream for FileStream {
+    type Item = std::io::Result<Bytes>;
+
+    fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+
+        if this.piece.capacity() == 0 {
+            this.piece.reserve(PIECE);
+        }
+
+        match tokio_util::io::poll_read_buf(this.reader.as_mut(), context, &mut this.piece) {
+            Poll::Pending => Poll::Pending,
+            Poll::Ready(Ok(0)) => Poll::Ready(None),
+            Poll::Ready(Ok(_)) => Poll::Ready(Some(Ok(this.piece.split().freeze()))),
+            Poll::Ready(Err(error)) => Poll::Ready(Some(Err(error))),
+        }
+    }
+}
+
+/// The most bytes of a piece of a [`FileStream`].
+const PIECE: usize = 8 * 1024;
 
 impl Debug for FileStream {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

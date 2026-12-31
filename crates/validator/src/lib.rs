@@ -36,6 +36,7 @@ mod context;
 #[doc(hidden)]
 pub mod dispatch;
 mod error;
+mod file;
 mod input;
 mod messages;
 mod password;
@@ -90,6 +91,8 @@ pub mod prelude {
 pub mod __private {
     pub use crate::context::{Context, Object};
     pub use crate::dispatch::{self, Leaf};
+    pub use crate::file::{File, Files};
+    pub use crate::input::Input;
     pub use crate::rule::Field;
     pub use crate::{presence, rules, schema};
     pub use athenna_common::Value;

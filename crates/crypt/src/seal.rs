@@ -44,9 +44,11 @@ pub(crate) fn info(kind: Kind, purpose: Option<&str>) -> String {
     }
 }
 
-/// Encrypt bytes with the current key.
+/// Encrypt bytes with the current key. `context` is authenticated and not written, so the
+/// value only opens with the same one, as the name of a cookie.
 pub(crate) fn seal(
     info: &str,
+    context: &[u8],
     expires_in: Option<Duration>,
     value: &[u8],
 ) -> Result<String, CryptError> {
@@ -67,9 +69,10 @@ pub(crate) fn seal(
     message.extend_from_slice(&expires.to_be_bytes());
     message.extend_from_slice(value);
 
+    let aad = aad(context);
     let payload = Payload {
         msg: &message,
-        aad: &[VERSION],
+        aad: &aad,
     };
     let encrypted = cipher
         .encrypt(&Nonce::from(nonce), payload)
@@ -83,8 +86,8 @@ pub(crate) fn seal(
     Ok(URL_SAFE_NO_PAD.encode(sealed))
 }
 
-/// Decrypt with the current key, or with a previous one.
-pub(crate) fn open(info: &str, text: &str) -> Result<Vec<u8>, CryptError> {
+/// Decrypt with the current key, or with a previous one, with the `context` of `seal()`.
+pub(crate) fn open(info: &str, context: &[u8], text: &str) -> Result<Vec<u8>, CryptError> {
     // First, so a key that cannot be used is never hidden by a text that is not valid.
     let keys = key::all()?;
     let sealed = URL_SAFE_NO_PAD
@@ -101,11 +104,12 @@ pub(crate) fn open(info: &str, text: &str) -> Result<Vec<u8>, CryptError> {
         .ok_or(CryptError::Invalid)?;
     let nonce: [u8; NONCE] = nonce.try_into().map_err(|_| CryptError::Invalid)?;
     let mut message = None;
+    let aad = aad(context);
 
     for key in &keys {
         let payload = Payload {
             msg: encrypted,
-            aad: &[VERSION],
+            aad: &aad,
         };
 
         if let Ok(opened) = cipher(key, info)?.decrypt(&Nonce::from(nonce), payload) {
@@ -128,6 +132,15 @@ pub(crate) fn open(info: &str, text: &str) -> Result<Vec<u8>, CryptError> {
     }
 
     Ok(message.split_off(EXPIRES))
+}
+
+/// The version, authenticated so another format may come later, and the context.
+fn aad(context: &[u8]) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(1 + context.len());
+
+    aad.push(VERSION);
+    aad.extend_from_slice(context);
+    aad
 }
 
 fn cipher(key: &athenna_common::Secret<Vec<u8>>, info: &str) -> Result<Aes256Gcm, CryptError> {

@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::Password;
 use crate::context::Context;
+use crate::file::{File, Files};
 
 /// A value made of text.
 #[doc(hidden)]
@@ -640,5 +641,177 @@ pub fn is_blank(item: &&Value) -> bool {
         Value::Null => true,
         Value::String(text) => text.is_empty(),
         _ => false,
+    }
+}
+
+/// Report a rule for each file that fails it, at its place in a list.
+fn each_file(
+    value: &impl Files,
+    rule: &'static str,
+    meta: Option<&Value>,
+    passes: impl Fn(&dyn File) -> bool,
+    cx: &mut Context,
+) {
+    for (index, file) in value.each_file() {
+        if passes(file) {
+            continue;
+        }
+
+        if let Some(index) = index {
+            cx.push_index(index);
+        }
+
+        cx.report(rule, meta.cloned());
+
+        if index.is_some() {
+            cx.pop();
+        }
+    }
+}
+
+/// A file received in the data. Its type already tells it, so this rule only says so.
+#[doc(hidden)]
+pub fn file(value: &impl Files, cx: &mut Context) {
+    each_file(value, "file", None, |_| true, cx);
+}
+
+/// The types of images that a browser shows. Not SVG, which may have a script.
+const IMAGES: &[&str] = &[
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/bmp",
+    "image/webp",
+];
+
+/// A JPEG, PNG, GIF, BMP or WebP image, from its bytes.
+#[doc(hidden)]
+pub fn image(value: &impl Files, cx: &mut Context) {
+    let passes = |file: &dyn File| {
+        file.content_type()
+            .is_some_and(|kind| IMAGES.contains(&kind))
+    };
+
+    each_file(value, "image", None, passes, cx);
+}
+
+/// A file of one of these types, from its bytes: an extension, as `pdf`, or a type, as
+/// `video/*`. A text format, as CSV, has nothing in its bytes to tell it, so it fails.
+#[doc(hidden)]
+pub fn mimes(value: &impl Files, types: &[&str], cx: &mut Context) {
+    let meta = json!({ "types": types.join(", ") });
+    let passes = |file: &dyn File| {
+        let Some(kind) = file.content_type() else {
+            return false;
+        };
+
+        types
+            .iter()
+            .any(|allowed| is_of_type(kind, file.extension(), allowed))
+    };
+
+    each_file(value, "mimes", Some(&meta), passes, cx);
+}
+
+/// Tell if a type, as `image/jpeg` with the extension `jpg`, is the one allowed: a type
+/// with `*`, a type, or an extension of the type.
+fn is_of_type(kind: &str, extension: Option<&str>, allowed: &str) -> bool {
+    let allowed = allowed.trim().to_ascii_lowercase();
+    let kind = kind.to_ascii_lowercase();
+
+    if let Some(prefix) = allowed.strip_suffix("/*") {
+        return kind.split('/').next() == Some(prefix);
+    }
+
+    if allowed.contains('/') {
+        return kind == allowed;
+    }
+
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case(&allowed))
+        || mime_guess::get_mime_extensions_str(&kind)
+            .is_some_and(|extensions| extensions.contains(&allowed.as_str()))
+        || mime_guess::from_ext(&allowed)
+            .iter()
+            .any(|guessed| guessed.essence_str() == kind)
+}
+
+/// A file whose name, as the client gave it, ends with one of these extensions. Only the
+/// name: it does not tell what the file is.
+#[doc(hidden)]
+pub fn extensions(value: &impl Files, allowed: &[&str], cx: &mut Context) {
+    let meta = json!({ "extensions": allowed.join(", ") });
+    let passes = |file: &dyn File| {
+        file.client_name()
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| {
+                allowed.iter().any(|allowed| {
+                    allowed
+                        .trim_start_matches('.')
+                        .eq_ignore_ascii_case(extension)
+                })
+            })
+    };
+
+    each_file(value, "extensions", Some(&meta), passes, cx);
+}
+
+/// A file of at least `min` kilobytes, of 1024 bytes.
+#[doc(hidden)]
+pub fn min_kilobytes(value: &impl Files, min: u64, cx: &mut Context) {
+    let meta = json!({ "min": min });
+
+    each_file(
+        value,
+        "minKilobytes",
+        Some(&meta),
+        |file| file.size() >= min.saturating_mul(1024),
+        cx,
+    );
+}
+
+/// A file of at most `max` kilobytes, of 1024 bytes.
+#[doc(hidden)]
+pub fn max_kilobytes(value: &impl Files, max: u64, cx: &mut Context) {
+    let meta = json!({ "max": max });
+
+    each_file(
+        value,
+        "maxKilobytes",
+        Some(&meta),
+        |file| file.size() <= max.saturating_mul(1024),
+        cx,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_of_type;
+
+    #[test]
+    fn a_type_is_allowed_by_its_extension_its_type_or_its_family() {
+        let allowed = [
+            ("image/jpeg", "jpg", "jpeg"),
+            ("image/jpeg", "jpg", "jpg"),
+            ("image/jpeg", "jpg", "image/*"),
+            ("image/jpeg", "jpg", "image/jpeg"),
+            ("audio/mpeg", "mp3", "mp3"),
+            ("audio/x-wav", "wav", "wav"),
+            ("audio/m4a", "m4a", "m4a"),
+            ("application/zip", "zip", "zip"),
+            ("application/pdf", "pdf", "PDF"),
+            (
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "docx",
+                "docx",
+            ),
+        ];
+
+        for (kind, extension, rule) in allowed {
+            assert!(is_of_type(kind, Some(extension), rule), "{kind} is {rule}");
+        }
+
+        assert!(!is_of_type("image/png", Some("png"), "jpg"));
+        assert!(!is_of_type("image/png", Some("png"), "video/*"));
+        assert!(!is_of_type("application/zip", Some("zip"), "docx"));
     }
 }

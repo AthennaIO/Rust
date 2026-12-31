@@ -15,6 +15,7 @@ athenna-common = { workspace = true }
 athenna-config = { workspace = true }
 athenna-validator-macros = { workspace = true }
 indexmap = { workspace = true }
+mime_guess = { workspace = true }
 regex = { workspace = true, features = ["unicode"] }
 schemars = { workspace = true }
 serde = { workspace = true }

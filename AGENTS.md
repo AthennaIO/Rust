@@ -323,15 +323,18 @@ impl Command for AccountExempt {
     }
 }
 
-// A small command as a function, written in `main` before `Artisan::parse()`.
-Artisan::route("greet", async |command| {
-    let name: String = command.argument("name")?;
+// A small command as a function, in `src/routes/console.rs`.
+#[routes(console)]
+pub fn console() {
+    Artisan::route("greet", async |command| {
+        let name: String = command.argument("name")?;
 
-    command.logger.info(format!("Hello, {name}!"));
+        command.logger.info(format!("Hello, {name}!"));
 
-    Ok(())
-})
-.argument("<name>", "Who to greet.");
+        Ok(())
+    })
+    .argument("<name>", "Who to greet.");
+}
 
 Artisan::call("account:exempt acme --revoke").await?; // in the same process
 
@@ -340,6 +343,74 @@ let output = TestCommand::run("account:exempt acme").input("y\n").await;
 
 output.assert_succeeded();
 output.assert_logged("Exemption changed for acme");
+```
+
+### http (in progress)
+
+```rust
+use athenna::prelude::*;
+
+#[controller] // a new one for each request; `#[controller(singleton)]` shares one
+pub struct OrderController {
+    orders: Inject<Orders>,
+}
+
+#[controller] // on the `impl` too: `Route::resource` finds its methods, OpenAPI reads its `///`
+impl OrderController {
+    /// Show an order. (the `///` is the summary of the route in OpenAPI)
+    pub async fn show(&self, ctx: Context) -> Result<Response> {
+        let id: u64 = ctx.request.param("id")?; // a 404 when it is not a number
+        let order = self.orders.find(id).await?;
+
+        ctx.response.send(order)
+    }
+
+    pub async fn store(&self, ctx: Context<StoreOrder>) -> Result<Response> {
+        let order = self.orders.create(ctx.request.body()).await?; // validated before the method
+
+        ctx.response.status(201).send(order)
+    }
+}
+
+#[derive(RouteSchema)]
+#[response(201, body = Order)] // in OpenAPI, and `send()` keeps only the fields of `Order`
+pub struct StoreOrder {
+    body: NewOrder, // a `#[derive(Validate)]`: every problem of every part comes in one 422
+}
+
+#[middleware(name = "auth")]
+pub struct Authenticate;
+
+impl Middleware for Authenticate {
+    async fn handle(&self, ctx: Context) -> Result<()> {
+        let Some(token) = ctx.request.header("authorization") else {
+            return Err(UnauthorizedException::new("Send a token."));
+        };
+
+        ctx.data.set("token", token.to_string());
+
+        Ok(()) // or `ctx.next().await` to run around the method
+    }
+}
+
+Route::group(|| {
+    Route::get("/orders/:id", OrderController::show).name("orders.show");
+    Route::post("/orders", OrderController::store).rate_limit(RateLimit::per_minute(60));
+    Route::resource::<UserController>("users").except([RouteResourceType::Delete]);
+})
+.prefix("/api")
+.middleware("auth");
+
+// `cargo artisan route:list -v` shows them, with what runs around each one.
+
+// In a test, with the feature `test` of the dev-dependency.
+TestRequest::new()
+    .authorize("Bearer token")
+    .post("/api/orders")
+    .body(json!({ "item": "book" }))
+    .await
+    .assert_status_code(201)
+    .assert_body_contains(json!({ "item": "book" }));
 ```
 
 ### vite (in progress)
@@ -361,11 +432,81 @@ ctx.response.view("index", json!({ "element": element })).await // `{{{ element 
 Config::set("vite.enabled", false)?;
 ```
 
+### core (in progress)
+
+```rust
+use athenna::prelude::*;
+
+// src/main.rs: reads `.env`, starts Tokio, and keeps `src/lib.rs` in the program.
+#[athenna::main]
+async fn main() -> Result<()> {
+    Ignite::new().console().await // `./app serve`, `./app route:list`, and every command
+}
+
+// src/bin/lambda.rs, with the feature `aws-lambda`.
+#[athenna::main]
+async fn main() -> Result<()> {
+    Ignite::new().http_server().aws_lambda().await
+}
+
+// src/routes/http.rs: called once by the boot, in the server, a command or a test.
+#[routes]
+pub fn http() {
+    Route::get("/health", async |ctx: Context| ctx.response.send("ok"));
+}
+
+// The providers boot one at a time, Athenna first, then by name, and shut down in reverse.
+// Ctrl+C or SIGTERM waits for the requests, up to `http.shutdown_timeout`; a second Ctrl+C exits.
+
+// In a test: the routes and the providers of `http`, without listening.
+#[athenna::test(http)]
+async fn the_application_is_up() {
+    TestRequest::new().get("/health").await.assert_status_code(200);
+}
+```
+
+### database (in progress)
+
+```rust
+use athenna::prelude::*;
+
+// In `Cargo.toml`: features = ["postgres"]. `DB_URL`, or `DB_HOST`, `DB_PORT`, ...
+let users = Database::raw("SELECT * FROM users WHERE company_id = ? AND email = ?")
+    .bind(company_id) // values are sent apart from the text; `??` is a quoted name
+    .bind(email)
+    .fetch_all()      // Vec<Record>: `user.get::<String>("name")?`, or `fetch_all_as::<User>()`
+    .await?;
+
+// Every query inside joins it, in the functions it calls too. `Err` rolls back.
+Database::transaction(async || {
+    Database::raw("UPDATE stock SET quantity = quantity - 1 WHERE id = ?").bind(7).execute().await?;
+    Database::after_commit(async || send_the_email().await).await; // only after the commit
+
+    Ok::<(), Exception>(())
+})
+.attempts(3) // again on a deadlock or a conflict of `Serializable`
+.await?;
+
+// In a test, with the feature `test`: each test runs in a transaction that never commits.
+#[athenna::test]
+async fn lists_the_orders() -> Result<()> {
+    Database::raw("SELECT * FROM orders").fetch_all().await?;
+    Database::assert_query_count(1); // catches a query inside a loop
+
+    Ok(())
+}
+
+#[athenna::test(database = copy)] // a copy of the database, where commits are real
+async fn sends_the_invoices() {
+    TestCommand::run("invoices:send").await.assert_succeeded(); // another process sees it
+}
+```
+
 ## Guide
 
 The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.
 
 - Write like the Laravel docs: "You may…", short sections, a colon before each example, tables for lists of methods.
 - The first example of a page shows `use athenna::prelude::*;`, the next ones hide it with `# `.
-- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(` or `Server::terminate(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
+- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
 - Only neutral names in examples: Ana, Lima, example.com.
