@@ -367,3 +367,45 @@ async fn production_warns_about_a_remote_connection_without_tls() {
 
     assert!(events.take().is_empty());
 }
+
+#[tokio::test]
+async fn use_write_connection_reads_one_query_from_the_primary_without_sticking() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let table = table("name text").await;
+
+    athenna_database::__private::sticky(async {
+        assert_eq!(answered().await, "athenna-read");
+
+        let forced: String = Database::raw("SELECT current_setting('application_name')")
+            .use_write_connection()
+            .scalar()
+            .await
+            .unwrap();
+
+        assert_eq!(forced, "athenna");
+
+        // Reads on the primary change nothing, so the next read goes to a replica again.
+        assert!(Database::has_table(&table).await.unwrap());
+        assert_eq!(answered().await, "athenna-read");
+
+        insert(&table).execute().await.unwrap();
+        assert_eq!(answered().await, "athenna");
+    })
+    .await;
+
+    // A write that returns its rows sticks too.
+    athenna_database::__private::sticky(async {
+        Database::raw(RawSql::unchecked(format!(
+            "INSERT INTO {table} (name) VALUES ('Lima') RETURNING name"
+        )))
+        .fetch_one()
+        .await
+        .unwrap();
+
+        assert_eq!(answered().await, "athenna");
+    })
+    .await;
+
+    common::drop(&table).await;
+}

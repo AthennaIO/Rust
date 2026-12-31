@@ -472,7 +472,7 @@ impl Connection {
     }
 
     /// The statement of a helper of the driver.
-    fn helper(&self, helper: Helper) -> Result<Statement, DatabaseError> {
+    pub(crate) fn helper(&self, helper: Helper) -> Result<Statement, DatabaseError> {
         self.driver
             .helper(helper)
             .map(Statement::on_primary)
@@ -597,7 +597,11 @@ impl Connection {
                     self.driver.read(statement).await
                 }
                 Ok(None) => {
-                    self.wrote();
+                    // A read on the primary, as `use_write_connection()`, changed nothing.
+                    if !crate::sql::is_read(statement.sql()) {
+                        self.wrote();
+                    }
+
                     self.driver.fetch(statement).await
                 }
                 Err(error) => Err(error),

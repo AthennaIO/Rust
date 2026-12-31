@@ -132,15 +132,32 @@ and everything else goes to the primary:
 - a `SELECT` that locks, as `FOR UPDATE`, that writes, as `INTO`, or that calls `nextval()`,
   `setval()`, `set_config()` or an advisory lock;
 - every query of a transaction;
-- the functions that inspect the database, as `has_table()`.
+- the functions that inspect the database, as `has_table()`;
+- a query with `use_write_connection()`.
+
+A replica gets a write a moment after the primary. So after a write or a transaction, the
+reads of the same request, or command, stay on the primary, which already has it. A new
+request starts on the replicas again. `.sticky(false)` turns that off, when your reads may
+lag. A task of `tokio::spawn` starts without the writes of its request, so its reads go to
+the replicas.
+
+To read one query from the primary, as a row that another request has just written, you
+may call `use_write_connection()`. The next reads go to the replicas as before:
+
+```rust no_run
+# use athenna::prelude::*;
+# async fn example() -> Result<()> {
+let order = Database::raw("SELECT * FROM orders WHERE id = ?")
+    .bind(7)
+    .use_write_connection()
+    .fetch_one()
+    .await?;
+# Ok(())
+# }
+```
 
 A `SELECT` that calls a function of your own that writes fails on a replica, which only
-reads: run it in a transaction, which always goes to the primary.
-
-A replica gets a write a moment after the primary. So after a query that goes to the
-primary, as a write or a transaction, the reads of the same request, or command, stay on
-the primary, which already has it. A new request starts on the replicas again. `.sticky(false)` turns that off, when your reads may lag. A task of
-`tokio::spawn` starts without the writes of its request, so its reads go to the replicas.
+reads: run it in a transaction, which goes to the primary and keeps the next reads there.
 
 When a replica does not connect, its reads go to another replica, or to the primary when
 there is none, and Athenna leaves it out for 30 seconds, with a warning in the log. The
@@ -294,7 +311,8 @@ fail, run it in a [nested transaction](#nested-transactions).
 ### Manually Using Transactions
 
 `Database::start_transaction()` gives a transaction you commit or roll back yourself. Run its
-queries with its own `raw()`. When it is dropped without a commit, it rolls back:
+queries with its own `raw()`, and change the schema with its `truncate()` and `drop_table()`,
+which a rollback undoes too. When it is dropped without a commit, it rolls back:
 
 ```rust no_run
 # use athenna::prelude::*;
@@ -302,6 +320,7 @@ queries with its own `raw()`. When it is dropped without a commit, it rolls back
 let trx = Database::start_transaction().await?;
 
 trx.raw("UPDATE stock SET quantity = quantity - 1 WHERE id = ?").bind(7).execute().await?;
+trx.truncate("stock_reservations").await?;
 trx.commit().await?;
 # Ok(())
 # }

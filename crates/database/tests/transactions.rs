@@ -659,3 +659,36 @@ async fn a_failure_undone_by_the_function_itself_lets_the_transaction_commit() {
 
     drop(&table).await;
 }
+
+#[tokio::test]
+async fn truncate_and_drop_table_of_a_transaction_are_undone_by_its_rollback() {
+    setup();
+
+    let table = table("name text").await;
+    let insert = RawSql::unchecked(format!("INSERT INTO {table} (name) VALUES ('Ana')"));
+
+    Database::raw(insert).execute().await.unwrap();
+
+    let trx = Database::start_transaction().await.unwrap();
+
+    trx.truncate(&table).await.unwrap();
+    trx.drop_table(&table).await.unwrap();
+    assert!(trx.drop_table(&table).await.is_ok());
+    trx.rollback().await.unwrap();
+
+    assert_eq!(count(&table).await, 1);
+
+    let trx = Database::start_transaction().await.unwrap();
+
+    trx.truncate(&table).await.unwrap();
+    trx.commit().await.unwrap();
+
+    assert_eq!(count(&table).await, 0);
+
+    let trx = Database::start_transaction().await.unwrap();
+
+    trx.drop_table(&table).await.unwrap();
+    trx.commit().await.unwrap();
+
+    assert!(!Database::has_table(&table).await.unwrap());
+}

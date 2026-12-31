@@ -113,7 +113,7 @@ use std::time::Duration;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::driver::DynSession;
-use crate::{Connection, DatabaseError, Record, Statement};
+use crate::{Connection, DatabaseError, Helper, Record, Statement};
 
 /// A function of `after_commit`, kept until the commit.
 type Callback = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
@@ -763,6 +763,64 @@ impl Transaction {
             crate::raw::Target::Transaction(self.connection.clone(), self.scope.clone()),
             sql.into(),
         )
+    }
+
+    /// Remove every row of the table, inside the transaction: in PostgreSQL, a rollback
+    /// brings them back.
+    ///
+    /// # Errors
+    ///
+    /// The error of the database, as a table that does not exist.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::Database;
+    ///
+    /// # async fn example() -> Result<(), athenna_database::DatabaseError> {
+    /// let trx = Database::start_transaction().await?;
+    ///
+    /// trx.truncate("sessions").await?;
+    /// trx.commit().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn truncate(&self, table: &str) -> Result<(), DatabaseError> {
+        self.run(Helper::Truncate(table.into())).await
+    }
+
+    /// Remove the table, when it exists, inside the transaction: in PostgreSQL, a rollback
+    /// brings it back.
+    ///
+    /// # Errors
+    ///
+    /// The error of the database, as a table that other tables point to.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::Database;
+    ///
+    /// # async fn example() -> Result<(), athenna_database::DatabaseError> {
+    /// let trx = Database::start_transaction().await?;
+    ///
+    /// trx.drop_table("old_orders").await?;
+    /// trx.commit().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn drop_table(&self, table: &str) -> Result<(), DatabaseError> {
+        self.run(Helper::DropTable(table.into())).await
+    }
+
+    /// Run a statement of the driver that changes the schema, inside the transaction.
+    async fn run(&self, helper: Helper) -> Result<(), DatabaseError> {
+        let statement = self.connection.helper(helper)?;
+
+        self.connection
+            .execute_in(&self.scope, statement)
+            .await
+            .map(|_| ())
     }
 
     /// The connection of the transaction.

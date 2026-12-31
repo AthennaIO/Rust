@@ -97,6 +97,7 @@ pub struct Raw {
     values: Vec<Value>,
     error: Option<DatabaseError>,
     place: &'static Location<'static>,
+    primary: bool,
 }
 
 impl fmt::Debug for Raw {
@@ -120,6 +121,7 @@ impl Raw {
             values: Vec::new(),
             error: None,
             place: Location::caller(),
+            primary: false,
         }
     }
 
@@ -158,15 +160,43 @@ impl Raw {
     }
 
     /// The statement and where it runs, or the first error of `bind()`.
+    /// Read this query from the primary, even when the connection has replicas: for a row
+    /// that another request has just written, which a replica may not have yet. The next
+    /// reads go to the replicas as before. Without replicas, or inside a transaction, it
+    /// changes nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::Database;
+    ///
+    /// # async fn example() -> Result<(), athenna_database::DatabaseError> {
+    /// let order = Database::raw("SELECT * FROM orders WHERE id = ?")
+    ///     .bind(7)
+    ///     .use_write_connection()
+    ///     .fetch_one()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn use_write_connection(mut self) -> Self {
+        self.primary = true;
+        self
+    }
+
     fn parts(self) -> Result<(Target, Statement), DatabaseError> {
         if let Some(error) = self.error {
             return Err(error);
         }
 
-        Ok((
-            self.target,
-            Statement::new(self.sql.0, self.values).at(self.place),
-        ))
+        let statement = Statement::new(self.sql.0, self.values).at(self.place);
+        let statement = if self.primary {
+            statement.on_primary()
+        } else {
+            statement
+        };
+
+        Ok((self.target, statement))
     }
 
     /// Every row of the result.
