@@ -18,7 +18,7 @@ use athenna_config::{Config, Section};
 use athenna_logger::{Log, RequestLog};
 use bytes::Bytes;
 use futures_util::FutureExt;
-use http::header::CONTENT_TYPE;
+use http::header::{CONTENT_TYPE, Entry};
 use http::{HeaderMap, Method};
 use http_body_util::{BodyExt, Full};
 use smallvec::SmallVec;
@@ -35,11 +35,11 @@ use crate::cors::CorsRequest;
 use crate::exception_handler::{self, internal};
 use crate::exceptions::{BadRequestException, HttpException, ServiceUnavailableException};
 use crate::handler::Endpoint;
-use crate::helmet::{self, Helmet};
+use crate::helmet::{self, CspNonce, Helmet};
 use crate::middleware::{AnyInterceptor, AnyMiddleware, AnyTerminator};
 use crate::rate_limit::{self, RateLimit};
 use crate::request::{Headers, Params, Received, Request, RequestParts, Scope, not_found};
-use crate::response::{Guarded, HttpBody, Response, Sent};
+use crate::response::{Guarded, HttpBody, Response, Sent, Taken};
 use crate::router::{self, Compiled, Limits, Matched, Table, path::Miss};
 use crate::schema::Untyped;
 use crate::session::Session;
@@ -96,15 +96,31 @@ enum Stage {
     Static(Arc<StaticFile>),
 }
 
+/// The configuration as a request read it.
+#[derive(Clone)]
+struct Settings {
+    config: Section<HttpConfig>,
+    /// The version of the configuration before it was read, so a change after it is seen.
+    version: u64,
+}
+
+impl Settings {
+    fn read() -> Self {
+        Self {
+            version: athenna_config::__private::version(),
+            config: Config::get::<HttpConfig>(),
+        }
+    }
+}
+
 /// A request with its route and its body, ready to run.
 struct Prepared {
     ctx: Context,
     table: Option<Arc<Table>>,
     route: Option<Arc<Compiled>>,
     stage: Stage,
-    /// `http.timeout`.
-    timeout: Option<Duration>,
     only_head: bool,
+    settings: Settings,
 }
 
 /// Answer a request. It never fails: an error becomes the answer of the handler of
@@ -124,16 +140,17 @@ where
 {
     let (mut head, body) = request.into_parts();
     // Read once, as each read costs a little. The code of the project may change it, so what
-    // comes after the method reads it again.
-    let config = Config::get::<HttpConfig>();
+    // comes after the method reads it again when it is another version.
+    let settings = Settings::read();
+    let config = &settings.config;
     let origin = trust::resolve(
-        &config,
+        config,
         &mut head.headers,
         head.uri.authority().map(http::uri::Authority::as_str),
         connection,
     );
     let cors = CorsRequest::read(&config.cors, &head.method, &head.uri, &head.headers);
-    let begun = begin(&config, head, connection, origin, cors.is_preflight());
+    let begun = begin(&settings, head, connection, origin, cors.is_preflight());
     let parts = &begun.ctx.request.parts;
     let id = parts.id.clone();
     let span = tracing::info_span!(
@@ -144,16 +161,11 @@ where
         route = parts.route.as_ref().map(|route| route.url.as_str()),
     );
 
-    // One entrance in the span for the whole request, as each one costs a little.
-    let answer = async move {
-        let prepared = prepare(&config, begun, body).await;
-        let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
-
-        // After a write, the reads of this request stay on the primary database.
-        #[cfg(feature = "database")]
-        let work = athenna_database::__private::sticky(work);
-
-        Whole(Some(Box::pin(AssertUnwindSafe(work).catch_unwind()))).await
+    let answer = match ready(&settings, begun, &body) {
+        Step::Ready(prepared) => Answering::Now(whole(prepared)),
+        Step::Waits(begun) => Answering::Later(Box::pin(async move {
+            whole(prepare(settings, begun, body).await).await
+        })),
     };
 
     answer.instrument(span).map(move |answer| {
@@ -162,13 +174,44 @@ where
             let config = Config::get::<HttpConfig>();
 
             helmet::write(response.headers_mut(), &config.helmet, None, None);
-            write_id(response.headers_mut(), &config, id.as_str());
+            write_id(response.headers_mut(), &config, id.as_bytes());
             response
         });
 
         cors.write(response.headers_mut());
         response
     })
+}
+
+/// The answer of a request that is ready, or of one that waits for something first, as its
+/// body. Each connection keeps one, so what is big is behind a pointer.
+enum Answering<F: Future<Output: Send> + Send + 'static> {
+    Now(Whole<F>),
+    Later(Pin<Box<dyn Future<Output = F::Output> + Send>>),
+}
+
+impl<F: Future<Output: Send> + Send + 'static> Future for Answering<F> {
+    type Output = F::Output;
+
+    fn poll(self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<F::Output> {
+        match self.get_mut() {
+            Self::Now(whole) => Pin::new(whole).poll(context),
+            Self::Later(answer) => answer.as_mut().poll(context),
+        }
+    }
+}
+
+/// Everything after the body, which runs to its end.
+fn whole(
+    prepared: Prepared,
+) -> Whole<impl Future<Output = std::thread::Result<http::Response<HttpBody>>> + Send + 'static> {
+    let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
+
+    // After a write, the reads of this request stay on the primary database.
+    #[cfg(feature = "database")]
+    let work = athenna_database::__private::sticky(work);
+
+    Whole(Some(Box::pin(AssertUnwindSafe(work).catch_unwind())))
 }
 
 /// A future that always runs to its end: dropped before it, as when the client goes away,
@@ -210,10 +253,10 @@ fn secure(
     headers: &mut HeaderMap,
     section: &Section<HttpConfig>,
     response: &Response,
+    (own, nonce): (Option<Helmet>, Option<CspNonce>),
     route: Option<&Helmet>,
 ) {
     let config = &section.helmet;
-    let (own, nonce) = response.security();
 
     // The nonces of `http.helmet` are of the pages.
     let nonces = |helmet: Option<&Helmet>| {
@@ -243,13 +286,13 @@ fn secure(
 }
 
 /// Write the id of the request, which every answer has, an error too.
-fn write_id(headers: &mut HeaderMap, config: &HttpConfig, id: &str) {
+fn write_id(headers: &mut HeaderMap, config: &HttpConfig, id: &[u8]) {
     if config.request_id.echo
         && let Some(name) = id_header(&config.request_id.header)
-        && !headers.contains_key(&name)
-        && let Ok(id) = http::HeaderValue::from_str(id)
+        && let Ok(Entry::Vacant(place)) = headers.try_entry(name)
+        && let Ok(id) = http::HeaderValue::from_bytes(id)
     {
-        headers.insert(name, id);
+        place.insert(id);
     }
 }
 
@@ -288,12 +331,13 @@ struct Begun {
 /// Find the route of a request. It waits for nothing, so what it uses does not stay in the
 /// future of the request.
 fn begin(
-    config: &HttpConfig,
+    settings: &Settings,
     head: http::request::Parts,
     connection: Connection,
     origin: Origin,
     preflight: bool,
 ) -> Begun {
+    let config: &HttpConfig = &settings.config;
     #[cfg(feature = "testing")]
     let session = Session::seeded(
         head.extensions
@@ -324,7 +368,7 @@ fn begin(
         session: session.clone(),
         write_only: OnceLock::new(),
     };
-    let (table, found) = if !trust::host_allowed(config, &parts.host) {
+    let (table, found) = if !trust::host_allowed(config, settings.version, parts.host.as_str()) {
         (
             None,
             Lookup::Failed(BadRequestException::new(
@@ -348,13 +392,21 @@ fn begin(
         }
     };
 
+    let parts = Arc::new(parts);
+    // What may still find another route makes its own, so nobody else has the parts yet.
+    let response = if matches!(found, Lookup::Missing) {
+        Response::new()
+    } else {
+        response_of(&parts, table.as_deref())
+    };
+
     Begun {
         ctx: Context {
             request: Request {
-                parts: Arc::new(parts),
+                parts,
                 schema: UNTYPED.with(Arc::clone),
             },
-            response: Response::new(),
+            response,
             data: Data::default(),
             session,
             next: Next::default(),
@@ -362,6 +414,18 @@ fn begin(
         table,
         found,
     }
+}
+
+/// The answer of a request that has its route, or none.
+fn response_of(parts: &Arc<RequestParts>, table: Option<&Table>) -> Response {
+    let request = Some(Arc::clone(parts));
+    let Some(route) = &parts.route else {
+        return Response::of(request, None, false);
+    };
+    let intercepted = !route.interceptors.is_empty()
+        || table.is_some_and(|table| !table.globals.interceptors.is_empty());
+
+    Response::of(request, route.answers.clone(), intercepted)
 }
 
 /// What answers a path without a route: a file of `public/`, then one of a disk with a
@@ -401,8 +465,41 @@ async fn without_route(config: &HttpConfig, ctx: &mut Context, table: Option<&Ta
     }
 }
 
+/// What a request with its route does next.
+enum Step {
+    Ready(Prepared),
+    Waits(Begun),
+}
+
+/// The request when it has nothing to wait for, as most `GET`: its route has no limit to count
+/// and it has no body. The others come back for [`prepare`].
+fn ready<B: http_body::Body>(settings: &Settings, begun: Begun, body: &B) -> Step {
+    let is_ready = matches!(
+        &begun.found,
+        Lookup::Found {
+            limits,
+            rate_limited: false,
+            ..
+        } if !limits.stream
+    ) && body.is_end_stream()
+        && !rate_limit::is_global(&settings.config)
+        && !is_multipart(&begun.ctx.request.parts.headers.map);
+
+    match begun.found {
+        Lookup::Found { route, .. } if is_ready => Step::Ready(Prepared {
+            only_head: begun.ctx.request.parts.method == Method::HEAD,
+            ctx: begun.ctx,
+            table: begun.table,
+            route: Some(route),
+            stage: Stage::Ready,
+            settings: settings.clone(),
+        }),
+        found => Step::Waits(Begun { found, ..begun }),
+    }
+}
+
 /// Count the request and read its body.
-async fn prepare<B>(config: &HttpConfig, begun: Begun, body: B) -> Prepared
+async fn prepare<B>(settings: Settings, begun: Begun, body: B) -> Prepared
 where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
@@ -412,6 +509,7 @@ where
         table,
         mut found,
     } = begun;
+    let config: &HttpConfig = &settings.config;
     let body_limit = config.body_limit;
     let upload_limit = config.uploads.limit;
     let body_timeout = config.body_timeout;
@@ -419,9 +517,8 @@ where
 
     if matches!(found, Lookup::Missing) {
         found = Box::pin(without_route(config, &mut ctx, table.as_deref())).await;
+        ctx.response = response_of(&ctx.request.parts, table.as_deref());
     }
-
-    ctx.response.use_request(Arc::clone(&ctx.request.parts));
 
     // The limit of `http.rate_limit`, or the ones of the route that need no closure,
     // count the request before its body is read, so a client past them costs nothing more.
@@ -494,10 +591,13 @@ where
 
                     Box::pin(read_form(body, headers, limit, body_timeout, &form)).await
                 }
+                // Most requests have no body, as a `GET`. Reading one is in a box, so the
+                // others have no room for it in their future, which each connection keeps.
+                None if body.is_end_stream() => Ok(None),
                 None => {
                     let limit = limits.body.unwrap_or(body_limit);
 
-                    read_body(body, headers, limit, body_timeout).await
+                    Box::pin(read_body(body, headers, limit, body_timeout)).await
                 }
             };
             let stage = match read {
@@ -521,8 +621,8 @@ where
         table,
         route,
         stage,
-        timeout: config.timeout,
         only_head,
+        settings,
     }
 }
 
@@ -678,18 +778,14 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
         table,
         route,
         stage,
-        timeout,
         only_head,
+        settings: Settings {
+            mut config,
+            version,
+        },
     } = prepared;
     let globals = table.as_deref().map(|table| &table.globals);
     let compiled = route.as_deref();
-    if let Some(route) = compiled {
-        let intercepted = !route.interceptors.is_empty()
-            || globals.is_some_and(|known| !known.interceptors.is_empty());
-
-        ctx.response.use_answers(route.answers.clone(), intercepted);
-    }
-
     let global_middlewares = globals
         .map(|known| known.middlewares.as_slice())
         .unwrap_or_default();
@@ -706,9 +802,16 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
 
     let timeout = compiled
         .and_then(|route| route.limits.timeout)
-        .unwrap_or(timeout);
+        .unwrap_or(config.timeout);
 
     match stage {
+        Stage::Ready
+            if let Some(route) = compiled
+                && global_middlewares.is_empty()
+                && route_middlewares.is_empty() =>
+        {
+            run_within(run_method(&*route.endpoint, &ctx), &ctx, timeout).await;
+        }
         Stage::Ready => {
             let chain = Chain {
                 middlewares: global_middlewares
@@ -721,7 +824,7 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
                 }),
             };
 
-            run_within(chain, &ctx, timeout).await;
+            run_within(run(chain, &ctx), &ctx, timeout).await;
         }
         Stage::NoRoute(error) => {
             let chain = Chain {
@@ -729,7 +832,7 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
                 end: End::Missing(error),
             };
 
-            run_within(chain, &ctx, timeout).await;
+            run_within(run(chain, &ctx), &ctx, timeout).await;
         }
         Stage::Static(file) => {
             let chain = Chain {
@@ -737,7 +840,7 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
                 end: End::Static(file),
             };
 
-            run_within(chain, &ctx, timeout).await;
+            run_within(run(chain, &ctx), &ctx, timeout).await;
         }
         Stage::Failed(error) => fail(&ctx, error).await,
         Stage::Preflight => {
@@ -778,11 +881,16 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
         )
         .cloned()
         .collect();
+
+    // The method, or another task, may have changed it.
+    if athenna_config::__private::version() != version {
+        config = Config::get::<HttpConfig>();
+    }
+
     // Only a terminator and the log read the headers after the answer.
-    let config = Config::get::<HttpConfig>();
     let pending = !terminators.is_empty() || log_channel(&config, &ctx).is_some();
-    let response = match ctx.response.take(only_head, pending, &ctx) {
-        Ok(response) => response,
+    let taken = match ctx.response.take(only_head, pending, &ctx) {
+        Ok(taken) => taken,
         Err(problem) => {
             // The answer cannot be sent as it is, so the handler writes another one.
             ctx.response.reset();
@@ -790,7 +898,11 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
 
             ctx.response
                 .take(only_head, pending, &ctx)
-                .unwrap_or_else(|_| plain_internal().map(Sent::Boxed))
+                .unwrap_or_else(|_| Taken {
+                    response: plain_internal().map(Sent::Boxed),
+                    helmet: None,
+                    nonce: None,
+                })
         }
     };
     #[cfg(feature = "testing")]
@@ -803,20 +915,22 @@ async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
         #[cfg(feature = "testing")]
         done,
     };
-    let (mut head, body) = response.into_parts();
+    let (mut head, body) = taken.response.into_parts();
 
-    // Before the headers of security, which make room for the ones here once.
-    write_id(
-        &mut head.headers,
-        &config,
-        after.ctx.request.parts.id.as_str(),
-    );
-    secure(
-        &mut head.headers,
-        &config,
-        &ctx_response,
-        compiled.and_then(|route| route.helmet.as_ref()),
-    );
+    let id = after.ctx.request.parts.id.as_bytes();
+    let helmet = compiled.and_then(|route| route.helmet.as_ref());
+    let is_default = taken.helmet.is_none() && taken.nonce.is_none() && helmet.is_none();
+
+    if !(is_default && helmet::write_json(&mut head.headers, &config, id)) {
+        write_id(&mut head.headers, &config, id);
+        secure(
+            &mut head.headers,
+            &config,
+            &ctx_response,
+            (taken.helmet, taken.nonce),
+            helmet,
+        );
+    }
 
     #[cfg(feature = "testing")]
     let head = {
@@ -883,6 +997,18 @@ impl Link {
     }
 }
 
+/// Run a method without a middleware before it.
+async fn run_method(endpoint: &dyn Endpoint, ctx: &Context) {
+    let called = caught(endpoint.call(ctx.with_next(Next::default()))).await;
+
+    // A body that the method did not read goes away now.
+    ctx.request.release_stream();
+
+    if let Err(error) = called {
+        fail(ctx, error).await;
+    }
+}
+
 /// Run the middlewares and the method. An error or a panic becomes the answer of the
 /// handler of errors, and a middleware that fails or answers stops the request.
 async fn run(chain: Chain, ctx: &Context) {
@@ -895,12 +1021,12 @@ async fn run(chain: Chain, ctx: &Context) {
 
 /// Run the middlewares and the method within the time of the route. A slower request
 /// stops where it is waiting, and answers 503, unless it already answered.
-async fn run_within(chain: Chain, ctx: &Context, timeout: Option<Duration>) {
+async fn run_within(work: impl Future<Output = ()>, ctx: &Context, timeout: Option<Duration>) {
     let Some(timeout) = timeout else {
-        return run(chain, ctx).await;
+        return work.await;
     };
 
-    let mut work = pin!(run(chain, ctx));
+    let mut work = pin!(work);
 
     // Most methods answer without waiting for anything, and a timer costs more than them.
     if poll_fn(|context| Poll::Ready(work.as_mut().poll(context)))
@@ -952,32 +1078,24 @@ fn run_from(chain: Arc<Chain>, from: usize, ctx: Context) -> BoxFuture<'static, 
             }
         }
 
-        finish_chain(&chain.end, &ctx).await;
+        if !ctx.response.sent() {
+            finish_chain(&chain.end, &ctx).await;
+        }
     })
 }
 
-/// Run what comes after the middlewares, unless one of them answered.
+/// Run what comes after the middlewares, when none of them answered.
 async fn finish_chain(end: &End, ctx: &Context) {
-    if ctx.response.sent() {
-        return;
-    }
-
-    let method = ctx.with_next(Next::default());
-
     match end {
-        End::Method(endpoint) => {
-            let called = caught(endpoint.call(method)).await;
-
-            // A body that the method did not read goes away now.
-            ctx.request.release_stream();
-
-            if let Err(error) = called {
-                fail(ctx, error).await;
-            }
-        }
+        End::Method(endpoint) => run_method(&**endpoint, ctx).await,
         End::Missing(error) => fail(ctx, error.clone()).await,
         End::Static(file) => {
-            if let Err(error) = caught(Box::pin(static_files::serve(&method, file))).await {
+            if let Err(error) = caught(Box::pin(static_files::serve(
+                &ctx.with_next(Next::default()),
+                file,
+            )))
+            .await
+            {
                 fail(ctx, error).await;
             }
         }

@@ -26,7 +26,7 @@ use crate::answers::Answers;
 use crate::cookie::Cookie;
 use crate::dispatch::After;
 use crate::exceptions::NotFoundException;
-use crate::helmet::{CspNonce, Helmet};
+use crate::helmet::{CspNonce, Helmet, JSON};
 use crate::request::RequestParts;
 use crate::session::Session;
 
@@ -84,7 +84,6 @@ struct State {
     request: Option<Arc<RequestParts>>,
 }
 
-const JSON: &str = "application/json; charset=utf-8";
 const TEXT: &str = "text/plain; charset=utf-8";
 const HTML: &str = "text/html; charset=utf-8";
 
@@ -152,6 +151,19 @@ impl Debug for Response {
 
 impl Response {
     pub(crate) fn new() -> Self {
+        Self::of(None, None, false)
+    }
+
+    /// An answer with what it needs of its request: the session, for the views, and the
+    /// origin and the `Referer`, for `redirect_back()`.
+    ///
+    /// `send()` parses the body with the schemas of `answers`. They, and an interceptor, read
+    /// the value of the body, as `by_value`.
+    pub(crate) fn of(
+        request: Option<Arc<RequestParts>>,
+        answers: Option<Arc<Answers>>,
+        by_value: bool,
+    ) -> Self {
         Self {
             state: Arc::new(Mutex::new(State {
                 status: StatusCode::OK,
@@ -163,11 +175,11 @@ impl Response {
                 sent: false,
                 left: false,
                 finished: None,
-                by_value: false,
-                answers: None,
+                by_value: by_value || answers.is_some(),
+                answers,
                 helmet: None,
                 nonce: None,
-                request: None,
+                request,
             })),
             started: Instant::now(),
         }
@@ -550,13 +562,6 @@ impl Response {
             .clone()
     }
 
-    /// The headers of security of this answer, and its nonces when they were asked for.
-    pub(crate) fn security(&self) -> (Option<Helmet>, Option<CspNonce>) {
-        let state = self.lock();
-
-        (state.helmet.clone(), state.nonce.clone())
-    }
-
     /// Tell if a header is written, without a difference of case in its name.
     ///
     /// # Examples
@@ -825,12 +830,6 @@ impl Response {
         self.html(html)
     }
 
-    /// Give the answer what it needs of its request: the session, for the views, and the
-    /// origin and the `Referer`, for `redirect_back()`.
-    pub(crate) fn use_request(&self, request: Arc<RequestParts>) {
-        self.lock().request = Some(request);
-    }
-
     /// The session of the request.
     fn session(&self) -> Option<Session> {
         self.lock()
@@ -910,15 +909,6 @@ impl Response {
         };
 
         answers.parse(status, &data).unwrap_or(data)
-    }
-
-    /// Parse the bodies of `send()` with the schemas of the answers of the route.
-    /// An interceptor reads the value of the body too, as `by_value`.
-    pub(crate) fn use_answers(&self, answers: Option<Arc<Answers>>, by_value: bool) {
-        let mut state = self.lock();
-
-        state.by_value = by_value || answers.is_some();
-        state.answers = answers;
     }
 
     /// Answer with the JSON of `send()`. `null` has no body, and a text is sent as it is.
@@ -1091,7 +1081,7 @@ impl Response {
         head: bool,
         keep_headers: bool,
         ctx: &crate::context::Context,
-    ) -> Result<http::Response<Sent>> {
+    ) -> Result<Taken> {
         let mut state = self.lock();
 
         if let Some(problem) = state.problem.take() {
@@ -1134,12 +1124,25 @@ impl Response {
         };
         state.left = true;
 
-        Ok(response)
+        Ok(Taken {
+            response,
+            helmet: state.helmet.clone(),
+            nonce: state.nonce.clone(),
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// An answer that leaves for the client.
+pub(crate) struct Taken {
+    pub(crate) response: http::Response<Sent>,
+    /// Its own headers of security, over the ones of the route.
+    pub(crate) helmet: Option<Helmet>,
+    /// Its nonces, when they were asked for.
+    pub(crate) nonce: Option<CspNonce>,
 }
 
 /// The body of an answer: the bytes, as most answers, or anything else in a box.

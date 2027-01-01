@@ -6,8 +6,8 @@ use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use athenna_config::{App, Config};
-use http::HeaderMap;
 use http::header::HOST;
+use http::{HeaderMap, HeaderValue};
 
 use crate::config::HttpConfig;
 use crate::dispatch::Connection;
@@ -18,21 +18,49 @@ const FORWARDED: &str = "x-forwarded-";
 /// The longest id of a request that a trusted proxy may send.
 const MAX_ID_LENGTH: usize = 128;
 
+/// The text of a UUID. At the start of a word, where checking that it is text is faster.
+#[derive(Clone)]
+#[repr(align(8))]
+pub(crate) struct Text([u8; 36]);
+
 /// The id of a request.
 #[derive(Clone)]
 pub(crate) enum Id {
     /// A UUID, kept in its place, because every request has one.
-    Own([u8; 36]),
+    Own(Text),
     /// The one that a trusted proxy sent.
     Given(Arc<str>),
 }
 
 impl Id {
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Own(text) => &text.0,
+            Self::Given(id) => id.as_bytes(),
+        }
+    }
+
     pub(crate) fn as_str(&self) -> &str {
         match self {
             // A UUID is always text.
-            Self::Own(text) => std::str::from_utf8(text).unwrap_or_default(),
+            Self::Own(text) => std::str::from_utf8(&text.0).unwrap_or_default(),
             Self::Given(id) => id,
+        }
+    }
+}
+
+/// The host and the port of a request, as `example.com:8080`.
+pub(crate) enum Host {
+    /// The header `Host`, without a copy of it. It was read as text before.
+    Header(HeaderValue),
+    Text(String),
+}
+
+impl Host {
+    pub(crate) fn as_str(&self) -> &str {
+        match self {
+            Self::Header(value) => value.to_str().unwrap_or_default(),
+            Self::Text(text) => text,
         }
     }
 }
@@ -44,8 +72,7 @@ pub(crate) struct Origin {
     pub(crate) client: Option<IpAddr>,
     /// The request came with `https`, to the server or to a trusted proxy.
     pub(crate) secure: bool,
-    /// The host and the port, as `example.com:8080`.
-    pub(crate) host: String,
+    pub(crate) host: Host,
     /// The id of the request.
     pub(crate) id: Id,
 }
@@ -205,17 +232,21 @@ pub(crate) fn resolve(
     let host = is_forwarded
         .then(|| forwarded_host(headers))
         .flatten()
+        .map(Host::Text)
         .or_else(|| {
             headers
                 .get(HOST)
-                .and_then(|value| value.to_str().ok())
-                .map(ToString::to_string)
+                .filter(|value| value.to_str().is_ok())
+                .cloned()
+                .map(Host::Header)
         })
-        .or_else(|| authority.map(ToString::to_string))
+        .or_else(|| authority.map(|host| Host::Text(host.to_string())))
         .unwrap_or_else(|| {
-            connection
-                .local
-                .map_or_else(|| "localhost".to_string(), |local| local.to_string())
+            Host::Text(
+                connection
+                    .local
+                    .map_or_else(|| "localhost".to_string(), |local| local.to_string()),
+            )
         });
     let request_id = &config.request_id;
     let id = (trusted && request_id.use_header)
@@ -225,9 +256,9 @@ pub(crate) fn resolve(
         .filter(|id| valid_id(id))
         .map_or_else(
             || {
-                let mut text = [0; 36];
+                let mut text = Text([0; 36]);
 
-                uuid::Uuid::new_v4().hyphenated().encode_lower(&mut text);
+                uuid::Uuid::new_v4().hyphenated().encode_lower(&mut text.0);
 
                 Id::Own(text)
             },
@@ -338,12 +369,42 @@ fn valid_id(id: &str) -> bool {
 thread_local! {
     /// The last `APP_URL` and its host, so each request does not read the same URL again.
     static OWN: RefCell<(String, Option<String>)> = const { RefCell::new((String::new(), None)) };
+
+    /// The last host that was allowed, with the version of the configuration that allowed it.
+    /// Most requests ask for the same one.
+    static LAST_ALLOWED: RefCell<Option<(u64, String)>> = const { RefCell::new(None) };
 }
+
+/// The longest host that is kept, as a name of DNS with a port.
+const MAX_HOST: usize = 262;
 
 /// Tell if the application answers a host, as `example.com`. Outside the environments
 /// `local`, `development` and `test`, only the hosts of `http.trusted_hosts` are answered,
 /// or, without it, the host of `APP_URL` and its subdomains.
-pub(crate) fn host_allowed(config: &HttpConfig, host: &str) -> bool {
+///
+/// `version` is the one of the configuration before `config` was read, so a change after it
+/// makes the last answer old.
+pub(crate) fn host_allowed(config: &HttpConfig, version: u64, host: &str) -> bool {
+    LAST_ALLOWED.with_borrow_mut(|last| {
+        if let Some((known, allowed)) = last
+            && *known == version
+            && allowed == host
+        {
+            return true;
+        }
+
+        let allowed = reads_allowed(config, host);
+
+        if allowed && host.len() <= MAX_HOST {
+            *last = Some((version, host.to_string()));
+        }
+
+        allowed
+    })
+}
+
+/// Read the configuration to tell if the application answers a host.
+fn reads_allowed(config: &HttpConfig, host: &str) -> bool {
     let app = Config::get::<App>();
     let environment = &app.environment;
 

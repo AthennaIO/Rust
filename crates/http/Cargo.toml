@@ -83,7 +83,7 @@ athenna-database = { workspace = true }
 athenna-http = { path = ".", features = ["validator", "testing", "swagger", "yaml", "artisan", "database"] }
 athenna-ioc = { workspace = true }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "io-util", "test-util"] }
 tracing-subscriber.workspace = true
 
 [lints]

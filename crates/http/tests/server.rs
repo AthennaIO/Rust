@@ -253,6 +253,68 @@ async fn a_method_finishes_when_the_client_goes_away() {
     Server::close().await;
 }
 
+struct Held;
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        FINISHED.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_with_nothing_to_send_knows_that_the_client_went_away() {
+    Route::get("/events", async |ctx: Context| {
+        ctx.response
+            .stream(async |stream| {
+                // The closure stops where it waits, so only what it holds sees the end.
+                let _held = Held;
+
+                stream.send("first").await?;
+                stream.closed().await;
+
+                Ok(())
+            })
+            .await
+    });
+
+    let port = listen().await;
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+
+    stream
+        .write_all(b"GET /events HTTP/1.1\r\nHost: a\r\n\r\n")
+        .await
+        .unwrap();
+    read_until(&mut stream, "first").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(FINISHED.load(Ordering::SeqCst), 0);
+
+    drop(stream);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(FINISHED.load(Ordering::SeqCst), 1);
+
+    Server::close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_requests_sent_together_have_two_answers() {
+    Route::get("/orders/:id", async |ctx: Context| {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        ctx.response.send(ctx.request.param::<String>("id")?)
+    });
+
+    let port = listen().await;
+    let answer = raw(
+        port,
+        "GET /orders/one HTTP/1.1\r\nHost: a\r\n\r\n\
+         GET /orders/two HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    )
+    .await;
+
+    assert!(answer.contains("one"), "{answer}");
+    assert!(answer.ends_with("two"), "{answer}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn listen_fails_with_the_mistakes_of_the_routes() {
     Route::get("/a/:id", async |ctx: Context| ctx.response.send("a"));

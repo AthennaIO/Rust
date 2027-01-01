@@ -99,6 +99,7 @@ mod testing;
 mod trust;
 mod upload;
 mod urls;
+mod wire;
 
 pub use athenna_http_macros::{RouteSchema, controller, interceptor, middleware, terminator};
 pub use body::BodyStream;

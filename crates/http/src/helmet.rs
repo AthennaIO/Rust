@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use athenna_config::Section;
-use http::header::CONTENT_TYPE;
+use http::header::{CONTENT_TYPE, Entry};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
@@ -494,6 +494,12 @@ fn is_json(headers: &HeaderMap) -> bool {
         return false;
     };
     let value = value.as_bytes();
+
+    // The one that `ctx.response.send()` writes.
+    if value == b"application/json; charset=utf-8" {
+        return true;
+    }
+
     let end = value
         .iter()
         .position(|&byte| byte == b';')
@@ -564,52 +570,48 @@ impl HttpHelmet {
     }
 }
 
-/// The headers of a configuration.
+/// The headers of a configuration, in the order that they are written.
 struct Ready {
     config: Section<HttpConfig>,
-    /// In the order that they are written.
     values: Vec<(HeaderName, HeaderValue)>,
-    /// The headers of the last answer, whose own values are empty. Most answers have the
-    /// same names, as `content-type`, so a copy of it has the place of each one.
-    last: Option<HeaderMap>,
+    /// All the headers of an answer with only a JSON: its type, these, and the id of the
+    /// request at the end, which changes.
+    json: Option<HeaderMap>,
 }
 
+/// The type of the JSON that `ctx.response.send()` writes.
+pub(crate) const JSON: &str = "application/json; charset=utf-8";
+
 impl Ready {
-    /// The headers of an answer over the default ones, when they are not in the last one.
-    fn over(&mut self, own: HeaderMap) -> HeaderMap {
-        let count = self.values.len() + own.len();
-        let mut all = HeaderMap::with_capacity(count);
+    fn of(config: &Section<HttpConfig>, page: bool, id: Option<HeaderName>) -> Self {
+        let mut map = HeaderMap::new();
 
-        for (name, value) in &self.values {
-            all.append(name.clone(), value.clone());
-        }
+        write_kind(&mut map, &config.helmet, None, None, page);
 
-        all.extend(own);
+        let values: Vec<_> = map
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let json = id.filter(|_| !page).and_then(|id| {
+            let mut all = HeaderMap::with_capacity(values.len() + 2);
 
-        // Nothing took the place of a default one, so they come first, in the same order.
-        self.last = (all.len() == count).then(|| {
-            let mut last = all.clone();
+            all.append(CONTENT_TYPE, HeaderValue::from_static(JSON));
 
-            for value in last.values_mut().skip(self.values.len()) {
-                *value = HeaderValue::from_static("");
+            for (name, value) in &values {
+                all.append(name.clone(), value.clone());
             }
 
-            last
+            let is_new = !all.contains_key(&id);
+
+            all.append(id, HeaderValue::from_static(""));
+            is_new.then_some(all)
         });
 
-        all
-    }
-
-    /// Tell if the headers of an answer are the ones of the last, in the same order.
-    fn is_last(&self, own: &HeaderMap) -> bool {
-        self.last.as_ref().is_some_and(|last| {
-            last.len() == self.values.len() + own.len()
-                && last
-                    .iter()
-                    .skip(self.values.len())
-                    .map(|(name, _)| name)
-                    .eq(own.iter().map(|(name, _)| name))
-        })
+        Self {
+            config: config.clone(),
+            values,
+            json,
+        }
     }
 }
 
@@ -621,20 +623,75 @@ thread_local! {
 }
 
 thread_local! {
-    /// The map of the last answer, empty, for the next one to fill. It only comes from an
-    /// answer with few headers, as most.
+    /// The map of the last request, empty, for the next answer to fill. hyper does the same
+    /// with the one of the answer, so most requests make no map.
     static SPARE: Cell<HeaderMap> = Cell::new(HeaderMap::new());
 }
 
-/// An empty map, with the room of another answer when there is one.
+/// The most headers that a map has room for to be kept, so one with many does not stay.
+const MAX_SPARE: usize = 48;
+
+/// An empty map, with the room of a request that ended when there is one.
 pub(crate) fn spare() -> HeaderMap {
-    SPARE.take()
+    SPARE.try_with(Cell::take).unwrap_or_default()
+}
+
+/// Keep the map of a request that ended, without its headers.
+pub(crate) fn keep_spare(mut map: HeaderMap) {
+    if map.capacity() == 0 || map.capacity() > MAX_SPARE {
+        return;
+    }
+
+    map.clear();
+
+    // Without the list, as while the thread ends, the map goes away.
+    let _ = SPARE.try_with(|spare| spare.set(map));
 }
 
 /// Write the headers of `http.helmet`, for an answer whose route changes none of them.
 pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig>) {
     let page = config.helmet.is_page(headers);
 
+    with_ready(config, page, |ready| {
+        for (name, value) in &ready.values {
+            // One that the answer already has stays.
+            if let Ok(Entry::Vacant(place)) = headers.try_entry(name) {
+                place.insert(value.clone());
+            }
+        }
+    });
+}
+
+/// Write the headers of security and the id of the request at once, when the answer has only
+/// the type of a JSON, as most. It tells if it did.
+pub(crate) fn write_json(headers: &mut HeaderMap, config: &Section<HttpConfig>, id: &[u8]) -> bool {
+    let is_json = headers.len() == 1
+        && headers
+            .iter()
+            .all(|(name, value)| name == CONTENT_TYPE && value == JSON);
+
+    if !is_json || config.helmet.all_answers {
+        return false;
+    }
+
+    let all = with_ready(config, false, |ready| {
+        let mut all = ready.json.clone()?;
+
+        *all.values_mut().last()? = HeaderValue::from_bytes(id).ok()?;
+
+        Some(all)
+    });
+    let Some(all) = all else {
+        return false;
+    };
+
+    keep_spare(std::mem::replace(headers, all));
+
+    true
+}
+
+/// Use the headers of a configuration, made again when it is another one.
+fn with_ready<T>(config: &Section<HttpConfig>, page: bool, run: impl FnOnce(&Ready) -> T) -> T {
     READY.with_borrow_mut(|ready| {
         let ready = &mut ready[usize::from(page)];
         // `Config::set()` makes another section. The one here is alive, so no other has its
@@ -644,43 +701,19 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
             .is_some_and(|ready| std::ptr::eq::<HttpConfig>(&*ready.config, &**config));
 
         if !is_same {
-            let mut values = HeaderMap::new();
-
-            write_kind(&mut values, &config.helmet, None, None, page);
-            *ready = Some(Ready {
-                config: config.clone(),
-                values: values
-                    .iter()
-                    .map(|(name, value)| (name.clone(), value.clone()))
-                    .collect(),
-                last: None,
-            });
+            *ready = None;
         }
 
-        let Some(ready) = ready else {
-            return;
-        };
-        let mut own = std::mem::take(headers);
+        run(ready.get_or_insert_with(|| {
+            let request_id = &config.request_id;
+            let id = request_id
+                .echo
+                .then(|| HeaderName::from_bytes(request_id.header.as_bytes()).ok())
+                .flatten();
 
-        *headers = match &ready.last {
-            Some(last) if ready.is_last(&own) => {
-                let mut all = last.clone();
-
-                for (place, (_, value)) in
-                    all.values_mut().skip(ready.values.len()).zip(own.drain())
-                {
-                    *place = value;
-                }
-
-                if own.capacity() <= 16 {
-                    SPARE.set(own);
-                }
-
-                all
-            }
-            _ => ready.over(own),
-        };
-    });
+            Ready::of(config, page, id)
+        }))
+    })
 }
 
 /// Write the headers of security on an answer. A header that the answer already has stays.

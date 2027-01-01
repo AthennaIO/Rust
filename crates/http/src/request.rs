@@ -20,7 +20,7 @@ use crate::response::headers_to_json;
 use crate::router::Compiled;
 use crate::schema::{Part, RouteSchema, Untyped, Validated};
 use crate::session::Session;
-use crate::trust::Id;
+use crate::trust::{Host, Id};
 use crate::upload::{UploadedFile, Uploads};
 
 /// What the server read of a request. The code of the macros uses it.
@@ -31,7 +31,7 @@ pub struct RequestParts {
     pub(crate) uri: Uri,
     pub(crate) version: Version,
     /// The host and the port, from the `Host` header, or the address of the server.
-    pub(crate) host: String,
+    pub(crate) host: Host,
     pub(crate) secure: bool,
     /// The protocol and the host, as `https://example.com`, once asked for.
     pub(crate) origin: OnceLock<Arc<str>>,
@@ -66,6 +66,12 @@ pub struct RequestParts {
 pub(crate) struct Headers {
     pub(crate) map: HeaderMap,
     json: OnceLock<Arc<Value>>,
+}
+
+impl Drop for Headers {
+    fn drop(&mut self) {
+        crate::helmet::keep_spare(std::mem::take(&mut self.map));
+    }
 }
 
 impl Headers {
@@ -198,7 +204,7 @@ impl RequestParts {
         self.origin.get_or_init(|| {
             let protocol = if self.secure { "https" } else { "http" };
 
-            format!("{protocol}://{}", self.host).into()
+            format!("{protocol}://{}", self.host.as_str()).into()
         })
     }
 
@@ -347,7 +353,7 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn hostname(&self) -> &str {
-        split_host(&self.parts.host).0
+        split_host(self.parts.host.as_str()).0
     }
 
     /// The port of the request: the one of the `Host` header, or the one of the server.
@@ -363,7 +369,7 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn port(&self) -> u16 {
-        if let Some(port) = split_host(&self.parts.host).1 {
+        if let Some(port) = split_host(self.parts.host.as_str()).1 {
             return port;
         }
 
@@ -1178,7 +1184,7 @@ impl<S: RouteSchema> Request<S> {
     }
 
     fn host_url(&self, path: &str) -> String {
-        format!("{}://{}{path}", self.protocol(), self.parts.host)
+        format!("{}://{}{path}", self.protocol(), self.parts.host.as_str())
     }
 
     pub(crate) fn not_found(&self) -> athenna_common::Exception {

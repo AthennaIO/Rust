@@ -12,7 +12,7 @@ use athenna_common::{Exception, Result, Value};
 use athenna_config::Config;
 use futures_util::FutureExt;
 use hyper::service::service_fn;
-use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use hyper_util::rt::{TokioExecutor, TokioTimer};
 use hyper_util::server::conn::auto;
 use hyper_util::server::graceful::GracefulShutdown;
 use tokio::net::TcpListener;
@@ -27,6 +27,7 @@ use crate::middleware::{
 use crate::openapi;
 use crate::rate_limit::RateLimit;
 use crate::router::{self, Route};
+use crate::wire::{HeaderTimer, Wire};
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 
@@ -524,7 +525,7 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
 
     builder
         .http1()
-        .timer(TokioTimer::new())
+        .timer(HeaderTimer)
         .header_read_timeout(limits.header_timeout)
         .max_headers(limits.max_headers)
         // hyper refuses less than 8 KB.
@@ -559,7 +560,7 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
                     dispatch(request, connection).map(Ok::<_, Infallible>)
                 });
                 let served = builder
-                    .serve_connection(TokioIo::new(stream), service)
+                    .serve_connection(Wire::new(stream), service)
                     .into_owned();
 
                 connections.spawn(graceful.watch(served));

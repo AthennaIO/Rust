@@ -20,11 +20,23 @@ const MAX_KEYS: usize = 32;
 /// its error.
 pub(crate) fn write(data: &impl Serialize) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(128);
+
+    // A value is already what `Exact` checks for.
+    if is_value(data) {
+        return serde_json::to_writer(&mut bytes, data).ok().map(|()| bytes);
+    }
+
     let mut serializer = Serializer::with_formatter(&mut bytes, Exact::default());
 
     data.serialize(&mut serializer).ok()?;
 
     Some(bytes)
+}
+
+/// Tell if the data is a [`Value`](serde_json::Value), as the one of `json!`. Another type
+/// with its name is written in the same way, as serde_json writes it.
+fn is_value<T>(_: &T) -> bool {
+    std::any::type_name::<T>() == "serde_json::value::Value"
 }
 
 /// Writes as the formatter of serde_json, and stops at what a value would write in another
@@ -134,7 +146,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use serde::{Serialize, Serializer};
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::write;
 
@@ -207,11 +219,11 @@ mod tests {
         assert!(!same(&7_u128));
         assert!(write(&u128::MAX).is_none());
 
-        let many: Value = (0..40)
-            .map(|each| (each.to_string(), json!(each)))
-            .collect();
+        let many: BTreeMap<String, u8> = (0..40).map(|each| (each.to_string(), each)).collect();
 
         assert!(!same(&many));
+        // A value already has each key once.
+        assert!(same(&json!(many)));
     }
 
     #[test]
