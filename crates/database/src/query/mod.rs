@@ -10,6 +10,7 @@ mod write;
 use std::fmt;
 use std::future::Future;
 use std::panic::Location;
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 
@@ -60,6 +61,8 @@ pub struct QueryBuilder {
     searched: Option<Searched>,
     /// Its statement runs in a savepoint of a transaction, as a page of a cursor of a client.
     guarded: bool,
+    /// The most time that the database may take to run each statement.
+    timeout: Option<Duration>,
 }
 
 /// What `search()` did to the conditions.
@@ -280,6 +283,7 @@ impl QueryBuilder {
             error: None,
             searched: None,
             guarded: false,
+            timeout: None,
         }
     }
 
@@ -1018,6 +1022,33 @@ impl QueryBuilder {
         self
     }
 
+    /// The most time that PostgreSQL may take to run the query: past it, the query stops with
+    /// [`DatabaseError::QueryTimeout`]. It replaces the `statement_timeout` of the connection
+    /// for this query only, in a transaction too, where the timeout ends the transaction, as
+    /// any error. Below a millisecond is a millisecond. The count of `paginate()` and each
+    /// group of `chunk_by_id()` have it too.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    /// use std::time::Duration;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let report = Database::table("orders")
+    ///     .select_raw("date_trunc('month', created_at) AS month, sum(total) AS total")
+    ///     .group_by(["month"])
+    ///     .timeout(Duration::from_secs(5))
+    ///     .find_many()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
     /// The SQL that the query sends, with `$1`, `$2` for the values, and the values, without
     /// running it. Logs never show the values; a test may read them here.
     ///
@@ -1039,7 +1070,7 @@ impl QueryBuilder {
         let sql = self.compile()?;
         let (text, values) = crate::sql::postgres(&sql.text, sql.values)?;
 
-        Ok(Statement::new(text, values))
+        Ok(Statement::new(text, values).limited(self.timeout))
     }
 
     /// The first row, or `None`.
@@ -1380,19 +1411,27 @@ impl QueryBuilder {
         self.fetch_sql(sql).await
     }
 
-    /// Read the rows of a statement of the query, on its connection.
-    async fn fetch_sql(self, sql: compile::Sql) -> Result<Vec<Record>, DatabaseError> {
-        let statement = Statement::new(sql.text, sql.values).at(self.place);
+    /// The statement of the SQL, with what the query says of where and how it runs.
+    fn statement(&self, sql: compile::Sql) -> Statement {
+        let statement = Statement::new(sql.text, sql.values)
+            .at(self.place)
+            .limited(self.timeout);
         let statement = if self.primary {
             statement.on_primary()
         } else {
             statement
         };
-        let statement = if self.guarded {
+
+        if self.guarded {
             statement.guarded()
         } else {
             statement
-        };
+        }
+    }
+
+    /// Read the rows of a statement of the query, on its connection.
+    async fn fetch_sql(self, sql: compile::Sql) -> Result<Vec<Record>, DatabaseError> {
+        let statement = self.statement(sql);
 
         match self.target {
             Target::Connection(connection) => connection?.fetch(statement).await,

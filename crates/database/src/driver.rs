@@ -5,6 +5,7 @@ use std::panic::Location;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
+use std::time::Duration;
 
 use athenna_common::__private::with_exposed_secrets;
 use athenna_config::Config;
@@ -39,6 +40,8 @@ pub struct Statement {
     /// In a transaction, it runs in a savepoint: its failure leaves the transaction as it
     /// was, as a value of a client that the database refuses.
     guarded: bool,
+    /// The most time that the database may take to run it, from `.timeout()`.
+    timeout: Option<Duration>,
 }
 
 impl Statement {
@@ -60,6 +63,7 @@ impl Statement {
             place: None,
             primary: false,
             guarded: false,
+            timeout: None,
         }
     }
 
@@ -95,6 +99,31 @@ impl Statement {
     /// Whether a transaction runs it in a savepoint.
     pub(crate) fn is_guarded(&self) -> bool {
         self.guarded
+    }
+
+    /// Limit the time that the database may take to run it.
+    pub(crate) fn limited(mut self, timeout: Option<Duration>) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// The most time that the database may take to run it, from `.timeout()` of the query. A
+    /// driver of the project limits the statement to it itself, or refuses it: Athenna never
+    /// checks it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_database::prelude::*;
+    /// use std::time::Duration;
+    ///
+    /// let statement = Database::table("users").timeout(Duration::from_secs(5)).to_sql()?;
+    ///
+    /// assert_eq!(statement.timeout(), Some(Duration::from_secs(5)));
+    /// # Ok::<(), DatabaseError>(())
+    /// ```
+    pub fn timeout(&self) -> Option<Duration> {
+        self.timeout
     }
 
     /// The text of the query.
@@ -148,6 +177,7 @@ impl std::fmt::Debug for Statement {
             .debug_struct("Statement")
             .field("sql", &self.sql)
             .field("values", &self.values.len())
+            .field("timeout", &self.timeout)
             .finish()
     }
 }

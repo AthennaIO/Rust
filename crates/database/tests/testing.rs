@@ -557,3 +557,34 @@ async fn the_pages_of_a_test_count_and_read_in_its_transaction() {
     assert_eq!(emails[0]["email"], "rui@example.com");
     assert_eq!(emails.len(), 3);
 }
+
+/// The statement of a test runs in a savepoint: past its timeout, it fails alone, and the
+/// test goes on with the `statement_timeout` of its transaction.
+#[tokio::test]
+async fn a_query_of_a_test_stops_past_its_timeout_and_the_test_goes_on() {
+    harness();
+
+    Database::raw("SELECT pg_sleep(0.01)")
+        .timeout(Duration::from_secs(10))
+        .execute()
+        .await
+        .unwrap();
+    Database::assert_query_count(1);
+
+    let stopped = Database::raw("SELECT pg_sleep(5)")
+        .timeout(Duration::from_millis(100))
+        .execute()
+        .await;
+
+    assert!(
+        matches!(stopped, Err(DatabaseError::QueryTimeout { .. })),
+        "{stopped:?}"
+    );
+
+    let setting: String = Database::raw("SELECT current_setting('statement_timeout')")
+        .scalar()
+        .await
+        .unwrap();
+
+    assert_eq!(setting, "0");
+}

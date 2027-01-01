@@ -4,6 +4,7 @@
 use std::fmt;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -540,10 +541,6 @@ impl QueryBuilder {
         }
     }
 
-    fn statement(&self, sql: compile::Sql) -> Statement {
-        Statement::new(sql.text, sql.values).at(self.place)
-    }
-
     /// The `INSERT`s of the rows, a thousand rows each, or fewer when the rows have many
     /// columns.
     pub(super) fn batches(
@@ -874,7 +871,7 @@ impl Create {
             true,
         )?;
 
-        numbered(sql)
+        numbered(sql, self.builder.timeout)
     }
 }
 
@@ -1194,7 +1191,7 @@ impl Update {
     /// # Ok::<(), DatabaseError>(())
     /// ```
     pub fn to_sql(&self) -> Result<Statement, DatabaseError> {
-        numbered(self.compile()?)
+        numbered(self.compile()?, self.builder.timeout)
     }
 
     fn compile(&self) -> Result<compile::Sql, DatabaseError> {
@@ -1230,10 +1227,10 @@ impl IntoFuture for Update {
 }
 
 /// The statement of PostgreSQL for the SQL with `?`.
-fn numbered(sql: compile::Sql) -> Result<Statement, DatabaseError> {
+fn numbered(sql: compile::Sql, timeout: Option<Duration>) -> Result<Statement, DatabaseError> {
     let (text, values) = crate::sql::postgres(&sql.text, sql.values)?;
 
-    Ok(Statement::new(text, values))
+    Ok(Statement::new(text, values).limited(timeout))
 }
 
 /// The `Debug` of a write: its SQL and how many values, never the values.

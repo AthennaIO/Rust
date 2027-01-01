@@ -153,11 +153,15 @@ pub enum DatabaseError {
         constraint: Option<String>,
     },
 
-    /// A query took longer than `statement_timeout`.
-    #[error("the query took longer than the `statement_timeout` of the connection `{connection}`")]
+    /// A query took longer than its `.timeout()`, or the `statement_timeout` of its
+    /// connection.
+    #[error(
+        "the query took longer than its `.timeout()`, or the `statement_timeout` of the \
+         connection `{connection}`"
+    )]
     #[exception(
         code = "E_QUERY_TIMEOUT",
-        help = "Make the query faster, with an index or a smaller result, or raise `statement_timeout`."
+        help = "Make the query faster, with an index or a smaller result, or give it more time with `.timeout()` or `statement_timeout`."
     )]
     QueryTimeout {
         /// The name of the connection.

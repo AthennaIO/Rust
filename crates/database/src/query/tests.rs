@@ -462,6 +462,35 @@ mod writes {
     }
 
     #[test]
+    fn the_timeout_reaches_the_statement_of_each_query() {
+        let timeout = std::time::Duration::from_secs(5);
+        let query = || table("users").timeout(timeout);
+        let timeouts = [
+            query().to_sql().map(|statement| statement.timeout()),
+            query()
+                .create(json!({ "name": "Ana" }))
+                .to_sql()
+                .map(|statement| statement.timeout()),
+            query()
+                .filter(col("id").eq(7))
+                .update(json!({ "name": "Lima" }))
+                .to_sql()
+                .map(|statement| statement.timeout()),
+        ];
+
+        for found in timeouts {
+            assert_eq!(found.ok().flatten(), Some(timeout));
+        }
+        assert_eq!(
+            table("users")
+                .to_sql()
+                .ok()
+                .and_then(|statement| statement.timeout()),
+            None
+        );
+    }
+
+    #[test]
     fn create_writes_the_columns_in_the_order_of_their_names() {
         let create = table("users").create(json!({ "name": "Ana", "email": "ana@example.com" }));
 

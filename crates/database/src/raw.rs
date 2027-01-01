@@ -1,5 +1,6 @@
 use std::fmt;
 use std::panic::Location;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -98,6 +99,7 @@ pub struct Raw {
     error: Option<DatabaseError>,
     place: &'static Location<'static>,
     primary: bool,
+    timeout: Option<Duration>,
 }
 
 impl fmt::Debug for Raw {
@@ -122,6 +124,7 @@ impl Raw {
             error: None,
             place: Location::caller(),
             primary: false,
+            timeout: None,
         }
     }
 
@@ -159,7 +162,6 @@ impl Raw {
         self
     }
 
-    /// The statement and where it runs, or the first error of `bind()`.
     /// Read this query from the primary, even when the connection has replicas: for a row
     /// that another request has just written, which a replica may not have yet. The next
     /// reads go to the replicas as before. Without replicas, or inside a transaction, it
@@ -184,12 +186,38 @@ impl Raw {
         self
     }
 
+    /// The most time that PostgreSQL may take to run the query: past it, the query stops with
+    /// [`DatabaseError::QueryTimeout`]. See
+    /// [`QueryBuilder::timeout()`](crate::QueryBuilder::timeout).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::Database;
+    /// use std::time::Duration;
+    ///
+    /// # async fn example() -> Result<(), athenna_database::DatabaseError> {
+    /// let totals = Database::raw("SELECT status, count(*) FROM orders GROUP BY status")
+    ///     .timeout(Duration::from_secs(5))
+    ///     .fetch_all()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    /// The statement and where it runs, or the first error of `bind()`.
     fn parts(self) -> Result<(Target, Statement), DatabaseError> {
         if let Some(error) = self.error {
             return Err(error);
         }
 
-        let statement = Statement::new(self.sql.0, self.values).at(self.place);
+        let statement = Statement::new(self.sql.0, self.values)
+            .at(self.place)
+            .limited(self.timeout);
         let statement = if self.primary {
             statement.on_primary()
         } else {

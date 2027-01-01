@@ -290,42 +290,114 @@ impl PostgresDriver {
         &self,
         options: &TransactionOptions,
     ) -> Result<sqlx::Transaction<'static, Postgres>, DatabaseError> {
-        self.start_on(&self.client()?, options).await
+        self.start_on(&self.client()?, options, None).await
     }
 
-    /// A transaction on a pool.
+    /// A transaction on a pool, with the `timeout` of a query over the one of the connection.
     async fn start_on(
         &self,
         pool: &PgPool,
         options: &TransactionOptions,
+        timeout: Option<Duration>,
     ) -> Result<sqlx::Transaction<'static, Postgres>, DatabaseError> {
         let mut transaction = pool
             .begin_with(AssertSqlSafe(options.begin_sql()))
             .await
             .map_err(|error| query_error(&self.connection, error))?;
 
-        if let (true, Some(timeout)) = (self.pooler, self.statement_timeout) {
-            let sql = format!("SET LOCAL statement_timeout = {}", milliseconds(timeout));
-
-            sqlx::raw_sql(AssertSqlSafe(sql))
-                .execute(&mut *transaction)
-                .await
-                .map_err(|error| query_error(&self.connection, error))?;
-        }
-
+        self.give_timeout(&mut transaction, timeout).await?;
         Ok(transaction)
+    }
+
+    /// Give a transaction that starts the `timeout` of a query, or the one of the connection
+    /// behind a pooler, which refuses it at the start of a connection.
+    async fn give_timeout(
+        &self,
+        transaction: &mut PgConnection,
+        timeout: Option<Duration>,
+    ) -> Result<(), DatabaseError> {
+        match timeout.or(self.statement_timeout.filter(|_| self.pooler)) {
+            Some(timeout) => set_local(&self.connection, transaction, &milliseconds(timeout)).await,
+            None => Ok(()),
+        }
     }
 }
 
+/// What a statement of `PostgresDriver::limited()` did.
+enum Ran {
+    Rows(Vec<Record>),
+    Changed(u64),
+}
+
 impl PostgresDriver {
+    /// Run a statement of `.timeout()` in a transaction of its own, whose `SET LOCAL` ends
+    /// with it, even when the future is dropped. A plan that a change of a column made stale
+    /// fails its transaction: as outside one, the statement runs once more, in a new one on
+    /// the same connection, whose plans are gone.
+    async fn limited(
+        &self,
+        pool: &PgPool,
+        sql: &str,
+        values: &[Value],
+        timeout: Duration,
+        rows: bool,
+    ) -> Result<Ran, DatabaseError> {
+        limitable(&self.connection, sql)?;
+
+        let mut connection = pool
+            .acquire()
+            .await
+            .map_err(|error| query_error(&self.connection, error))?;
+        let mut retried = false;
+
+        loop {
+            let begin = TransactionOptions::default().begin_sql();
+            let mut transaction = connection
+                .begin_with(AssertSqlSafe(begin))
+                .await
+                .map_err(|error| query_error(&self.connection, error))?;
+
+            self.give_timeout(&mut transaction, Some(timeout)).await?;
+
+            let ran = match rows {
+                true => fetch(&self.connection, &mut transaction, sql, values, false)
+                    .await
+                    .map(Ran::Rows),
+                false => execute(&self.connection, &mut transaction, sql, values, false)
+                    .await
+                    .map(Ran::Changed),
+            };
+
+            match ran {
+                Ok(ran) => {
+                    transaction
+                        .commit()
+                        .await
+                        .map_err(|error| query_error(&self.connection, error))?;
+                    return Ok(ran);
+                }
+                Err(error) if !retried && replanned(&error) => retried = true,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     /// Run a statement that returns rows on the primary, 0, or on a replica.
     async fn fetch_on(
         &self,
         index: usize,
         sql: &str,
         values: &[Value],
+        timeout: Option<Duration>,
     ) -> Result<Vec<Record>, DatabaseError> {
         let pool = self.pool(index)?;
+
+        if let Some(timeout) = timeout {
+            return match self.limited(&pool, sql, values, timeout, true).await? {
+                Ran::Rows(rows) => Ok(rows),
+                Ran::Changed(_) => Ok(Vec::new()),
+            };
+        }
 
         if self.pooler && crate::sql::outside_transaction(sql) {
             return alone(&self.connection, sql, values)?
@@ -336,7 +408,8 @@ impl PostgresDriver {
         }
 
         if self.pooler {
-            let mut transaction = self.start_on(&pool, &TransactionOptions::default()).await?;
+            let options = TransactionOptions::default();
+            let mut transaction = self.start_on(&pool, &options, None).await?;
             let rows = fetch(&self.connection, &mut transaction, sql, values, false).await?;
 
             commit(&self.connection, transaction).await?;
@@ -413,13 +486,15 @@ impl Driver for PostgresDriver {
     }
 
     async fn fetch(&self, statement: Statement) -> Result<Vec<Record>, DatabaseError> {
+        let timeout = statement.timeout();
         let (sql, values) = statement.into_parts();
         let (sql, values) = crate::sql::postgres(&sql, values)?;
 
-        self.fetch_on(0, &sql, &values).await
+        self.fetch_on(0, &sql, &values, timeout).await
     }
 
     async fn read(&self, statement: Statement) -> Result<Vec<Record>, DatabaseError> {
+        let timeout = statement.timeout();
         let (sql, values) = statement.into_parts();
         let (sql, values) = crate::sql::postgres(&sql, values)?;
         let count = self.replicas.len();
@@ -433,7 +508,7 @@ impl Driver for PostgresDriver {
                 continue;
             }
 
-            match self.fetch_on(replica + 1, &sql, &values).await {
+            match self.fetch_on(replica + 1, &sql, &values, timeout).await {
                 // A replica with connections open is busy, not down.
                 Err(DatabaseError::NotConnected { reason, .. })
                     if self.pool(replica + 1).is_ok_and(|pool| pool.size() == 0) =>
@@ -451,12 +526,23 @@ impl Driver for PostgresDriver {
             }
         }
 
-        self.fetch_on(0, &sql, &values).await
+        self.fetch_on(0, &sql, &values, timeout).await
     }
 
     async fn execute(&self, statement: Statement) -> Result<u64, DatabaseError> {
+        let timeout = statement.timeout();
         let (sql, values) = statement.into_parts();
         let (sql, values) = crate::sql::postgres(&sql, values)?;
+
+        if let Some(timeout) = timeout {
+            return match self
+                .limited(&self.client()?, &sql, &values, timeout, false)
+                .await?
+            {
+                Ran::Changed(changed) => Ok(changed),
+                Ran::Rows(rows) => Ok(rows.len() as u64),
+            };
+        }
 
         if self.pooler && crate::sql::outside_transaction(&sql) {
             let pool = self.client()?;
@@ -489,6 +575,7 @@ impl Driver for PostgresDriver {
         Ok(PostgresSession {
             connection: self.connection.clone(),
             transaction: self.start(&options).await?,
+            restore: None,
         })
     }
 
@@ -554,6 +641,60 @@ impl Driver for PostgresDriver {
 pub struct PostgresSession {
     connection: String,
     transaction: sqlx::Transaction<'static, Postgres>,
+    /// The `statement_timeout` of the transaction, changed by a statement of `.timeout()`: it
+    /// goes back before the next statement without one, or the next savepoint. So a commit
+    /// right after costs nothing, and a failure, or a future dropped halfway, leaves nothing
+    /// behind.
+    restore: Option<String>,
+}
+
+impl PostgresSession {
+    /// Give the transaction the `timeout` of the next statement, or its own one back. A
+    /// transaction that a statement ended runs nothing but its end, or a `ROLLBACK TO` of the
+    /// application, which needs no timeout: the old value waits for the next statement.
+    async fn limit(&mut self, timeout: Option<Duration>) -> Result<(), DatabaseError> {
+        let limited = match timeout {
+            Some(timeout) => self.set(timeout).await,
+            None => self.restore().await,
+        };
+
+        match limited {
+            Err(error) if aborted(&error) => Ok(()),
+            limited => limited,
+        }
+    }
+
+    /// Give the transaction a `statement_timeout`, keeping its own one first: a future
+    /// dropped halfway leaves it to put back. `SHOW` and `SET LOCAL` take no snapshot, so a
+    /// `SET TRANSACTION` may still come after them.
+    async fn set(&mut self, timeout: Duration) -> Result<(), DatabaseError> {
+        if self.restore.is_none() {
+            let own = sqlx::raw_sql("SHOW statement_timeout")
+                .fetch_one(&mut *self.transaction)
+                .await
+                .and_then(|row| row.try_get::<String, _>(0))
+                .map_err(|error| query_error(&self.connection, error))?;
+
+            self.restore = Some(own);
+        }
+
+        set_local(
+            &self.connection,
+            &mut self.transaction,
+            &milliseconds(timeout),
+        )
+        .await
+    }
+
+    /// Put back the `statement_timeout` that a statement of `.timeout()` changed.
+    async fn restore(&mut self) -> Result<(), DatabaseError> {
+        if let Some(own) = self.restore.clone() {
+            set_local(&self.connection, &mut self.transaction, &own).await?;
+            self.restore = None;
+        }
+
+        Ok(())
+    }
 }
 
 impl fmt::Debug for PostgresSession {
@@ -567,8 +708,11 @@ impl fmt::Debug for PostgresSession {
 
 impl Session for PostgresSession {
     async fn fetch(&mut self, statement: Statement) -> Result<Vec<Record>, DatabaseError> {
+        let timeout = statement.timeout();
         let (sql, values) = statement.into_parts();
         let (sql, values) = crate::sql::postgres(&sql, values)?;
+
+        self.limit(timeout).await?;
 
         fetch(
             &self.connection,
@@ -581,8 +725,11 @@ impl Session for PostgresSession {
     }
 
     async fn execute(&mut self, statement: Statement) -> Result<u64, DatabaseError> {
+        let timeout = statement.timeout();
         let (sql, values) = statement.into_parts();
         let (sql, values) = crate::sql::postgres(&sql, values)?;
+
+        self.limit(timeout).await?;
 
         execute(
             &self.connection,
@@ -595,6 +742,9 @@ impl Session for PostgresSession {
     }
 
     async fn savepoint(&mut self, name: &str) -> Result<(), DatabaseError> {
+        // Before the savepoint, where its `ROLLBACK TO` can't undo it.
+        self.restore().await?;
+
         simple(
             &self.connection,
             &mut self.transaction,
@@ -1005,14 +1155,66 @@ fn key_columns(detail: Option<&str>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A duration as the milliseconds of an option of PostgreSQL, as `30000`.
+/// A duration as the milliseconds of an option of PostgreSQL, as `30000`: at least 1, since
+/// 0 turns a timeout off, and at most an `i32`, the most that PostgreSQL takes.
 fn milliseconds(duration: Duration) -> String {
-    duration.as_millis().max(1).to_string()
+    duration.as_millis().clamp(1, i32::MAX as u128).to_string()
+}
+
+/// Give the transaction a `statement_timeout`, in milliseconds or as `SHOW` wrote it, as
+/// `30s`.
+async fn set_local(
+    connection: &str,
+    handle: &mut PgConnection,
+    value: &str,
+) -> Result<(), DatabaseError> {
+    let sql = format!(
+        "SET LOCAL statement_timeout = '{}'",
+        value.replace('\'', "''")
+    );
+
+    sqlx::raw_sql(AssertSqlSafe(sql))
+        .execute(&mut *handle)
+        .await
+        .map(drop)
+        .map_err(|error| query_error(connection, error))
+}
+
+/// Whether the error is of a transaction that a statement ended.
+fn aborted(error: &DatabaseError) -> bool {
+    matches!(error, DatabaseError::Query { code: Some(code), .. } if code == "25P02")
+}
+
+/// Whether PostgreSQL refused a plan that a change of a column made stale, as `stale()`.
+fn replanned(error: &DatabaseError) -> bool {
+    matches!(error, DatabaseError::Query { code: Some(code), .. } if code == "42804" || code == "42883")
+}
+
+/// Whether `.timeout()` can limit the statement: one that runs outside a transaction, as
+/// `VACUUM`, can't have a `SET LOCAL`, and a `SET` would stay in the connection of the pool.
+fn limitable(connection: &str, sql: &str) -> Result<(), DatabaseError> {
+    match crate::sql::outside_transaction(sql) {
+        true => Err(DatabaseError::InvalidSql {
+            reason: format!(
+                "`.timeout()` can't limit a statement that runs outside a transaction, as \
+                 `VACUUM` or `CREATE INDEX CONCURRENTLY`: give the connection \"{connection}\" a \
+                 `statement_timeout`"
+            ),
+        }),
+        false => Ok(()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timeout_of_postgresql_is_between_one_millisecond_and_an_i32() {
+        assert_eq!(milliseconds(Duration::ZERO), "1");
+        assert_eq!(milliseconds(Duration::from_secs(5)), "5000");
+        assert_eq!(milliseconds(Duration::MAX), i32::MAX.to_string());
+    }
 
     #[test]
     fn the_columns_of_a_key_leave_its_values_out() {

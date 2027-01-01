@@ -45,7 +45,8 @@
 - `chunk_by_id` and `lazy_by_id` read a table of any size in groups, each after the last key of the one before, with one group in memory.
 - A relation loads with one query and one array of keys (`= ANY($1)`), without repeated keys, and a `limit` in `with` applies to each parent.
 - Each runtime of Tokio has its own pool, and each replica too. The SQL of a query is copied for the log only when something reads it.
-- The savepoint around each statement exists only in the transaction of a test, where it costs about twice the time of a plain insert.
+- The savepoint around each statement exists only in the transaction of a test, where it costs about twice the time of a plain insert, and around the page of a cursor that a client sent, in a transaction.
+- `.timeout()` runs a query outside a transaction in one of its own, with `SET LOCAL statement_timeout`. Inside one, a `SHOW` and a `SET LOCAL` go before the first query with a timeout, a `SET LOCAL` before each other one, and one more before the next statement without a timeout or the next savepoint; none before the commit, which PostgreSQL never cuts.
 
 ## To decide in the plan
 

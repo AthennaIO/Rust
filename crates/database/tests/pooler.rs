@@ -148,3 +148,35 @@ async fn a_named_lock_ends_with_its_transaction_behind_pgbouncer() {
 
     assert_eq!((first, second), (1, 2));
 }
+
+/// The `SET LOCAL` of the timeout ends with its transaction: the connection of PostgreSQL,
+/// which every client shares, keeps none.
+#[tokio::test]
+async fn a_query_behind_the_pooler_stops_past_its_timeout_and_leaves_no_setting() {
+    behind_pgbouncer(ConnectionConfig::postgres().pool(1, 1));
+
+    let stopped = Database::raw("SELECT pg_sleep(5)")
+        .timeout(Duration::from_millis(100))
+        .execute()
+        .await;
+
+    assert!(
+        matches!(stopped, Err(DatabaseError::QueryTimeout { .. })),
+        "{stopped:?}"
+    );
+
+    let setting =
+        || Database::raw("SELECT current_setting('statement_timeout')").scalar::<String>();
+    let inside = Database::transaction(async || {
+        Database::raw("SELECT pg_sleep(0.01)")
+            .timeout(Duration::from_secs(10))
+            .execute()
+            .await?;
+
+        setting().await
+    })
+    .await
+    .unwrap();
+
+    assert_eq!((inside, setting().await.unwrap()), ("0".into(), "0".into()));
+}
