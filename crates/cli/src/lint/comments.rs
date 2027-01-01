@@ -28,7 +28,7 @@ pub(super) fn check(source: &Source, settings: &Settings, findings: &mut Finding
                 settings.doc_lines
             );
 
-            findings.add(Rule::CommentTooLong, doc.line, message);
+            findings.add(Rule::DocTooLong, doc.line, message);
         }
 
         check_history(&text, doc.line, findings);

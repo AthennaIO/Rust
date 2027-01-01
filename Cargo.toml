@@ -31,10 +31,9 @@ unwrap_used = "deny"
 
 # `athenna lint`, the lint of `crates/cli`, over this repository.
 [workspace.metadata.athenna.lint]
-# The docs of a framework say what it does, when to use it and when it fails.
-doc_lines = 15
-# These are about the folders of an application.
-off = ["env_outside_config", "query_in_controller", "catch_all_file"]
+# The docs of each method are the docs of the framework, so they have no limit. The others
+# are about the folders of an application.
+off = ["doc_too_long", "env_outside_config", "query_in_controller", "catch_all_file"]
 
 [workspace.dependencies]
 athenna-common = { path = "crates/common", version = "0.1.0" }

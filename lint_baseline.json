@@ -88,7 +88,6 @@
     "allow_without_reason": 1
   },
   "crates/database/src/database.rs": {
-    "comment_too_long": 1,
     "file_too_long": 1
   },
   "crates/database/src/driver.rs": {
@@ -110,14 +109,12 @@
     "too_many_arguments": 1
   },
   "crates/database/src/query/condition.rs": {
-    "comment_too_long": 1,
     "file_too_long": 1
   },
   "crates/database/src/query/mod.rs": {
     "file_too_long": 1
   },
   "crates/database/src/query/paginate.rs": {
-    "comment_too_long": 1,
     "file_too_long": 1
   },
   "crates/database/src/query/write.rs": {
@@ -268,9 +265,6 @@
   "crates/test-macros/src/krate.rs": {
     "repeated_function": 2
   },
-  "crates/test-macros/src/lib.rs": {
-    "comment_too_long": 1
-  },
   "crates/test-macros/src/library.rs": {
     "repeated_function": 2
   },
@@ -378,9 +372,6 @@
   "crates/view/src/template/render.rs": {
     "file_too_long": 1,
     "too_many_arguments": 2
-  },
-  "crates/view/src/view.rs": {
-    "comment_too_long": 1
   },
   "crates/view/src/views.rs": {
     "file_too_long": 1,

@@ -26,6 +26,7 @@ Approved on 2027-01-01, and new: Node.js had neither.
 - The sizes are checked by `lint`, and not by clippy, whose limits live in another file and cannot go in the baseline. Only the lines with code count, so nobody saves a line by removing a blank one.
 - A long function is not a problem by itself: the problem is one that collects many responsibilities, and sometimes even that is the simplest code. So more than 50 lines and 10 decisions is only a hint, which never fails, and the ceiling is 200 lines. Code is split when a part has a use of its own, never to reach a number.
 - The other defaults: 400 lines in a file without its tests, 3 in a comment, 5 in a description without its examples, 5 arguments and 3 levels.
+- The description of an item, `///`, is documentation and not a comment. It has a rule of its own, `doc_too_long`, which a library turns off, as this repository does. What is missing in the docs is checked by `missing_docs` and `cargo xtask docs`.
 - A project has one language, `en`, `pt` or `es`, and `en` is the default. The words of Rust and Athenna are right in any of them, and `glossary` has the ones of the business.
 - The settings are in `[workspace.metadata.athenna.lint]`, or `[package.metadata.athenna.lint]`, of `Cargo.toml`.
 - `// athenna-allow rule_name: the reason` turns a rule off in the next item. Without the reason, it is a problem too.

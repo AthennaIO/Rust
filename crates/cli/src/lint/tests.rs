@@ -367,6 +367,18 @@ fn the_fields_of_a_pattern_make_another_function() {
 }
 
 #[test]
+fn the_docs_of_a_method_are_not_a_comment() {
+    let text = |lines: usize| {
+        let docs = "/// What it does.\n".repeat(lines);
+
+        format!("{docs}///\n/// ```\n/// add(1);\n/// add(2);\n/// ```\npub fn add() {{}}")
+    };
+
+    assert_eq!(lint(&text(5)), []);
+    assert_eq!(lint(&text(6)), [(Rule::DocTooLong, 1)]);
+}
+
+#[test]
 fn an_allow_needs_a_rule_and_a_reason() {
     let text = |allow: &str| format!("// {allow}\n#[inline]\n{}", function(201));
 

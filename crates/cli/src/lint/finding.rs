@@ -12,6 +12,7 @@ pub(crate) enum Rule {
     TooManyArguments,
     NestedTooDeep,
     CommentTooLong,
+    DocTooLong,
     CommentWithHistory,
     CommentDivider,
     CommentedCode,
@@ -28,13 +29,14 @@ pub(crate) enum Rule {
 }
 
 impl Rule {
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 20] = [
         Self::FileTooLong,
         Self::FunctionTooLong,
         Self::BusyFunction,
         Self::TooManyArguments,
         Self::NestedTooDeep,
         Self::CommentTooLong,
+        Self::DocTooLong,
         Self::CommentWithHistory,
         Self::CommentDivider,
         Self::CommentedCode,
@@ -59,6 +61,7 @@ impl Rule {
             Self::TooManyArguments => "too_many_arguments",
             Self::NestedTooDeep => "nested_too_deep",
             Self::CommentTooLong => "comment_too_long",
+            Self::DocTooLong => "doc_too_long",
             Self::CommentWithHistory => "comment_with_history",
             Self::CommentDivider => "comment_divider",
             Self::CommentedCode => "commented_code",
@@ -99,6 +102,9 @@ impl Rule {
             }
             Self::CommentTooLong => {
                 "Keep only the reason that the code cannot show. A better name often replaces the rest."
+            }
+            Self::DocTooLong => {
+                "Keep what it does, when to use it, when it fails and the example. Move the rest to the guide. A project that documents a library can turn this rule off."
             }
             Self::CommentWithHistory => {
                 "The date, the task and the story go in the commit. Keep the rule, or delete the comment."
