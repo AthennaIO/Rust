@@ -313,12 +313,12 @@ pub(crate) fn parse(meta: &ParseNestedMeta<'_>) -> Result<Rule> {
                 Ok((field, operator, input.parse::<Expr>()?))
             })?;
 
-            if !["=", "!=", "in", "notIn", ">", "<", ">=", "<="]
+            if !["=", "!=", "in", "not_in", ">", "<", ">=", "<="]
                 .contains(&operator.value().as_str())
             {
                 return Err(Error::new_spanned(
                     &operator,
-                    "The operator is one of `=`, `!=`, `in`, `notIn`, `>`, `<`, `>=` and `<=`.",
+                    "The operator is one of `=`, `!=`, `in`, `not_in`, `>`, `<`, `>=` and `<=`.",
                 ));
             }
 

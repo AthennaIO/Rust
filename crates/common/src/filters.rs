@@ -101,7 +101,7 @@ pub struct OrderBy {
 
 /// What a request asks of a list: the page, the search, the fields and the conditions.
 ///
-/// In JSON, the keys are in `camelCase` and the conditions are in `where`, which is a
+/// In JSON, the keys have the same names, but the conditions are in `where`, which is a
 /// reserved word in Rust.
 ///
 /// # Examples
@@ -112,7 +112,7 @@ pub struct OrderBy {
 /// let filters: FilterOptions = serde_json::from_value(json!({
 ///     "page": 2,
 ///     "where": [{ "field": "status", "op": "=", "value": "active" }],
-///     "orderBy": [{ "field": "createdAt", "direction": "DESC" }]
+///     "order_by": [{ "field": "created_at", "direction": "DESC" }]
 /// }))
 /// .unwrap();
 ///
@@ -120,7 +120,7 @@ pub struct OrderBy {
 /// assert_eq!(filters.wheres[0].op, WhereOperator::Equal);
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(default)]
 pub struct FilterOptions {
     /// The page, starting at 0.
     pub page: u64,

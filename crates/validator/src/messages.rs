@@ -13,28 +13,28 @@ pub(crate) fn default(rule: &str) -> &'static str {
         "coordinates" => "The {{ field }} field must contain latitude and longitude coordinates",
         "url" => "The {{ field }} field must be a valid URL",
         "alpha" => "The {{ field }} field must contain only letters",
-        "alphaNumeric" => "The {{ field }} field must contain only letters and numbers",
-        "minLength" => "The {{ field }} field must have at least {{ min }} characters",
-        "maxLength" => "The {{ field }} field must not be greater than {{ max }} characters",
-        "fixedLength" => "The {{ field }} field must be {{ size }} characters long",
-        "confirmed" => "The {{ field }} field and {{ otherField }} field must be the same",
-        "endsWith" => "The {{ field }} field must end with {{ substring }}",
-        "startsWith" => "The {{ field }} field must start with {{ substring }}",
-        "sameAs" => "The {{ field }} field and {{ otherField }} field must be the same",
-        "notSameAs" => "The {{ field }} field and {{ otherField }} field must be different",
-        "in" | "notIn" | "enum" => "The selected {{ field }} is invalid",
+        "alpha_numeric" => "The {{ field }} field must contain only letters and numbers",
+        "min_length" => "The {{ field }} field must have at least {{ min }} characters",
+        "max_length" => "The {{ field }} field must not be greater than {{ max }} characters",
+        "fixed_length" => "The {{ field }} field must be {{ size }} characters long",
+        "confirmed" => "The {{ field }} field and {{ other_field }} field must be the same",
+        "ends_with" => "The {{ field }} field must end with {{ substring }}",
+        "starts_with" => "The {{ field }} field must start with {{ substring }}",
+        "same_as" => "The {{ field }} field and {{ other_field }} field must be the same",
+        "not_same_as" => "The {{ field }} field and {{ other_field }} field must be different",
+        "in" | "not_in" | "enum" => "The selected {{ field }} is invalid",
         "number.in" => "The selected {{ field }} is not in {{ values }}",
-        "ipAddress" => "The {{ field }} field must be a valid IP address",
+        "ip_address" => "The {{ field }} field must be a valid IP address",
         "uuid" => "The {{ field }} field must be a valid UUID",
-        "hexCode" => "The {{ field }} field must be a valid hex color code",
+        "hex_code" => "The {{ field }} field must be a valid hex color code",
         "file" => "The {{ field }} field must be a file",
         "image" => "The {{ field }} field must be an image",
         "mimes" => "The {{ field }} field must be a file of type: {{ types }}",
         "extensions" => {
             "The {{ field }} field must have one of the following extensions: {{ extensions }}"
         }
-        "minKilobytes" => "The {{ field }} field must be at least {{ min }} kilobytes",
-        "maxKilobytes" => "The {{ field }} field must not be greater than {{ max }} kilobytes",
+        "min_kilobytes" => "The {{ field }} field must be at least {{ min }} kilobytes",
+        "max_kilobytes" => "The {{ field }} field must not be greater than {{ max }} kilobytes",
         "boolean" => "The value must be a boolean",
         "number" => "The {{ field }} field must be a number",
         "min" => "The {{ field }} field must be at least {{ min }}",
@@ -43,20 +43,20 @@ pub(crate) fn default(rule: &str) -> &'static str {
         "positive" => "The {{ field }} field must be positive",
         "negative" => "The {{ field }} field must be negative",
         "decimal" => "The {{ field }} field must have {{ digits }} decimal places",
-        "withoutDecimals" => "The {{ field }} field must be an integer",
+        "without_decimals" => "The {{ field }} field must be an integer",
         "accepted" => "The {{ field }} field must be accepted",
-        "literal" => "The {{ field }} field must be {{ expectedValue }}",
+        "literal" => "The {{ field }} field must be {{ expected_value }}",
         "array" => "The {{ field }} field must be an array",
-        "array.minLength" | "record.minLength" => {
+        "array.min_length" | "record.min_length" => {
             "The {{ field }} field must have at least {{ min }} items"
         }
-        "array.maxLength" | "record.maxLength" => {
+        "array.max_length" | "record.max_length" => {
             "The {{ field }} field must not have more than {{ max }} items"
         }
-        "array.fixedLength" | "record.fixedLength" => {
+        "array.fixed_length" | "record.fixed_length" => {
             "The {{ field }} field must contain {{ size }} items"
         }
-        "notEmpty" => "The {{ field }} field must not be empty",
+        "not_empty" => "The {{ field }} field must not be empty",
         "distinct" => "The {{ field }} field has duplicate values",
         "record" => "The {{ field }} field must be an object",
         "unknown" => "The {{ field }} field is not allowed",

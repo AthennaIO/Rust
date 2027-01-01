@@ -243,7 +243,6 @@ Config::set("throttle.timeout", 100.milliseconds())?;
 use athenna::prelude::*;
 
 #[derive(Debug, Validate)]
-#[serde(rename_all = "camelCase")] // the names in JSON, in the errors and in the docs
 pub struct CreateUser {
     /// The name shown in the profile. (the `///` is the description of the JSON Schema)
     #[validate(trim, min_length(2), max_length(60), example = "Ana")]
@@ -252,7 +251,7 @@ pub struct CreateUser {
     pub email: String,
     pub age: Option<u8>,                     // missing or `null` is `None`, `"42"` is 42
     pub nickname: Sometimes<Option<String>>, // for a PATCH: missing, `null` or a value
-    #[validate(min_length(12), confirmed)]   // and `passwordConfirmation`
+    #[validate(min_length(12), confirmed)]   // and `password_confirmation`
     pub password: Password,                  // `***` in logs, `password.expose()` to hash it
     #[validate(max_length(10), each(uuid))]
     pub tag_ids: Vec<String>,

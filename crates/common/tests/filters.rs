@@ -190,7 +190,7 @@ fn reads_and_writes_the_json_of_node() {
         "select": ["id"],
         "includes": ["avatar"],
         "where": [{ "field": "age", "op": ">=", "value": 18 }],
-        "orderBy": [{ "field": "name", "direction": "DESC" }]
+        "order_by": [{ "field": "name", "direction": "DESC" }]
     });
     let filters: FilterOptions = serde_json::from_value(json.clone()).unwrap();
 

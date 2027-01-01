@@ -1,3 +1,4 @@
+use heck::ToSnakeCase;
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::parse::{Parse, ParseStream};
@@ -100,7 +101,7 @@ pub(crate) fn expand(
     };
     let name = settings
         .name
-        .unwrap_or_else(|| LitStr::new(&camel_case(&ty.to_string()), Span::call_site()));
+        .unwrap_or_else(|| LitStr::new(&ty.to_string().to_snake_case(), Span::call_site()));
     let global = settings.global;
     let constructor = kind.constructor();
 
@@ -121,41 +122,16 @@ pub(crate) fn expand(
     })
 }
 
-/// The name of a struct in camel case, as `AuthMiddleware` gives `authMiddleware` and
-/// `HTTPLogger` gives `httpLogger`.
-fn camel_case(name: &str) -> String {
-    let chars: Vec<char> = name.chars().filter(|char| *char != '_').collect();
-    let upper = chars.iter().take_while(|char| char.is_uppercase()).count();
-    // In `HTTPLogger`, the `L` starts the next word.
-    let lower = if upper > 1 && upper < chars.len() {
-        upper - 1
-    } else {
-        upper.max(1)
-    };
-
-    chars
-        .iter()
-        .enumerate()
-        .map(|(index, char)| {
-            if index < lower {
-                char.to_lowercase().collect::<String>()
-            } else {
-                char.to_string()
-            }
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::camel_case;
+    use super::ToSnakeCase;
 
     #[test]
-    fn the_default_name_is_the_name_of_the_struct_in_camel_case() {
-        assert_eq!(camel_case("AuthMiddleware"), "authMiddleware");
-        assert_eq!(camel_case("HTTPLogger"), "httpLogger");
-        assert_eq!(camel_case("Cors"), "cors");
-        assert_eq!(camel_case("ABC"), "abc");
-        assert_eq!(camel_case("A"), "a");
+    fn the_default_name_is_the_name_of_the_struct_in_snake_case() {
+        assert_eq!("AuthMiddleware".to_snake_case(), "auth_middleware");
+        assert_eq!("HTTPLogger".to_snake_case(), "http_logger");
+        assert_eq!("Cors".to_snake_case(), "cors");
+        assert_eq!("ABC".to_snake_case(), "abc");
+        assert_eq!("A".to_snake_case(), "a");
     }
 }

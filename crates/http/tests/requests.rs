@@ -232,7 +232,7 @@ async fn the_filters_of_a_list_come_from_the_query() {
         .query("limit", "500")
         .query("select", "id,name")
         .query("where", "status:=:active,age:>=:18")
-        .query("orderby", "-createdAt")
+        .query("order_by", "-created_at")
         .await
         .assert_status_code(200)
         .assert_body_deep_equal(json!({
@@ -245,7 +245,7 @@ async fn the_filters_of_a_list_come_from_the_query() {
                 { "field": "status", "op": "=", "value": "active" },
                 { "field": "age", "op": ">=", "value": 18 },
             ],
-            "orderBy": [{ "field": "createdAt", "direction": "DESC" }],
+            "order_by": [{ "field": "created_at", "direction": "DESC" }],
         }));
     request
         .get("/users")

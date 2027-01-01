@@ -1,5 +1,5 @@
 //! The filters of a list, read from the query: `page`, `limit`, `search`, `select`,
-//! `includes`, `where` and `orderby`.
+//! `includes`, `where` and `order_by`.
 
 use std::future::{IntoFuture, Ready, ready};
 
@@ -24,7 +24,7 @@ pub enum OnDenied {
 /// commas between them, where `op` is one of `=`, `!=`, `>`, `>=`, `<`, `<=`, `in`,
 /// `not_in`, `contains`, `not_contains`, `between` and `not_between`. A value is `null`, a
 /// number, a boolean, JSON (`[...]` or `{...}`), a list as `a__b`, or a text, and quotes
-/// keep a comma inside it. `orderby` is a list of fields, with `-` before a field for
+/// keep a comma inside it. `order_by` is a list of fields, with `-` before a field for
 /// `DESC`.
 ///
 /// # Examples
@@ -33,14 +33,14 @@ pub enum OnDenied {
 /// use athenna_common::prelude::*;
 /// use athenna_http::prelude::*;
 ///
-/// // GET /users?page=1&limit=20&search=ana&where=status:=:active&orderby=-createdAt
+/// // GET /users?page=1&limit=20&search=ana&where=status:=:active&order_by=-created_at
 /// async fn index(ctx: Context) -> Result<Response> {
 ///     let filters = ctx
 ///         .request
 ///         .filters()
 ///         .select(["id", "name", "status"])
-///         .wheres(["status", "createdAt"])
-///         .order_by(["createdAt", "name"])
+///         .wheres(["status", "created_at"])
+///         .order_by(["created_at", "name"])
 ///         .max_limit(50)
 ///         .await?;
 ///
@@ -134,7 +134,7 @@ impl RequestFiltersOptions {
         self
     }
 
-    /// The fields that the client may sort with `orderby`.
+    /// The fields that the client may sort with `order_by`.
     ///
     /// # Examples
     ///
@@ -143,9 +143,9 @@ impl RequestFiltersOptions {
     /// use athenna_http::prelude::*;
     ///
     /// async fn index(ctx: Context) -> Result<Response> {
-    ///     let filters = ctx.request.filters().order_by(["createdAt"]).await?;
+    ///     let filters = ctx.request.filters().order_by(["created_at"]).await?;
     ///
-    ///     ctx.response.send(json!({ "orderBy": filters.order_by }))
+    ///     ctx.response.send(json!({ "order_by": filters.order_by }))
     /// }
     /// ```
     pub fn order_by<T: Into<String>>(mut self, fields: impl IntoIterator<Item = T>) -> Self {
@@ -206,7 +206,7 @@ impl RequestFiltersOptions {
     ///         .filters()
     ///         .defaults(FilterOptions {
     ///             limit: 25,
-    ///             order_by: vec![OrderBy { field: "createdAt".into(), direction: Direction::Desc }],
+    ///             order_by: vec![OrderBy { field: "created_at".into(), direction: Direction::Desc }],
     ///             ..FilterOptions::default()
     ///         })
     ///         .await?;
@@ -377,7 +377,7 @@ impl RequestFiltersOptions {
     }
 
     fn parse_order_by(&self) -> Result<Vec<OrderBy>> {
-        let Some(raw) = self.first("orderby") else {
+        let Some(raw) = self.first("order_by") else {
             return Ok(self.defaults.order_by.clone());
         };
         let mut order_by = Vec::new();
@@ -392,7 +392,7 @@ impl RequestFiltersOptions {
                 None => (value, Direction::Asc),
             };
 
-            if self.allow("orderby", field, self.order_by.as_deref())? {
+            if self.allow("order_by", field, self.order_by.as_deref())? {
                 order_by.push(OrderBy {
                     field: field.to_string(),
                     direction,
@@ -444,7 +444,7 @@ fn as_number(value: u64) -> i64 {
 /// use athenna_common::prelude::*;
 /// use athenna_http::prelude::*;
 ///
-/// let filters = FiltersParser::parse(json!({ "page": "2", "orderby": "-createdAt" })).sync()?;
+/// let filters = FiltersParser::parse(json!({ "page": "2", "order_by": "-created_at" })).sync()?;
 ///
 /// assert_eq!(filters.page, 2);
 /// assert_eq!(filters.order_by[0].direction, Direction::Desc);
@@ -731,17 +731,17 @@ mod tests {
     fn the_defaults_are_used_only_when_the_parameter_is_not_sent() {
         let defaults = FilterOptions {
             limit: 20,
-            order_by: vec![order("createdAt", Direction::Desc)],
+            order_by: vec![order("created_at", Direction::Desc)],
             ..FilterOptions::default()
         };
         let missing = parse(json!({})).defaults(defaults.clone()).sync().unwrap();
-        let sent = parse(json!({ "limit": "5", "orderby": "name" }))
+        let sent = parse(json!({ "limit": "5", "order_by": "name" }))
             .defaults(defaults)
             .sync()
             .unwrap();
 
         assert_eq!(missing.limit, 20);
-        assert_eq!(missing.order_by, [order("createdAt", Direction::Desc)]);
+        assert_eq!(missing.order_by, [order("created_at", Direction::Desc)]);
         assert_eq!(sent.limit, 5);
         assert_eq!(sent.order_by, [order("name", Direction::Asc)]);
     }
@@ -757,15 +757,15 @@ mod tests {
     }
 
     #[test]
-    fn orderby_has_a_direction() {
-        let filters = parse(json!({ "orderby": "-createdAt, name,metadata->title" }))
+    fn order_by_has_a_direction() {
+        let filters = parse(json!({ "order_by": "-created_at, name,metadata->title" }))
             .sync()
             .unwrap();
 
         assert_eq!(
             filters.order_by,
             [
-                order("createdAt", Direction::Desc),
+                order("created_at", Direction::Desc),
                 order("name", Direction::Asc),
                 order("metadata->title", Direction::Asc),
             ]
@@ -780,7 +780,7 @@ mod tests {
             "rate:<=:2.5",
             "negative:=:-3",
             "enabled:=:true",
-            "deletedAt:=:null",
+            "deleted_at:=:null",
             "tags:in:a__b__c",
             "ids:in:[1,2]",
             "meta:=:{\"a\":1}",
@@ -798,7 +798,7 @@ mod tests {
                 Where::new("rate", WhereOperator::LessOrEqual, 2.5),
                 Where::new("negative", WhereOperator::Equal, -3),
                 Where::new("enabled", WhereOperator::Equal, true),
-                Where::new("deletedAt", WhereOperator::Equal, Value::Null),
+                Where::new("deleted_at", WhereOperator::Equal, Value::Null),
                 Where::new("tags", WhereOperator::In, json!(["a", "b", "c"])),
                 Where::new("ids", WhereOperator::In, json!([1, 2])),
                 Where::new("meta", WhereOperator::Equal, json!({ "a": 1 })),
@@ -879,7 +879,7 @@ mod tests {
             "E_INVALID_FILTER"
         );
         assert_eq!(
-            fails(parse(json!({ "orderby": "-password" })).order_by(["name"])),
+            fails(parse(json!({ "order_by": "-password" })).order_by(["name"])),
             "E_INVALID_FILTER"
         );
         assert_eq!(
@@ -912,7 +912,7 @@ mod tests {
     fn what_is_not_in_the_list_is_dropped_with_ignore() {
         let filters = parse(json!({
             "where": "password:=:x,name:=:y",
-            "orderby": "-password,name",
+            "order_by": "-password,name",
             "select": "password,name",
             "includes": "secrets,profile",
         }))
@@ -935,7 +935,7 @@ mod tests {
 
     #[test]
     fn without_a_list_everything_is_allowed() {
-        let filters = parse(json!({ "where": "password:=:x", "orderby": "-password" }))
+        let filters = parse(json!({ "where": "password:=:x", "order_by": "-password" }))
             .select(["name"])
             .sync()
             .unwrap();

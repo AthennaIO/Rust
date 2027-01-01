@@ -61,11 +61,11 @@ does not exist with `[]` gives `Value::Null`:
 ```rust
 # use athenna::prelude::*;
 let name = "Ana";
-let user = json!({ "name": name, "tags": ["admin"], "deletedAt": null });
+let user = json!({ "name": name, "tags": ["admin"], "deleted_at": null });
 
 assert_eq!(user["name"], "Ana");
 assert_eq!(user["tags"][0], "admin");
-assert!(user["deletedAt"].is_null());
+assert!(user["deleted_at"].is_null());
 assert_eq!(user["email"], Value::Null);
 ```
 
@@ -146,13 +146,13 @@ assert_eq!(
 ### Accepting Only Some Fields
 
 When a request sends a body, accept only the fields you expect. `Json::fillable()` keeps
-the keys of the list that are not `null`, so a user cannot send `isAdmin` on their own.
+the keys of the list that are not `null`, so a user cannot send `is_admin` on their own.
 `0`, `false` and `""` are kept. It reads only the first
 level of the object:
 
 ```rust
 # use athenna::prelude::*;
-let body = json!({ "name": "Ana", "active": false, "nickname": null, "isAdmin": true });
+let body = json!({ "name": "Ana", "active": false, "nickname": null, "is_admin": true });
 
 assert_eq!(
     Json::fillable(&body, &["name", "active", "nickname", "email"]),
@@ -234,11 +234,11 @@ let mut user = Json::builder();
 user.set("name", "Ana")
     .set("address.city", "Lima")
     .set("tags[0]", "admin")
-    .set("deletedAt", None::<String>);
+    .set("deleted_at", None::<String>);
 
 assert_eq!(
     user.object(),
-    &json!({ "name": "Ana", "address": { "city": "Lima" }, "tags": ["admin"], "deletedAt": null })
+    &json!({ "name": "Ana", "address": { "city": "Lima" }, "tags": ["admin"], "deleted_at": null })
 );
 ```
 
@@ -320,12 +320,12 @@ assert_eq!(value["address"], json!({ "city": "Lima" }));
 
 ```rust
 # use athenna::prelude::*;
-let user = ObjectBuilder::from(json!({ "role": "admin", "age": 0, "deletedAt": null }));
+let user = ObjectBuilder::from(json!({ "role": "admin", "age": 0, "deleted_at": null }));
 
 assert!(user.is("role", ["admin", "owner"]));
 assert!(user.is_not("role", ["guest"]));
 assert!(user.exists("age"));
-assert!(user.not_exists("deletedAt"));
+assert!(user.not_exists("deleted_at"));
 assert!(user.exists_all(&["role", "age"]));
 assert!(user.not_exists_all(&["role", "email"]));
 ```

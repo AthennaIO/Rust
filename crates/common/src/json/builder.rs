@@ -14,11 +14,11 @@ use crate::Parser;
 ///
 /// user.set("name", "Ana")
 ///     .set("details.car.name", "BMW E46 M3")
-///     .set("deletedAt", None::<String>);
+///     .set("deleted_at", None::<String>);
 ///
 /// assert_eq!(
 ///     user.object(),
-///     &json!({ "name": "Ana", "details": { "car": { "name": "BMW E46 M3" } }, "deletedAt": null })
+///     &json!({ "name": "Ana", "details": { "car": { "name": "BMW E46 M3" } }, "deleted_at": null })
 /// );
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -358,10 +358,10 @@ impl ObjectBuilder {
     ///
     /// ```
     /// # use athenna_common::prelude::*;
-    /// let user = ObjectBuilder::from(json!({ "age": 0, "deletedAt": null }));
+    /// let user = ObjectBuilder::from(json!({ "age": 0, "deleted_at": null }));
     ///
     /// assert!(user.exists("age"));
-    /// assert!(!user.exists("deletedAt"));
+    /// assert!(!user.exists("deleted_at"));
     /// ```
     pub fn exists(&self, key: &str) -> bool {
         self.get(key).is_some_and(|value| !value.is_null())

@@ -31,7 +31,6 @@ use crate::{CommonError, ObjectBuilder, Parser, Path, Str};
 /// # }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct File {
     /// The folder of the file.
     pub dir: PathBuf,
@@ -174,7 +173,7 @@ impl File {
         self
     }
 
-    /// Convert to JSON, with the keys in camel case and the dates as ISO texts in UTC, such
+    /// Convert to JSON, with the keys in snake case and the dates as ISO texts in UTC, such
     /// as `2024-01-31T12:00:00.000Z`. The content is left out, because it can be big.
     ///
     /// # Examples
@@ -184,7 +183,7 @@ impl File {
     /// let json = File::new("/app/storage/day.txt").to_json();
     ///
     /// assert_eq!(json["base"], "day.txt");
-    /// assert_eq!(json["fileExists"], false);
+    /// assert_eq!(json["file_exists"], false);
     /// ```
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::to_value(self).unwrap_or_default()

@@ -201,7 +201,7 @@ fn export_variables() {
     }
 }
 
-/// The folders of `rc.directories` go to `Path`, by the names of `.athennarc.json`.
+/// The folders of `rc.directories` go to `Path`, by the names of `Path::dirs()`, as `api_resources`.
 fn directories() -> Result<()> {
     let directories = Config::get::<Rc>().directories.clone();
 

@@ -14,7 +14,6 @@ use athenna_validator::prelude::*;
 
 /// A new user.
 #[derive(Debug, Validate)]
-#[serde(rename_all = "camelCase")]
 pub struct CreateUser {
     /// The name shown in the profile.
     #[validate(trim, min_length(2), max_length(60))]
@@ -29,7 +28,7 @@ pub struct CreateUser {
     pub tag_ids: Vec<String>,
 }
 
-let user = CreateUser::validate(json!({ "name": "Ana", "email": "ana@example.com", "tagIds": [] })).await?;
+let user = CreateUser::validate(json!({ "name": "Ana", "email": "ana@example.com", "tag_ids": [] })).await?;
 ```
 
 ## Installation

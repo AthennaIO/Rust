@@ -125,7 +125,7 @@ fn the_ids_of_the_trace_are_in_the_json_and_in_the_log() {
     assert_eq!(message.trace_id(), Some("4bf92f3577b34da6a3ce929d0e0e4736"));
     assert_eq!(message.span_id(), Some("00f067aa0ba902b7"));
     assert_eq!(
-        message.to_json()["traceId"],
+        message.to_json()["trace_id"],
         "4bf92f3577b34da6a3ce929d0e0e4736"
     );
 
@@ -141,7 +141,7 @@ fn the_ids_of_the_trace_are_in_the_json_and_in_the_log() {
 
     assert!(
         line.contains(
-            r#""traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"00f067aa0ba902b7""#
+            r#""trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7""#
         ),
         "{line}"
     );

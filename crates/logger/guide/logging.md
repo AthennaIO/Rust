@@ -106,7 +106,7 @@ Each driver starts its channel, as `Channel::console()`, `Channel::file(path)` o
 | `cli` | `[  info  ] Order shipped` |
 | `simple` | `[INFO] - 2026-12-24 13:05:07 - (4120) Order shipped`, with the time in UTC |
 | `message` | `ℹ - (4120) - (web-1): Order shipped` |
-| `json` | One JSON line, with `level`, `msg`, `date`, `timestamp`, `pid`, `hostname`, `traceId`, `spanId` and `location`, then the fields of the log |
+| `json` | One JSON line, with `level`, `msg`, `date`, `timestamp`, `pid`, `hostname`, `trace_id`, `span_id` and `location`, then the fields of the log |
 | `request` | ` POST  201  /orders - 2026-12-24T13:05:07.120Z - 12ms`, or one JSON line with `.as_json()` |
 | `none` | The message alone |
 
@@ -163,7 +163,7 @@ Log::fatal("The database is down");
 A log may be a text, or anything that serde writes as JSON. A text may paint its parts, as
 `Color::apply()` does: `"Run ({yellow,bold} cargo test) again"`. The fields of an object go at the
 top of the JSON line, and they never replace `level`, `date`, `timestamp`, `pid`,
-`hostname`, `traceId` or `spanId`:
+`hostname`, `trace_id` or `span_id`:
 
 ```rust
 # use athenna::prelude::*;
@@ -357,8 +357,8 @@ calls it when it stops.
 ## OpenTelemetry
 
 With the feature `otel`, the `otel` driver sends each log to the logs of OpenTelemetry, with the
-ids of the trace and of the span, which the JSON of each log also has in `traceId` and
-`spanId`. The `otel` package creates the provider and the exporter, as to Grafana or Loki, and
+ids of the trace and of the span, which the JSON of each log also has in `trace_id` and
+`span_id`. The `otel` package creates the provider and the exporter, as to Grafana or Loki, and
 gives it to `OtelDriver::set_provider()`. Before that, the channel writes nothing.
 
 ## Creating Custom Drivers

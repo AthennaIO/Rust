@@ -63,7 +63,7 @@ pub trait ValidationRule<T>: Send + Sync {
     /// impl ValidationRule<String> for MaxWords {
     ///     async fn validate(&self, value: &String, field: &mut Field) -> Result<()> {
     ///         if value.split_whitespace().count() > self.0 {
-    ///             field.report("maxWords", "The {{ field }} field has too many words");
+    ///             field.report("max_words", "The {{ field }} field has too many words");
     ///         }
     ///
     ///         Ok(())
@@ -79,7 +79,7 @@ pub trait ValidationRule<T>: Send + Sync {
     /// # tokio::runtime::Builder::new_current_thread().build()?.block_on(async {
     /// let error = CreatePost::validate(json!({ "title": "One two three four" })).await.unwrap_err();
     ///
-    /// assert_eq!(error.details[0]["rule"], "maxWords");
+    /// assert_eq!(error.details[0]["rule"], "max_words");
     /// # Ok::<(), Exception>(())
     /// # })?;
     /// # Ok::<(), Exception>(())
@@ -102,7 +102,7 @@ pub trait ValidationRule<T>: Send + Sync {
 ///         let start = field.get("start").and_then(Value::as_u64).unwrap_or(0);
 ///
 ///         if u64::from(*value) <= start {
-///             field.report("afterStart", "The {{ field }} field must come after the start");
+///             field.report("after_start", "The {{ field }} field must come after the start");
 ///         }
 ///
 ///         Ok(())
@@ -208,7 +208,7 @@ impl Field {
     /// impl ValidationRule<String> for SameCountry {
     ///     async fn validate(&self, value: &String, field: &mut Field) -> Result<()> {
     ///         if field.get("country") != Some(&json!(value)) {
-    ///             field.report("sameCountry", "The {{ field }} field must be the country");
+    ///             field.report("same_country", "The {{ field }} field must be the country");
     ///         }
     ///         Ok(())
     ///     }
@@ -274,7 +274,7 @@ impl Field {
     /// impl ValidationRule<Trip> for Dates {
     ///     async fn validate(&self, trip: &Trip, field: &mut Field) -> Result<()> {
     ///         if trip.end < trip.start {
-    ///             field.report_on("end", "afterStart", "The {{ field }} field must come after the start");
+    ///             field.report_on("end", "after_start", "The {{ field }} field must come after the start");
     ///         }
     ///         Ok(())
     ///     }

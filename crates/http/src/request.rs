@@ -1145,7 +1145,7 @@ impl<S: RouteSchema> Request<S> {
     }
 
     /// Read the filters of a list from the query: `page`, `limit`, `search`, `select`,
-    /// `includes`, `where` and `orderby`. The methods of [`RequestFiltersOptions`] say
+    /// `includes`, `where` and `order_by`. The methods of [`RequestFiltersOptions`] say
     /// what the client may send, and `.await` reads them.
     ///
     /// # Examples
@@ -1154,7 +1154,7 @@ impl<S: RouteSchema> Request<S> {
     /// use athenna_common::prelude::*;
     /// use athenna_http::prelude::*;
     ///
-    /// // GET /users?page=1&where=status:=:active,age:>=:18&orderby=-createdAt
+    /// // GET /users?page=1&where=status:=:active,age:>=:18&order_by=-created_at
     /// async fn index(ctx: Context) -> Result<Response> {
     ///     let filters = ctx.request.filters().wheres(["status", "age"]).await?;
     ///

@@ -241,7 +241,11 @@ async fn parses_before_the_rules_and_bails() {
 
     assert_eq!(
         rules,
-        [&json!("fixedLength"), &json!("minLength"), &json!("email")]
+        [
+            &json!("fixed_length"),
+            &json!("min_length"),
+            &json!("email")
+        ]
     );
 }
 

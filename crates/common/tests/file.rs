@@ -372,10 +372,10 @@ fn json_has_the_dates_as_node_writes_them() {
 
     let value = serde_json::to_value(&file).unwrap();
 
-    assert_eq!(value["createdAt"], "2000-02-29T00:00:00.123Z");
-    assert_eq!(value["modifiedAt"], "2023-12-31T23:59:59.999Z");
-    assert_eq!(value["accessedAt"], Value::Null);
-    assert_eq!(value["fileExists"], false);
-    assert_eq!(value["originalName"], "a");
+    assert_eq!(value["created_at"], "2000-02-29T00:00:00.123Z");
+    assert_eq!(value["modified_at"], "2023-12-31T23:59:59.999Z");
+    assert_eq!(value["accessed_at"], Value::Null);
+    assert_eq!(value["file_exists"], false);
+    assert_eq!(value["original_name"], "a");
     assert!(value.get("content").is_none());
 }

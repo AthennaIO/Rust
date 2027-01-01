@@ -80,7 +80,7 @@ assert_eq!(Path::logs(""), Path::pwd("src/storage/logs"));
 | `Path::facades()` | `src/facades` | `facades` |
 | `Path::public()` | `public` | `public` |
 | `Path::resources()` | `resources` | `resources` |
-| `Path::api_resources()` | `src/resources` | `apiResources` |
+| `Path::api_resources()` | `src/resources` | `api_resources` |
 | `Path::routes()` | `src/routes` | `routes` |
 | `Path::storage()` | `src/storage` | `storage` |
 | `Path::tests()` | `tests` | `tests` |
@@ -146,7 +146,7 @@ A `PathDirs` reads the keys of the [table above](#available-folders) from JSON, 
 
 ```rust
 # use athenna::prelude::*;
-let dirs = Json::parse::<PathDirs>(r#"{ "views": "templates", "apiResources": "src/api" }"#)
+let dirs = Json::parse::<PathDirs>(r#"{ "views": "templates", "api_resources": "src/api" }"#)
     .unwrap_or_default();
 
 assert_eq!(dirs.views, "templates");
@@ -248,7 +248,7 @@ A `File` has these fields. The dates and the size are filled by `load()`:
 | `original_dir`, `original_name`, `original_base`, `original_path`, `original_href` | The parts it was created with, before `mocked_values()` |
 | `original_file_exists` | Whether the original path existed when it was created |
 
-`to_json()` writes the fields as JSON, with the keys in camel case and the dates as ISO
+`to_json()` writes the fields as JSON, with the keys in snake case and the dates as ISO
 texts in UTC, such as `2024-05-01T12:30:00.000Z`. The content is left out, because it can
 be big:
 
@@ -258,7 +258,7 @@ let file = File::new("/app/storage/day.txt");
 
 assert_eq!(file.name, "day");
 assert_eq!(file.mime.as_deref(), Some("text/plain"));
-assert_eq!(file.to_json()["fileExists"], false);
+assert_eq!(file.to_json()["file_exists"], false);
 ```
 
 ### Reading a File
@@ -557,7 +557,7 @@ assert_eq!(reports.files[0].content.as_deref(), Some("id\n".as_bytes()));
 | `original_folder_exists` | Whether the original path existed when it was created |
 
 `mocked_values()` gives a folder that does not exist yet a random name, and `to_json()`
-writes it as JSON, with the keys in camel case:
+writes it as JSON, with the keys in snake case:
 
 ```rust
 # use athenna::prelude::*;
@@ -565,7 +565,7 @@ let folder = Folder::new("/app/storage/new").mocked_values();
 
 assert_ne!(folder.name, "new");
 assert_eq!(folder.original_name, "new");
-assert_eq!(folder.to_json()["originalName"], "new");
+assert_eq!(folder.to_json()["original_name"], "new");
 ```
 
 ### Finding Files by a Pattern

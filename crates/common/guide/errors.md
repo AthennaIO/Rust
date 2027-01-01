@@ -437,7 +437,7 @@ server tell, see [Debug Mode](../../config/guide/configuration.md#debug-mode).
 
 ### JSON
 
-`to_json()` writes the error as JSON. `help` and `otherInfos` only appear when they are not
+`to_json()` writes the error as JSON. `help` and `other_infos` only appear when they are not
 `None`, `details` only when it is not empty, and the location and the causes never do:
 
 ```rust
@@ -456,7 +456,7 @@ assert_eq!(
         "name": "Exception",
         "message": "the coupon has expired",
         "help": "Use another coupon.",
-        "otherInfos": { "coupon": "WELCOME" },
+        "other_infos": { "coupon": "WELCOME" },
     })
 );
 ```

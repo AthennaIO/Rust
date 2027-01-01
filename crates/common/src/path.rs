@@ -30,7 +30,7 @@ macro_rules! dirs {
         /// Where each folder of the project is, from the folder where the program runs.
         ///
         /// In JSON, the keys are the ones of `directories` in the section `rc` of the
-        /// configuration, as they were in `.athennarc.json`, such as `apiResources`.
+        /// configuration, as they were in `.athennarc.json`, such as `api_resources`.
         ///
         /// # Examples
         ///
@@ -105,7 +105,7 @@ dirs! {
     facades, set_facades, "facades", "src/facades", "the facades";
     public, set_public, "public", "public", "the public files";
     resources, set_resources, "resources", "resources", "the resources, such as views";
-    api_resources, set_api_resources, "apiResources", "src/resources", "the API resources";
+    api_resources, set_api_resources, "api_resources", "src/resources", "the API resources";
     routes, set_routes, "routes", "src/routes", "the routes";
     storage, set_storage, "storage", "src/storage", "the files the application saves";
     tests, set_tests, "tests", "tests", "the tests";

@@ -531,6 +531,7 @@ dependencies = [
  "athenna-ioc",
  "athenna-logger",
  "athenna-validator",
+ "heck",
  "proc-macro-crate",
  "proc-macro2",
  "quote",

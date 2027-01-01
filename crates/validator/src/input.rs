@@ -157,7 +157,7 @@ macro_rules! integers {
                     Some(Read::Integer(integer)) => integer,
                     Some(Read::Float(float)) if float.fract() == 0.0 && float.abs() < 1e38 => float as i128,
                     Some(Read::Float(_)) => {
-                        cx.report("withoutDecimals", None);
+                        cx.report("without_decimals", None);
                         return None;
                     }
                     None => {

@@ -31,7 +31,8 @@
 - The values are hidden once, before the formatter, so the formatters and the drivers of a project, and OpenTelemetry, never see them. The headers and the bodies of `request`, the fields of `Log::create()`, the fields of the spans and the `details` and `other_infos` of an `Exception` follow the same rule.
 - A `Secret<T>` is always `***`. The URL of a webhook and the token of Telegram are `Secret`, and a failed request writes the driver and the status, never the URL.
 - The formatters of text write a new line as `\n`, so a log cannot write a false line.
-- A field of the log never replaces `level`, `date`, `timestamp`, `pid`, `hostname`, `traceId` or `spanId`.
+- The keys of the JSON are in `snake_case` (decided on 2027-01-01): `trace_id` and `span_id` in every log, and `status_code` in the one of a request. In Node.js they are `traceId`, `spanId` and `statusCode`.
+- A field of the log never replaces `level`, `date`, `timestamp`, `pid`, `hostname`, `trace_id` or `span_id`.
 - A level that does not exist, as `warning`, is an error of the configuration.
 - A text formatter writes a new line as `\n` and the other control characters as `\u{..}`, so a value of a request cannot write a false log. Only a color, as `ESC[1;33m`, goes to the terminal: a sequence that moves the cursor or erases a line is escaped.
 

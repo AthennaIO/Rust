@@ -338,7 +338,7 @@ impl Exception {
         }
 
         if let Some(other_infos) = &self.other_infos {
-            json["otherInfos"] = other_infos.clone();
+            json["other_infos"] = other_infos.clone();
         }
 
         json

@@ -415,7 +415,7 @@ impl Formatter for Request {
                 "method": request.method,
                 "duration": duration,
                 "status": if request.status <= 399 { "SUCCESS" } else { "ERROR" },
-                "statusCode": request.status,
+                "status_code": request.status,
                 "url": request.url,
                 "path": request.path,
                 "data": request.data,

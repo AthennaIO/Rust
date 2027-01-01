@@ -19,6 +19,7 @@
 - The options of a call are methods after it, ended by `.await`: `Folder::new("src").load().without_sub().await?`, so each call accepts only its own options. A sync call ends with `.sync()`. A struct with `Default` is only for data, as `FilterOptions`.
 - The type checks of `Is` and the helpers of `Json`, `Clean` and `Filters` work on `serde_json::Value`, which is the JSON of Rust.
 - The keys of `Json::to_camel_case()` and `Json::to_snake_case()` have rules of their own, because they are the fields of the APIs: a number is a word of its own, so `address2` is `address_2`, and accents are removed, so `descrição` is `descricao`. `Str` keeps the letters with accents, and a `_` before a word that starts with a number: `line_1` is `line_1` in `camelCase`, so it comes back the same.
+- The keys of the JSON are in `snake_case` (decided on 2027-01-01): `order_by` in `FilterOptions`, `created_at` and `file_size` in `File` and `Folder`, `other_infos` in `Exception`, and `api_resources` in `PathDirs`. In Node.js they are in `camelCase`.
 - The field `where` of `FilterOptions` is `wheres`, because `where` is a reserved word of Rust. In JSON it is `where`.
 - Moving a file is `file.move_to()`, and the folder of static files is `Path::static_files()`, as `move` and `static` are words of Rust.
 - A color is `Color::yellow().bold().paint("text")`, and the style of an HTTP method is `Color::method_style("GET")`.

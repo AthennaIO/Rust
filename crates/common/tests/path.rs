@@ -76,7 +76,7 @@ fn the_change_can_use_other_folders() {
 fn the_folders_come_from_the_json_of_athennarc() {
     let dirs: PathDirs = serde_json::from_value(json!({
         "views": "templates",
-        "apiResources": "src/api",
+        "api_resources": "src/api",
         "static": "public/files",
     }))
     .unwrap();

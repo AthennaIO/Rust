@@ -66,7 +66,7 @@ request.get("/orders").header("Authorization", "Bearer 7").await.assert_status_c
 # }
 ```
 
-A route uses it by its name. Without `name`, the name is the one of the struct in camel
+A route uses it by its name. Without `name`, the name is the one of the struct in snake
 case, so a plain `#[middleware]` on `Authenticate` is `authenticate`. A name that no
 middleware has, or two middleware with the same name, stop the server from starting with
 an `E_ROUTE_DEFINITION` error that lists every mistake.

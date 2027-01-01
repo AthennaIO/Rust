@@ -32,7 +32,6 @@ use crate::{CommonError, File, Parser, Str};
 /// # }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Folder {
     /// The folder that has this one.
     pub dir: PathBuf,
@@ -156,7 +155,7 @@ impl Folder {
         self
     }
 
-    /// Convert to JSON, with the keys in camel case and the dates as ISO texts in UTC, such
+    /// Convert to JSON, with the keys in snake case and the dates as ISO texts in UTC, such
     /// as `2024-01-31T12:00:00.000Z`.
     ///
     /// # Examples

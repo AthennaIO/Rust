@@ -276,7 +276,7 @@ impl ValidationRule<Trip> for Dates {
         if trip.end < trip.start {
             field.report_on(
                 "end",
-                "afterStart",
+                "after_start",
                 "The {{ field }} field must come after the start",
             );
         }
@@ -305,7 +305,7 @@ async fn runs_the_rules_of_a_struct_after_its_fields() {
 
     assert_eq!(
         Value::Array(error.details.clone()),
-        json!([{ "message": "The end field must come after the start", "rule": "afterStart", "field": "trip.end" }])
+        json!([{ "message": "The end field must come after the start", "rule": "after_start", "field": "trip.end" }])
     );
 
     // A field that fails stops the rules of the struct.

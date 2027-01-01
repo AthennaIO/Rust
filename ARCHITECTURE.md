@@ -12,6 +12,7 @@ The decisions that are valid for every package. When a package needs an exceptio
 ## Clean code in the application
 
 - Keep the names of the Node.js version, in `snake_case`: `findMany` is `find_many`.
+- The keys of the JSON that Athenna writes and reads are in `snake_case` too, as `created_at` and `status_code`, and so are the names written as texts, as the rules of an error (`max_length`) and the default name of a middleware (decided on 2027-01-01). A format that is not ours keeps its own names: JSON Schema and OpenAPI, AWS Lambda, S3, the manifest of Vite and the functions of the Edge templates. A project changes the case of its own structs with `#[serde(rename_all = "camelCase")]`.
 - One import is enough: `use athenna::prelude::*;`. See [Names](#names) for what may be in it.
 - A project never has to write a lifetime (`'a`), `Arc`, `Box`, `Mutex` or a complicated generic to use a public API. If it does, the API is wrong.
 - When Rust forces a different name or shape, the difference is approved before the code is written.

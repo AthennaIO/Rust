@@ -14,8 +14,8 @@ pub(crate) const PROTECTED: [&str; 7] = [
     "timestamp",
     "pid",
     "hostname",
-    "traceId",
-    "spanId",
+    "trace_id",
+    "span_id",
 ];
 
 /// One log, as the formatters and the drivers receive it.
@@ -346,9 +346,9 @@ impl Message {
     }
 
     /// The log as the `json` formatter writes it: the fields of `Log::create()`, then
-    /// `level`, `msg`, `date`, `timestamp`, `pid`, `hostname`, `traceId`, `spanId`,
+    /// `level`, `msg`, `date`, `timestamp`, `pid`, `hostname`, `trace_id`, `span_id`,
     /// `target`, `location` and `context`, then the fields of the log. A field of the log
-    /// never replaces `level`, `date`, `timestamp`, `pid`, `hostname`, `traceId` or `spanId`.
+    /// never replaces `level`, `date`, `timestamp`, `pid`, `hostname`, `trace_id` or `span_id`.
     ///
     /// # Examples
     ///
@@ -416,11 +416,11 @@ impl Message {
             Value::String(self.hostname().to_string()),
         );
         json.insert(
-            "traceId".into(),
+            "trace_id".into(),
             self.trace_id().map_or(Value::Null, Value::from),
         );
         json.insert(
-            "spanId".into(),
+            "span_id".into(),
             self.span_id().map_or(Value::Null, Value::from),
         );
 

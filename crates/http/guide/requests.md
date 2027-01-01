@@ -770,7 +770,7 @@ and the order. `ctx.request.filters()` reads them from the query, as
 | `select` | `?select=id,name` | `select` |
 | `includes` | `?includes=profile` | `includes` |
 | `where` | `?where=status:=:active,age:>=:18` | `wheres` |
-| `orderby` | `?orderby=-createdAt,name` | `order_by`, with `-` for `DESC` |
+| `order_by` | `?order_by=-created_at,name` | `order_by`, with `-` for `DESC` |
 
 Each condition of `where` is `field:op:value`, with commas between them, where `op` is one of
 `=`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not_in`, `contains`, `not_contains`, `between` and
@@ -792,7 +792,7 @@ Route::get("/users", async |ctx: Context| {
         .filters()
         .select(["id", "name"])
         .wheres(["status", "age"])
-        .order_by(["createdAt"])
+        .order_by(["created_at"])
         .max_limit(50)
         .await?;
 
@@ -800,7 +800,7 @@ Route::get("/users", async |ctx: Context| {
         "page": filters.page,
         "limit": filters.limit,
         "where": filters.wheres,
-        "orderBy": filters.order_by,
+        "order_by": filters.order_by,
     }))
 });
 
@@ -811,7 +811,7 @@ request
     .query("page", "2")
     .query("limit", "500")
     .query("where", "status:=:active,age:>=:18")
-    .query("orderby", "-createdAt")
+    .query("order_by", "-created_at")
     .await
     .assert_body_deep_equal(json!({
         "page": 2,
@@ -820,7 +820,7 @@ request
             { "field": "status", "op": "=", "value": "active" },
             { "field": "age", "op": ">=", "value": 18 },
         ],
-        "orderBy": [{ "field": "createdAt", "direction": "DESC" }],
+        "order_by": [{ "field": "created_at", "direction": "DESC" }],
     }));
 request
     .get("/users")
@@ -836,7 +836,7 @@ request
 | `select(columns)` | The fields that `select` may ask. |
 | `includes(relations)` | The relations that `includes` may load. |
 | `wheres(fields)` | The fields that `where` may filter, as `status` or `profile.bio`. |
-| `order_by(fields)` | The fields that `orderby` may sort. |
+| `order_by(fields)` | The fields that `order_by` may sort. |
 | `search(false)` | Drop the `search` of the client. |
 | `max_limit(n)` | The largest `limit`: a larger one becomes it. |
 | `defaults(options)` | The values of the parameters that the client does not send, as a `FilterOptions`. |
@@ -868,7 +868,7 @@ that a job received, with the same methods:
 
 ```rust
 # use athenna::prelude::*;
-let filters = FiltersParser::parse(json!({ "page": "2", "orderby": "-createdAt" })).sync()?;
+let filters = FiltersParser::parse(json!({ "page": "2", "order_by": "-created_at" })).sync()?;
 
 assert_eq!(filters.page, 2);
 assert_eq!(filters.order_by[0].direction, Direction::Desc);

@@ -56,7 +56,7 @@ pub fn controller(attribute: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// The struct is a service of the container, new for each request unless `singleton`,
 /// and implements [`Middleware`](../athenna_http/trait.Middleware.html). Its name is the
-/// one of the struct in camel case, as `authMiddleware`, unless `name = "auth"` gives
+/// one of the struct in snake case, as `auth_middleware`, unless `name = "auth"` gives
 /// another. `global` runs it in every request, even one without a route; the globals run
 /// in the order of their names, and a route does not name them. It runs before the method,
 /// or around it with `ctx.next().await`.

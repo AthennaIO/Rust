@@ -384,3 +384,18 @@ fn a_mocked_folder_has_a_random_name() {
     );
     assert_eq!(Folder::new("src").mocked_values().name, "src");
 }
+
+#[test]
+fn the_keys_of_the_json_are_in_snake_case() {
+    let json = Folder::new("/app/storage").to_json();
+
+    assert_eq!(json["folder_exists"], false);
+    assert_eq!(json["is_copy"], false);
+    assert_eq!(json["original_name"], "storage");
+    assert!(
+        json.as_object()
+            .unwrap()
+            .keys()
+            .all(|key| !key.contains(char::is_uppercase))
+    );
+}

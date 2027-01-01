@@ -31,7 +31,6 @@ use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 /// # }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct StatResult {
     /// The key of the file.
@@ -88,7 +87,6 @@ impl StatResult {
 /// assert_eq!(file.key, "a.txt");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ListFile {
     /// The key of the file.
@@ -132,7 +130,6 @@ impl ListFile {
 /// assert_eq!(page.next_cursor, None);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ListResult {
     /// The files of the page, in the order of their keys.
@@ -206,7 +203,6 @@ impl SignedUrlMethod {
 /// assert_eq!(signed.key, "a.txt");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct SignedUrlResult {
     /// The URL that the client calls.
@@ -735,5 +731,43 @@ fn iso<S: Serializer>(time: &Option<SystemTime>, serializer: S) -> Result<S::Ok,
     match time {
         Some(time) => serializer.serialize_str(&athenna_common::__private::iso_text(*time)),
         None => serializer.serialize_none(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use serde_json::{Value, json, to_value};
+
+    use super::*;
+
+    #[test]
+    fn the_keys_of_the_json_are_in_snake_case() {
+        let mut stat = StatResult::new("a.txt", 2);
+        stat.content_type = Some("text/plain".to_string());
+        let list = ListResult::new(vec![ListFile::new("a.txt", 2)], Some("a.txt".to_string()));
+        let signed = SignedUrlResult::new(
+            "https://example.com/a.txt",
+            SignedUrlMethod::Put,
+            "a.txt",
+            "2026-01-01T00:05:00.000Z",
+        );
+
+        let stat = to_value(stat).unwrap();
+        let list = to_value(list).unwrap();
+
+        assert_eq!(stat["content_type"], "text/plain");
+        assert_eq!(stat.get("last_modified"), Some(&Value::Null));
+        assert_eq!(list["next_cursor"], "a.txt");
+        assert_eq!(list["files"][0].get("last_modified"), Some(&Value::Null));
+        assert_eq!(
+            to_value(signed).unwrap(),
+            json!({
+                "url": "https://example.com/a.txt",
+                "method": "put",
+                "key": "a.txt",
+                "expires_at": "2026-01-01T00:05:00.000Z",
+            })
+        );
     }
 }

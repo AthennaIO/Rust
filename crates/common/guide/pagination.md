@@ -169,9 +169,9 @@ assert_eq!(page.meta.total_items, 2);
 | `select` | The fields to return. Empty means all of them | empty |
 | `includes` | The relations to load | empty |
 | `wheres` | The conditions that each item must meet. It is `where` in JSON | empty |
-| `order_by` | How to sort the list. It is `orderBy` in JSON | empty |
+| `order_by` | How to sort the list | empty |
 
-In JSON, the keys are in `camelCase`, and the conditions are in `where`. `where` is a word of
+In JSON, the keys have the same names, but the conditions are in `where`. `where` is a word of
 Rust, so the field is `wheres`. A key that is missing takes its default:
 
 ```json
@@ -180,7 +180,7 @@ Rust, so the field is `wheres`. A key that is missing takes its default:
   "search": "Ana",
   "select": ["id", "name"],
   "where": [{ "field": "status", "op": "=", "value": "active" }],
-  "orderBy": [{ "field": "createdAt", "direction": "DESC" }]
+  "order_by": [{ "field": "created_at", "direction": "DESC" }]
 }
 ```
 
@@ -192,7 +192,7 @@ let json = r#"{
     "page": 2,
     "search": "Ana",
     "where": [{ "field": "status", "op": "=", "value": "active" }],
-    "orderBy": [{ "field": "createdAt", "direction": "DESC" }]
+    "order_by": [{ "field": "created_at", "direction": "DESC" }]
 }"#;
 let filters = Json::parse::<FilterOptions>(json).unwrap_or_default();
 
@@ -308,7 +308,7 @@ An `OrderBy` has the `field` to sort by and its `direction`. A `Direction` is
 
 ```rust
 # use athenna::prelude::*;
-let order = OrderBy { field: "createdAt".to_string(), direction: Direction::Desc };
+let order = OrderBy { field: "created_at".to_string(), direction: Direction::Desc };
 
 assert_eq!(order.direction.to_string(), "DESC");
 assert_eq!(Direction::default(), Direction::Asc);

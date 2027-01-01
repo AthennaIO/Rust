@@ -479,7 +479,7 @@ async fn the_rules_of_files_check_their_bytes_and_each_file_of_a_list() {
     assert_eq!(
         failures(&response),
         [
-            "maxKilobytes at avatar",
+            "max_kilobytes at avatar",
             "mimes at resume",
             "image at photos.1"
         ]
@@ -644,7 +644,7 @@ async fn the_fields_with_brackets_nest_with_their_files() {
 
     assert_eq!(
         failures(&response),
-        ["minLength at shipping.city", "image at items.0.photo"]
+        ["min_length at shipping.city", "image at items.0.photo"]
     );
 }
 

@@ -195,14 +195,14 @@ async fn checks_formats() {
             "regex",
             "alpha",
             "alpha",
-            "alphaNumeric",
+            "alpha_numeric",
             "ascii",
-            "ipAddress",
-            "ipAddress",
-            "hexCode",
+            "ip_address",
+            "ip_address",
+            "hex_code",
             "jwt",
             "coordinates",
-            "startsWith"
+            "starts_with"
         ]
     );
 }
@@ -239,7 +239,7 @@ struct Lengths {
 async fn checks_lengths() {
     assert_eq!(
         failed::<Lengths>(json!({ "name": "A", "code": "ab", "tags": [], "prices": {}, "ids": [], "items": [{ "id": 1 }, { "id": 1 }] })).await,
-        ["minLength", "fixedLength", "array.minLength", "record.fixedLength", "notEmpty", "distinct"]
+        ["min_length", "fixed_length", "array.min_length", "record.fixed_length", "not_empty", "distinct"]
     );
     assert_eq!(
         messages::<Lengths>(json!({ "name": "Maria", "tags": ["a", "b", "c"], "ids": [1, 1] }))
@@ -302,7 +302,7 @@ async fn reads_numbers_strictly() {
         (json!("inf"), "number"),
         (json!("NaN"), "number"),
         (json!("0x10"), "number"),
-        (json!(1.5), "withoutDecimals"),
+        (json!(1.5), "without_decimals"),
         (json!(-1), "min"),
         (json!(256), "max"),
     ] {
@@ -475,7 +475,7 @@ async fn checks_each_item() {
     assert_eq!(
         Value::Array(error.details.clone()),
         json!([
-            { "message": "The 1 field must have at least 2 characters", "rule": "minLength", "field": "names.1", "index": 1, "meta": { "min": 2 } },
+            { "message": "The 1 field must have at least 2 characters", "rule": "min_length", "field": "names.1", "index": 1, "meta": { "min": 2 } },
             { "message": "The selected 2 is invalid", "rule": "in", "field": "names.2", "index": 2 },
             { "message": "The ana field must be at least 1", "rule": "min", "field": "scores.ana", "meta": { "min": 1 } },
         ])

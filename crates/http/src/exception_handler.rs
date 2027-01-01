@@ -69,7 +69,7 @@ pub trait ExceptionHandler: Send + Sync + 'static {
 /// `message`, and `help` and `details` when they exist. Outside debug mode, `APP_DEBUG`,
 /// an error with status 500 or more shows only a generic message, unless it is an error of
 /// HTTP, as `ServiceUnavailableException::new("Back in a minute.")`, which is written for
-/// the client. In debug mode, the answer has `otherInfos`, the line of code and the causes
+/// the client. In debug mode, the answer has `other_infos`, the line of code and the causes
 /// too.
 ///
 /// Then it writes the error to the channel `exception` of the logger, unless its code is
@@ -182,7 +182,7 @@ pub(crate) fn body_of(error: &Exception, debug: bool) -> Value {
     let mut body = error.to_json();
 
     if let Some(body) = body.as_object_mut() {
-        body.remove("otherInfos");
+        body.remove("other_infos");
     }
 
     body

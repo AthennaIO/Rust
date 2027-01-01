@@ -43,7 +43,7 @@ async fn an_error_of_500_or_more_hides_its_message_outside_debug_mode() {
         .get("/missing")
         .await
         .assert_status_code(404)
-        .assert_body_not_contains_key("otherInfos")
+        .assert_body_not_contains_key("other_infos")
         .assert_body_contains(json!({ "message": "The order was not found." }));
 }
 
@@ -92,7 +92,7 @@ async fn debug_mode_shows_everything() {
         .get("/internal")
         .await
         .assert_status_code(500)
-        .assert_body_contains(json!({ "message": "it failed", "otherInfos": { "sql": "select" } }))
+        .assert_body_contains(json!({ "message": "it failed", "other_infos": { "sql": "select" } }))
         .assert_body_contains_key("location");
 }
 

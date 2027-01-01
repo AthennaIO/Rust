@@ -66,7 +66,7 @@ impl Middleware for AuthMiddleware {
     }
 }
 
-/// Its name is the one of the struct, in camel case.
+/// Its name is the one of the struct, in snake case.
 #[middleware]
 pub struct VersionHeader;
 
@@ -136,7 +136,7 @@ async fn a_name_finds_the_struct_of_the_attribute_and_its_services() {
         ctx.response.send(json!({ "token": *token }))
     })
     .middleware("auth")
-    .middleware("versionHeader");
+    .middleware("version_header");
 
     let request = TestRequest::new();
 

@@ -149,8 +149,8 @@ A failure is an `Exception` with the status `422`, the code `E_VALIDATION_ERROR`
   "name": "ValidationError",
   "message": "Validation failure",
   "details": [
-    { "message": "The name field must have at least 2 characters", "rule": "minLength", "field": "name", "meta": { "min": 2 } },
-    { "message": "The 1 field must be a valid UUID", "rule": "uuid", "field": "tagIds.1", "index": 1 }
+    { "message": "The name field must have at least 2 characters", "rule": "min_length", "field": "name", "meta": { "min": 2 } },
+    { "message": "The 1 field must be a valid UUID", "rule": "uuid", "field": "tag_ids.1", "index": 1 }
   ]
 }
 ```
@@ -405,7 +405,7 @@ These rules make an `Option` required, depending on the other fields of the same
 
 | Rule | Required when |
 | --- | --- |
-| `required_when("method", "=", "delivery")` | The field `method` is `delivery`. The operators are `=`, `!=`, `in`, `notIn`, `>`, `<`, `>=` and `<=`. |
+| `required_when("method", "=", "delivery")` | The field `method` is `delivery`. The operators are `=`, `!=`, `in`, `not_in`, `>`, `<`, `>=` and `<=`. |
 | `required_if_exists("phone")` | The field `phone` came. A list, as `["phone", "email"]`, requires all of them. |
 | `required_if_any_exists(["phone", "email"])` | One of the fields came. |
 | `required_if_missing("email")` | The field `email` did not come. |
@@ -503,7 +503,7 @@ fn validator() -> ValidatorConfig {
         messages: ValidatorConfig::messages([
             ("required", "Fill in the {{ field }}"),
             ("email.required", "We need your email"),
-            ("maxLength", "The {{ field }} may have up to {{ max }} characters"),
+            ("max_length", "The {{ field }} may have up to {{ max }} characters"),
         ]),
     }
 }
@@ -569,7 +569,7 @@ pub struct Dates;
 impl ValidationRule<Trip> for Dates {
     async fn validate(&self, trip: &Trip, field: &mut Field) -> Result<()> {
         if trip.end < trip.start {
-            field.report_on("end", "afterStart", "The {{ field }} field must come after the start");
+            field.report_on("end", "after_start", "The {{ field }} field must come after the start");
         }
 
         Ok(())

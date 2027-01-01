@@ -16,6 +16,7 @@
 - Moving a file is `move_to()`, as `move` is a word of Rust. `get()` is the text of the file, and `get_buffer()` its bytes.
 - `list()` and `delete_all()` take a folder in every driver: `users/1` never reaches `users/10/a.png`. The cursor of `list()` is the last key of the page in every driver.
 - A copy to another bucket goes as a stream, with the type and the metadata of the file, as a copy to another disk (decided on 2026-12-25).
+- The JSON of `StatResult`, `ListResult` and `SignedUrlResult` is in `snake_case`, as `content_type`, `last_modified`, `next_cursor` and `expires_at` (decided on 2027-01-01).
 - `S3Driver::client()` gives the `AmazonS3` of `object_store`.
 - The errors are `StorageError`: `NotFound` (404, `E_FILE_NOT_FOUND_ERROR`), `NotConfigured`, `DriverNotFound` and `NotSupported`.
 - The fake comes from the configuration (decided on 2026-12-25): `Config::set("storage.disks.s3", DiskConfig::fake())`. It is in every build and has no asserts: a test reads the disk. The files of each fake disk are kept apart while the program runs, and `DiskConfig::fake().fail("bucket down")` makes every action fail. `delete_all("")` clears a fake disk.

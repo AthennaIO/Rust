@@ -99,7 +99,7 @@ fn json_writes_the_fields_of_the_log_at_the_top() {
     );
     assert!(json["timestamp"].as_u64().is_some());
     assert!(json["hostname"].is_string());
-    assert!(json["traceId"].is_null() && json["spanId"].is_null());
+    assert!(json["trace_id"].is_null() && json["span_id"].is_null());
     assert!(
         json["location"]
             .as_str()
@@ -119,8 +119,8 @@ fn json_keeps_the_order_of_node() {
         "\"timestamp\"",
         "\"pid\"",
         "\"hostname\"",
-        "\"traceId\"",
-        "\"spanId\"",
+        "\"trace_id\"",
+        "\"span_id\"",
         "\"location\"",
     ];
     let places: Vec<usize> = keys.iter().filter_map(|key| line.find(key)).collect();
@@ -137,7 +137,7 @@ fn a_field_of_the_log_never_replaces_the_level_or_the_date() {
         "date": "yesterday",
         "pid": "1",
         "hostname": "other",
-        "traceId": "false",
+        "trace_id": "false",
     }));
 
     let json = support::json();
@@ -146,7 +146,7 @@ fn a_field_of_the_log_never_replaces_the_level_or_the_date() {
     assert_ne!(json["date"], "yesterday");
     assert_eq!(json["pid"], std::process::id().to_string());
     assert_ne!(json["hostname"], "other");
-    assert!(json["traceId"].is_null());
+    assert!(json["trace_id"].is_null());
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn request_as_json_writes_the_request_the_response_and_the_metadata() {
     assert_eq!(json["request"]["body"]["name"], "Ana");
     assert_eq!(json["response"]["body"]["message"], "It failed");
     assert_eq!(json["metadata"]["status"], "ERROR");
-    assert_eq!(json["metadata"]["statusCode"], 500);
+    assert_eq!(json["metadata"]["status_code"], 500);
     assert_eq!(json["metadata"]["duration"], "12ms");
     assert_eq!(json["metadata"]["path"], "/orders");
     assert_eq!(json["metadata"]["data"]["user"], 7);

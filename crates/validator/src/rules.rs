@@ -39,9 +39,9 @@ pub trait Length {
     /// The size.
     fn length(&self) -> usize;
 
-    /// The ids of the rules `minLength`, `maxLength` and `fixedLength` for this value.
+    /// The ids of the rules `min_length`, `max_length` and `fixed_length` for this value.
     fn rules(&self) -> [&'static str; 3] {
-        ["minLength", "maxLength", "fixedLength"]
+        ["min_length", "max_length", "fixed_length"]
     }
 }
 
@@ -91,9 +91,13 @@ impl Length for Size {
 
     fn rules(&self) -> [&'static str; 3] {
         if self.record {
-            ["record.minLength", "record.maxLength", "record.fixedLength"]
+            [
+                "record.min_length",
+                "record.max_length",
+                "record.fixed_length",
+            ]
         } else {
-            ["array.minLength", "array.maxLength", "array.fixedLength"]
+            ["array.min_length", "array.max_length", "array.fixed_length"]
         }
     }
 }
@@ -368,7 +372,7 @@ pub fn alpha_numeric(value: &impl Text, options: [bool; 3], cx: &mut Context) {
             .chars()
             .all(|char| char.is_alphanumeric() || allowed(char, options));
 
-    check(passed, "alphaNumeric", cx);
+    check(passed, "alpha_numeric", cx);
 }
 
 /// Only ASCII characters.
@@ -386,7 +390,7 @@ pub fn ip_address(value: &impl Text, version: u8, cx: &mut Context) {
         Err(_) => false,
     };
 
-    check(passed, "ipAddress", cx);
+    check(passed, "ip_address", cx);
 }
 
 /// A color in hex, as `#ff0000`, `#f00` or `ff0000`.
@@ -397,7 +401,7 @@ pub fn hex_code(value: &impl Text, cx: &mut Context) {
     let passed =
         [3, 4, 6, 8].contains(&digits.len()) && digits.chars().all(|char| char.is_ascii_hexdigit());
 
-    check(passed, "hexCode", cx);
+    check(passed, "hex_code", cx);
 }
 
 /// A JSON Web Token: three parts in base64url, split by dots.
@@ -446,7 +450,7 @@ pub fn coordinates(value: &impl Text, cx: &mut Context) {
 #[doc(hidden)]
 pub fn starts_with(value: &impl Text, start: &str, cx: &mut Context) {
     if !value.text().starts_with(start) {
-        cx.report("startsWith", Some(json!({ "substring": start })));
+        cx.report("starts_with", Some(json!({ "substring": start })));
     }
 }
 
@@ -454,7 +458,7 @@ pub fn starts_with(value: &impl Text, start: &str, cx: &mut Context) {
 #[doc(hidden)]
 pub fn ends_with(value: &impl Text, end: &str, cx: &mut Context) {
     if !value.text().ends_with(end) {
-        cx.report("endsWith", Some(json!({ "substring": end })));
+        cx.report("ends_with", Some(json!({ "substring": end })));
     }
 }
 
@@ -481,7 +485,7 @@ pub fn is_in_numbers<T: PartialEq<C>, C: Serialize>(value: &T, choices: &[C], cx
 /// None of the choices.
 #[doc(hidden)]
 pub fn not_in<T: PartialEq<C>, C>(value: &T, choices: &[C], cx: &mut Context) {
-    check(!choices.iter().any(|choice| value == choice), "notIn", cx);
+    check(!choices.iter().any(|choice| value == choice), "not_in", cx);
 }
 
 /// Exactly one value.
@@ -490,7 +494,7 @@ pub fn literal<T: PartialEq<C>, C: Serialize>(value: &T, expected: &C, cx: &mut 
     if value != expected {
         let shown = serde_json::to_value(expected).unwrap_or(Value::Null);
 
-        cx.report("literal", Some(json!({ "expectedValue": shown })));
+        cx.report("literal", Some(json!({ "expected_value": shown })));
     }
 }
 
@@ -498,7 +502,7 @@ pub fn literal<T: PartialEq<C>, C: Serialize>(value: &T, expected: &C, cx: &mut 
 #[doc(hidden)]
 pub fn confirmed(value: &Value, other: Option<&Value>, name: &str, cx: &mut Context) {
     if other != Some(value) {
-        cx.report("confirmed", Some(json!({ "otherField": name })));
+        cx.report("confirmed", Some(json!({ "other_field": name })));
     }
 }
 
@@ -506,7 +510,7 @@ pub fn confirmed(value: &Value, other: Option<&Value>, name: &str, cx: &mut Cont
 #[doc(hidden)]
 pub fn same_as(value: &Value, other: Option<&Value>, name: &str, cx: &mut Context) {
     if other != Some(value) {
-        cx.report("sameAs", Some(json!({ "otherField": name })));
+        cx.report("same_as", Some(json!({ "other_field": name })));
     }
 }
 
@@ -514,7 +518,7 @@ pub fn same_as(value: &Value, other: Option<&Value>, name: &str, cx: &mut Contex
 #[doc(hidden)]
 pub fn not_same_as(value: &Value, other: Option<&Value>, name: &str, cx: &mut Context) {
     if other == Some(value) {
-        cx.report("notSameAs", Some(json!({ "otherField": name })));
+        cx.report("not_same_as", Some(json!({ "other_field": name })));
     }
 }
 
@@ -581,7 +585,7 @@ pub fn decimal(value: &impl Number, min: usize, max: usize, cx: &mut Context) {
 /// A number without decimal places.
 #[doc(hidden)]
 pub fn without_decimals(value: &impl Number, cx: &mut Context) {
-    check(value.as_f64().fract() == 0.0, "withoutDecimals", cx);
+    check(value.as_f64().fract() == 0.0, "without_decimals", cx);
 }
 
 /// Read a `bool` with the rule `accepted`: `"on"`, `"1"`, `"yes"`, `"true"`, `true` or `1`.
@@ -611,7 +615,7 @@ pub fn accepted(value: &bool, cx: &mut Context) {
 /// A list with at least one item.
 #[doc(hidden)]
 pub fn not_empty(value: &Size, cx: &mut Context) {
-    check(value.length > 0, "notEmpty", cx);
+    check(value.length > 0, "not_empty", cx);
 }
 
 /// Items that do not repeat, or that do not repeat the field `by` of objects.
@@ -760,7 +764,7 @@ pub fn min_kilobytes(value: &impl Files, min: u64, cx: &mut Context) {
 
     each_file(
         value,
-        "minKilobytes",
+        "min_kilobytes",
         Some(&meta),
         |file| file.size() >= min.saturating_mul(1024),
         cx,
@@ -774,7 +778,7 @@ pub fn max_kilobytes(value: &impl Files, max: u64, cx: &mut Context) {
 
     each_file(
         value,
-        "maxKilobytes",
+        "max_kilobytes",
         Some(&meta),
         |file| file.size() <= max.saturating_mul(1024),
         cx,

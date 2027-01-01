@@ -19,7 +19,7 @@ fn as_number(value: &Value) -> Option<f64> {
     }
 }
 
-/// The field `other` compared with a value: `=`, `!=`, `in`, `notIn`, `>`, `<`, `>=` or `<=`.
+/// The field `other` compared with a value: `=`, `!=`, `in`, `not_in`, `>`, `<`, `>=` or `<=`.
 #[doc(hidden)]
 pub fn when(other: Option<&Value>, operator: &str, value: &Value) -> bool {
     let other = other.filter(|other| !other.is_null());
@@ -32,7 +32,7 @@ pub fn when(other: Option<&Value>, operator: &str, value: &Value) -> bool {
                 .as_array()
                 .is_some_and(|choices| choices.contains(other))
         }),
-        "notIn" => !other.is_some_and(|other| {
+        "not_in" => !other.is_some_and(|other| {
             value
                 .as_array()
                 .is_some_and(|choices| choices.contains(other))

@@ -43,7 +43,7 @@ pub struct ValidationError {
 pub struct FieldError {
     /// The text for who sent the data.
     pub message: String,
-    /// The id of the rule that failed, as `required` or `maxLength`.
+    /// The id of the rule that failed, as `required` or `max_length`.
     pub rule: String,
     /// The path of the field, as `address.city` or `tags.2`.
     pub field: String,

@@ -50,7 +50,7 @@ Approved on 2026-12-30.
 ## What the boot calls
 
 - `Config::load()` and `Ioc::check()`, which stop the application with every problem at once. Once in the process: `Config::load()` builds the sections again from the environment, which would forget the `Config::set()` of a provider or a test after the first boot.
-- `rc.directories` into `Path`, by the names of `Path::dirs()`. A name that `Path` does not know fails with `E_RC_DIRECTORY` (Node.js ignored it, so a typo moved nothing).
+- `rc.directories` into `Path`, by the names of `Path::dirs()`, as `api_resources`. A name that `Path` does not know fails with `E_RC_DIRECTORY` (Node.js ignored it, so a typo moved nothing).
 - `rc.environments` with the names of the applications of the last boot, as `["http"]` (Node.js added them to the ones of the configuration).
 - The functions of `#[routes]`.
 - The providers of the applications, from `athenna_ioc::__private::PROVIDERS`: `register()` of every one, then `boot()` of every one, one at a time, the ones of Athenna first and then the ones of the project, each group by name, so the services of Athenna are ready for the `boot()` of the project. `shutdown()` runs in the reverse order. An error of `register()` or `boot()` stops the application, and the providers that this boot already booted shut down. An error of `shutdown()` does not stop the others: the first one is returned, and the next ones are written to the channel `exception`.

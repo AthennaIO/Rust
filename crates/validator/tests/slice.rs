@@ -55,7 +55,7 @@ async fn collects_every_error_with_its_path() {
     assert_eq!(
         Value::Array(error.details.clone()),
         json!([
-            { "message": "The name field must have at least 2 characters", "rule": "minLength", "field": "name", "meta": { "min": 2 } },
+            { "message": "The name field must have at least 2 characters", "rule": "min_length", "field": "name", "meta": { "min": 2 } },
             { "message": "The age field must not be greater than 255", "rule": "max", "field": "age", "meta": { "max": 255 } },
             { "message": "The 0 field must be a valid UUID", "rule": "uuid", "field": "tagIds.0", "index": 0 },
             { "message": "The city field must be a string", "rule": "string", "field": "address.city" },

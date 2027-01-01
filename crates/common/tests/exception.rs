@@ -95,7 +95,7 @@ fn sends_the_fields_of_the_error() {
     assert_eq!(exception.message, "the reader exams did not answer");
     assert_eq!(exception.code, "E_READER_UNAVAILABLE");
     assert_eq!(exception.help.as_deref(), Some("Is exams running?"));
-    assert_eq!(exception.to_json()["otherInfos"], json!({ "status": 502 }));
+    assert_eq!(exception.to_json()["other_infos"], json!({ "status": 502 }));
 
     let exception = fail(RecorderError::WrongFile(
         "a.pdf".to_string(),
@@ -346,5 +346,5 @@ fn no_other_information_is_not_null_in_the_json() {
     let exception = Exception::new("payment failed").other_infos(None::<Value>);
 
     assert_eq!(exception.other_infos, None);
-    assert!(exception.to_json().get("otherInfos").is_none());
+    assert!(exception.to_json().get("other_infos").is_none());
 }

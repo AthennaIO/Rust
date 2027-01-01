@@ -174,7 +174,7 @@ impl Json {
     ///
     /// ```
     /// # use athenna_common::prelude::*;
-    /// let body = json!({ "name": "Ana", "active": false, "isAdmin": true });
+    /// let body = json!({ "name": "Ana", "active": false, "is_admin": true });
     ///
     /// assert_eq!(
     ///     Json::fillable(&body, &["name", "active", "email"]),
