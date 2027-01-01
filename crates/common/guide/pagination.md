@@ -42,8 +42,8 @@ assert_eq!(page.meta.total_pages, Some(3));
 assert_eq!(page.links.next, "/users?page=1&limit=2");
 ```
 
-The query builder of the [database](../../database/guide/database.md) returns these pages
-already, with `paginate()` and `cursor_paginate()`.
+The query builder of the database returns these pages already, with `paginate()` and
+`cursor_paginate()`: see [Database: Pagination](../../database/guide/pagination.md).
 
 ## Paginating a List
 

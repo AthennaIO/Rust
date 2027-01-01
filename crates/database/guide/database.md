@@ -55,6 +55,9 @@ for user in users {
 # }
 ```
 
+For most queries, the [query builder](queries.md) writes the SQL for you, as
+`Database::table("users").filter(col("active").eq(true)).find_many()`.
+
 ## Configuration
 
 The connections live in the `database` section, `DatabaseConfig`, and `DB_CONNECTION`
@@ -443,7 +446,8 @@ Database::listen(|query| {
 });
 ```
 
-The place is the line of `Database::raw()`, of `connection.raw()` or of `trx.raw()`.
+The place is the line of `Database::raw()` or `Database::table()`, and of the same methods of a
+connection or of a transaction.
 
 ## Errors
 
@@ -456,11 +460,12 @@ right status. The SQL may be in an error; the values and the password never are:
 | `E_NOT_NULL_VIOLATION` | 422 | A column without a value |
 | `E_FOREIGN_KEY_VIOLATION` | 409 | A key to a row that does not exist, or a row that others point to |
 | `E_CHECK_VIOLATION` | 422 | A `CHECK` of the table refused the row |
-| `E_NOT_FOUND_DATA_ERROR` | 404 | `fetch_one()` found nothing |
-| `E_QUERY_TIMEOUT` | 500 | The query passed `statement_timeout` |
+| `E_NOT_FOUND_DATA_ERROR` | 404 | `fetch_one()` or `find_or_fail()` found nothing |
+| `E_QUERY_TIMEOUT` | 500 | The query passed its [`.timeout()`](queries.md#limiting-the-time-of-a-query), or `statement_timeout` |
 | `E_LOCK_TIMEOUT_ERROR` | 500 | A lock took too long |
 | `E_NOT_CONNECTED_ERROR` | 500 | The server did not answer, or refused the user |
 | `E_INVALID_VALUE` | 422 | A value of `bind()` does not fit its column |
+| `E_DATABASE_INVALID_SQL` | 500 | A query that Athenna will not send, as a column that is not a name, or a cursor page without an order |
 | `E_UNSUPPORTED_TYPE` | 500 | A column of a type that Athenna does not read: cast it, as `column::text` |
 | `E_QUERY_ERROR` | 500 | Any other error of the database, with its code of PostgreSQL |
 

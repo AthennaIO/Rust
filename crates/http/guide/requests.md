@@ -775,7 +775,9 @@ and the order. `ctx.request.filters()` reads them from the query, as
 Each condition of `where` is `field:op:value`, with commas between them, where `op` is one of
 `=`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not_in`, `contains`, `not_contains`, `between` and
 `not_between`. A value is `null`, a number, a boolean, JSON as `[1,2]`, a list as `a__b`, or
-a text, and quotes keep a comma inside a text, as `name:contains:"Lima, Ana"`.
+a text, and quotes keep a comma inside a text, as `name:contains:"Lima, Ana"`. The query
+builder reads the page of a list from them, in
+[Database: Pagination](../../database/guide/pagination.md#pages-from-a-request).
 
 ### Restricting What the Client May Send
 

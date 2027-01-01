@@ -470,15 +470,26 @@ async fn the_application_is_up() {
 use athenna::prelude::*;
 
 // In `Cargo.toml`: features = ["postgres"]. `DB_URL`, or `DB_HOST`, `DB_PORT`, ...
-let users = Database::raw("SELECT * FROM users WHERE company_id = ? AND email = ?")
-    .bind(company_id) // values are sent apart from the text; `??` is a quoted name
+let users = Database::table("users")
+    .filter(col("active").eq(true) & (col("role").eq("admin") | col("role").eq("owner")))
+    .order_by_desc("created_at")
+    .timeout(5.seconds())   // past it, `E_QUERY_TIMEOUT`
+    .find_many_as::<User>() // or `find_many()`: Vec<Record>, `user.get::<String>("name")?`
+    .await?;
+
+let page = Database::table("posts").order_by("id").paginate(filters.page, filters.limit).await?; // pages from 0
+let sql = Database::table("users").filter(col("votes").gt(100)).to_sql()?; // without running it
+
+// SQL of your own: values are sent apart from the text; `??` is a quoted name.
+let orders = Database::raw("SELECT * FROM orders WHERE company_id = ? AND email = ?")
+    .bind(company_id)
     .bind(email)
-    .fetch_all()      // Vec<Record>: `user.get::<String>("name")?`, or `fetch_all_as::<User>()`
+    .fetch_all()
     .await?;
 
 // Every query inside joins it, in the functions it calls too. `Err` rolls back.
 Database::transaction(async || {
-    Database::raw("UPDATE stock SET quantity = quantity - 1 WHERE id = ?").bind(7).execute().await?;
+    Database::table("stock").filter(col("id").eq(7)).decrement("quantity", 1).await?;
     Database::after_commit(async || send_the_email().await).await; // only after the commit
 
     Ok::<(), Exception>(())

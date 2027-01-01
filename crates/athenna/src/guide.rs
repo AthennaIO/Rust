@@ -321,6 +321,30 @@ page!(
     DatabaseGettingStarted,
     "../../database/guide/database.md"
 );
+page!(
+    all(
+        feature = "postgres",
+        feature = "test",
+        feature = "artisan",
+        feature = "logger",
+        feature = "config",
+        feature = "common"
+    ),
+    DatabaseQueryBuilder,
+    "../../database/guide/queries.md"
+);
+page!(
+    all(
+        feature = "postgres",
+        feature = "test",
+        feature = "artisan",
+        feature = "logger",
+        feature = "config",
+        feature = "common"
+    ),
+    DatabasePagination,
+    "../../database/guide/pagination.md"
+);
 
 // Testing
 page!(

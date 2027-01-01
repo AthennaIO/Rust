@@ -46,6 +46,8 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
     - [Hashing](../crates/crypt/guide/hashing.md)
 - ## Database
     - [Getting Started](../crates/database/guide/database.md)
+    - [Query Builder](../crates/database/guide/queries.md)
+    - [Pagination](../crates/database/guide/pagination.md)
 - ## Testing
     - [Getting Started](../crates/test/guide/testing.md)
     - [HTTP Tests](../crates/http/guide/http-tests.md)
