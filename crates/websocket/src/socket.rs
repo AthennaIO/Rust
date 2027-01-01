@@ -1,6 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
 use std::future::Future;
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -73,7 +73,7 @@ impl Socket {
     }
 
     /// Keep a copy of what is sent, for the asserts of the fake.
-    #[cfg(feature = "testing")]
+    #[cfg(all(feature = "testing", feature = "client"))]
     pub(crate) fn recorded(mut self, sent: Arc<Mutex<Vec<Message>>>) -> Self {
         self.sender.record(sent);
         self

@@ -1,10 +1,11 @@
 # athenna-websocket
 
-> Connect to WebSockets, send and receive messages.
+> Connect to WebSockets, and answer them in the routes of the application.
 
 Part of the [Athenna Framework](https://athenna.io). `WebSocket::connect()` opens a connection
 to a service, as the live voice of an AI. Athenna answers the pings, notices a connection that
-died and never lets a slow side fill the memory. The server and the channels come next.
+died and never lets a slow side fill the memory. `WebSocket::route()` answers the browsers, in
+the same port as the routes of `athenna-http`. The channels come next.
 
 ```rust
 use athenna_common::prelude::*;
@@ -27,14 +28,15 @@ Install only this crate:
 
 ```toml
 [dependencies]
-athenna-websocket = "0.1"
+athenna-websocket = { version = "0.1", features = ["client", "server"] }
 ```
 
 Or use it through `athenna-framework`, which gathers every package:
 
 ```toml
 [dependencies]
-athenna-framework = { version = "0.1", features = ["websocket"] }
+athenna-framework = { version = "0.1", features = ["websocket", "http"] }
 ```
 
-The feature `testing` has `WebSocket::fake()`, for your tests.
+The feature `testing` has `WebSocket::fake()` and the `.websocket()` of `TestRequest`, for your
+tests.

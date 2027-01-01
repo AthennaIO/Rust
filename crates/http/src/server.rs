@@ -560,7 +560,7 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
                     dispatch(request, connection).map(Ok::<_, Infallible>)
                 });
                 let served = builder
-                    .serve_connection(Wire::new(stream), service)
+                    .serve_connection_with_upgrades(Wire::new(stream), service)
                     .into_owned();
 
                 connections.spawn(graceful.watch(served));
@@ -585,6 +585,8 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
     connections.abort_all();
 
     while connections.join_next().await.is_some() {}
+
+    crate::upgrade::finish(deadline).await;
 
     // An event stream of a test, in the same process, never ends because of it.
     crate::stream::closing(false);

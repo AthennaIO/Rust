@@ -114,18 +114,40 @@ assert!(url.contains("?expires="));
 # }
 ```
 
+A link to sign in should open only once. `Route::single_use_signed_url()` makes one, and the
+same middleware refuses the second request with a 403 `E_USED_SIGNATURE`:
+
+```rust standalone_crate
+# use athenna::prelude::*;
+# fn main() -> Result<()> {
+# Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
+Route::get("/sign-in/:user", async |ctx: Context| ctx.response.send(()))
+    .name("sign-in")
+    .middleware("signed");
+
+let url = Route::single_use_signed_url("sign-in", 15.minutes(), json!({ "user": 7 }))?;
+# Ok(())
+# }
+```
+
+It needs the feature `cache`, whose default store keeps what was used. With more than one
+server, use a store that they share, as `redis`. Any request counts as the use, also the one
+of a mail service that opens the links to check them: for a mail, open a page with a button
+that sends a `POST`.
+
 The signature covers the path and the query, not the host, so a proxy that changes the
 protocol does not break a link. A link signed on one host also opens on another host with
 the same `APP_KEY`. When you [rotate your key](../../crypt/guide/encryption.md#rotating-the-key),
 the keys of `APP_PREVIOUS_KEYS` still open the links that you already sent.
 
-`signature` and `expires` are kept for the URL, so a parameter with one of these names is an
+`signature`, `expires` and `once` are kept for the URL, so a parameter with one of these names is an
 `E_RESERVED_PARAMETER` error.
 
 ### Validating Signed Route Requests
 
 The `signed` middleware refuses a request whose URL changed, as you saw above. You may also
-check it in a method, with `ctx.request.has_valid_signature()`:
+check it in a method, with `ctx.request.has_valid_signature()`, which is false for a URL that
+opens once, as only the middleware marks it as used:
 
 ```rust
 # use athenna::prelude::*;
@@ -156,6 +178,7 @@ Nobody signed an ignored parameter, so never trust its value.
 ### Responding to Invalid Signed Routes
 
 A URL that changed, or that has no signature, receives a 403 `E_INVALID_SIGNATURE`, and an
-expired one a 403 `E_EXPIRED_SIGNATURE`. Your handler of errors may answer them with a page
+expired one a 403 `E_EXPIRED_SIGNATURE`. A second use of a URL that opens once is a 403
+`E_USED_SIGNATURE`. Your handler of errors may answer them with a page
 that offers a new link. Without an `APP_KEY`, the middleware answers 500, so the mistake
 shows.

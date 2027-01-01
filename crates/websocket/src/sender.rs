@@ -1,6 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
 use std::future::Future;
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -37,7 +37,7 @@ pub(crate) enum Outgoing {
 pub struct SocketSender {
     outgoing: mpsc::Sender<Outgoing>,
     ending: watch::Receiver<Option<Ending>>,
-    #[cfg(feature = "testing")]
+    #[cfg(all(feature = "testing", feature = "client"))]
     sent: Option<Arc<Mutex<Vec<Message>>>>,
 }
 
@@ -49,13 +49,13 @@ impl SocketSender {
         Self {
             outgoing,
             ending,
-            #[cfg(feature = "testing")]
+            #[cfg(all(feature = "testing", feature = "client"))]
             sent: None,
         }
     }
 
     /// Keep a copy of what is sent, for the asserts of the fake.
-    #[cfg(feature = "testing")]
+    #[cfg(all(feature = "testing", feature = "client"))]
     pub(crate) fn record(&mut self, sent: Arc<Mutex<Vec<Message>>>) {
         self.sent = Some(sent);
     }
@@ -125,7 +125,7 @@ impl SocketSender {
     }
 
     pub(crate) async fn give(&self, message: Message) -> Result<(), WebSocketError> {
-        #[cfg(feature = "testing")]
+        #[cfg(all(feature = "testing", feature = "client"))]
         let copy = message.clone();
 
         if self
@@ -139,7 +139,7 @@ impl SocketSender {
             });
         }
 
-        #[cfg(feature = "testing")]
+        #[cfg(all(feature = "testing", feature = "client"))]
         if let Some(sent) = &self.sent {
             sent.lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -150,7 +150,7 @@ impl SocketSender {
     }
 
     /// Wait for the end of the connection, and give its code.
-    async fn ended(&self) -> u16 {
+    pub(crate) async fn ended(&self) -> u16 {
         let mut ending = self.ending.clone();
 
         ending

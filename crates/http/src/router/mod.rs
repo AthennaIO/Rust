@@ -81,6 +81,8 @@ struct Definition {
     rate_limit_none: bool,
     /// `Route::fallback()`: it answers the paths under its prefixes that nothing else has.
     fallback: bool,
+    /// The route of a WebSocket, which `route:list` shows as `WS`.
+    socket: bool,
 }
 
 /// The limits of a route, when it changes the ones of `http`.
@@ -154,7 +156,17 @@ impl Definition {
             rate_limits: Vec::new(),
             rate_limit_none: false,
             fallback: false,
+            socket: false,
         }
+    }
+
+    /// The methods, for `route:list`.
+    fn shown_methods(&self) -> Vec<String> {
+        if self.socket {
+            return vec!["WS".to_string()];
+        }
+
+        self.methods.iter().map(ToString::to_string).collect()
     }
 
     /// Tell if the route leaves the limit of `http.rate_limit`: it has its own, or none.
@@ -438,6 +450,20 @@ impl Route {
         ))
     }
 
+    /// Add the route of a WebSocket, which only answers `GET`.
+    pub(crate) fn socket<M: 'static>(path: &str, name: String, handler: impl Handler<M>) -> Self {
+        let mut handler = erase(handler);
+
+        handler.name = name;
+
+        let mut definition = Definition::new(path.to_string(), vec![Method::GET], handler, None);
+
+        definition.socket = true;
+        definition.doc.hidden = true;
+
+        add(definition)
+    }
+
     /// Answer the `GET` and `HEAD` requests that no route and no file of `public/` has,
     /// instead of a 404, as a page of an application of the browser that has its own
     /// routes. In a group, it answers only the paths under the prefix of the group, and
@@ -671,8 +697,8 @@ impl Route {
     ///
     /// # Errors
     ///
-    /// The ones of [`Route::url()`], a parameter named `signature` or `expires`, which the
-    /// URL keeps for itself, and a missing `APP_KEY`.
+    /// The ones of [`Route::url()`], a parameter named `signature`, `expires` or `once`, which
+    /// the URL keeps for itself, and a missing `APP_KEY`.
     ///
     /// # Examples
     ///
@@ -728,6 +754,44 @@ impl Route {
         crate::urls::signed(name, params, Some(expires_in))
     }
 
+    /// The URL of [`Route::temporary_signed_url()`] that opens only once, as a link to sign
+    /// in, or the URL of a WebSocket. The middleware `signed` writes in the default store of
+    /// `cache` that it was used, and refuses the next request with a 403
+    /// `E_USED_SIGNATURE`.
+    ///
+    /// With more than one server, the default store must be one that they share, as
+    /// `redis`.
+    ///
+    /// # Errors
+    ///
+    /// The ones of [`Route::signed_url()`].
+    ///
+    /// # Examples
+    ///
+    /// ```rust standalone_crate
+    /// use athenna_common::prelude::*;
+    /// use athenna_config::prelude::*;
+    /// use athenna_http::prelude::*;
+    ///
+    /// # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
+    /// Route::get("/sign-in/:user", async |ctx: Context| ctx.response.send(()))
+    ///     .name("sign-in")
+    ///     .middleware("signed");
+    ///
+    /// let url = Route::single_use_signed_url("sign-in", 15.minutes(), json!({ "user": 7 }))?;
+    ///
+    /// assert!(url.contains("?once="));
+    /// # Ok::<(), athenna_common::Exception>(())
+    /// ```
+    #[cfg(feature = "cache")]
+    pub fn single_use_signed_url(
+        name: &str,
+        expires_in: Duration,
+        params: impl Serialize,
+    ) -> Result<String> {
+        crate::urls::single_use(name, params, expires_in)
+    }
+
     /// The routes, with the prefixes of their groups.
     ///
     /// # Examples
@@ -756,7 +820,7 @@ impl Route {
             .filter(|route| !route.deleted)
             .map(|route| RouteJson {
                 url: route.shown_url(),
-                methods: route.methods.iter().map(ToString::to_string).collect(),
+                methods: route.shown_methods(),
                 name: route.name.clone(),
                 handler: route.handler.name.clone(),
                 middlewares: MiddlewareRecord {
@@ -1949,7 +2013,7 @@ impl RouteResource {
 pub struct RouteJson {
     /// The path, with the prefixes of the groups, as `/v1/orders/:id`.
     pub url: String,
-    /// The methods, as `["GET", "HEAD"]`.
+    /// The methods, as `["GET", "HEAD"]`, or `["WS"]` for a WebSocket.
     pub methods: Vec<String>,
     /// The name, given by `.name()`.
     pub name: Option<String>,

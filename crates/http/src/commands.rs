@@ -126,7 +126,7 @@ fn paint(method: &str) -> String {
         "PUT" => Color::orange(),
         "PATCH" => Color::yellow(),
         "DELETE" => Color::red(),
-        "HEAD" | "OPTIONS" => Color::cyan(),
+        "HEAD" | "OPTIONS" | "WS" => Color::cyan(),
         _ => return method.to_string(),
     };
 

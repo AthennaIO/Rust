@@ -135,6 +135,8 @@ pub(crate) enum Body {
     Part(tokio::io::Take<tokio::fs::File>),
     /// Pieces made while the answer goes out, from `stream()` and the others.
     Stream(crate::stream::Streaming),
+    /// The connection leaves HTTP, as a WebSocket.
+    Upgrade(crate::upgrade::Switch),
 }
 
 impl Debug for Response {
@@ -969,6 +971,12 @@ impl Response {
     pub(crate) fn reset_for_error(&self) {
         let mut state = self.lock();
 
+        if matches!(state.body, Body::Upgrade(_)) {
+            for name in crate::upgrade::HEADERS {
+                state.headers.remove(name);
+            }
+        }
+
         // The headers that a streamed answer wrote for itself.
         if matches!(state.body, Body::Stream(_)) {
             let events = state
@@ -1112,6 +1120,10 @@ impl Response {
                 ReaderStream::new(part).map_ok(Frame::data),
             ))),
             Body::Stream(streaming) => Sent::Boxed(streaming.start(&crate::stream::Start::of(ctx))),
+            Body::Upgrade(switch) => {
+                switch.start(ctx);
+                Sent::Full(Full::default())
+            }
         };
         let mut response = http::Response::new(body);
 

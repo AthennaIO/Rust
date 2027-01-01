@@ -1,6 +1,6 @@
 [package]
 name = "athenna-websocket"
-description = "Connect to WebSockets, send and receive messages."
+description = "Connect to WebSockets, and answer them in the routes of the application."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -12,27 +12,38 @@ publish.workspace = true
 
 [features]
 default = []
-# `WebSocket::fake()`, for the tests of a project.
-testing = ["athenna-common/testing"]
+# `WebSocket::connect()`, to the WebSockets of other services.
+client = ["dep:rustls", "dep:rustls-platform-verifier", "dep:tokio-rustls", "dep:url"]
+# `WebSocket::route()`, in the same server as the routes of HTTP.
+server = ["dep:athenna-config", "dep:athenna-http", "dep:athenna-ioc"]
+# `WebSocket::fake()` and the `.websocket()` of `TestRequest`, for the tests of a project.
+testing = ["athenna-common/testing", "athenna-http?/testing"]
 
 [dependencies]
 athenna-common.workspace = true
+athenna-config = { workspace = true, optional = true }
+athenna-http = { workspace = true, optional = true }
+athenna-ioc = { workspace = true, optional = true }
 bytes.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 http.workspace = true
-rustls.workspace = true
-rustls-platform-verifier.workspace = true
+rustls = { workspace = true, optional = true }
+rustls-platform-verifier = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
-tokio-rustls.workspace = true
+tokio-rustls = { workspace = true, optional = true }
 tokio-tungstenite.workspace = true
 tracing.workspace = true
-url.workspace = true
+url = { workspace = true, optional = true }
 
 [dev-dependencies]
-athenna-websocket = { path = ".", features = ["testing"] }
+athenna-ioc.workspace = true
+athenna-logger.workspace = true
+athenna-http = { workspace = true, features = ["cache", "swagger", "validator"] }
+athenna-validator.workspace = true
+athenna-websocket = { path = ".", features = ["client", "server", "testing"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

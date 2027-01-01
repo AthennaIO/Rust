@@ -35,7 +35,8 @@ while let Some(message) = socket.receive().await? {
 # }
 ```
 
-To use it, turn on the feature `websocket` of `athenna-framework`.
+To use it, turn on the feature `websocket` of `athenna-framework`. To answer the WebSockets of
+your own pages, see the [server](server.md).
 
 ## Connecting
 

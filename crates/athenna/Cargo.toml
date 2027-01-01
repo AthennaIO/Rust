@@ -49,7 +49,7 @@ throttle = ["dep:athenna-throttle", "cache"]
 validator = ["dep:athenna-validator", "athenna-http?/validator"]
 view = ["dep:athenna-view", "athenna-http?/view", "athenna-mail?/view"]
 artisan = ["dep:athenna-artisan", "athenna-http?/artisan"]
-http = ["dep:athenna-http", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http"]
+http = ["dep:athenna-http", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http", "athenna-websocket?/server"]
 # Swagger UI and the OpenAPI document of the routes, at `/docs`.
 swagger = ["http", "athenna-http/swagger"]
 aws-lambda = ["http", "core", "athenna-http/aws-lambda", "athenna-core/aws-lambda"]
@@ -66,7 +66,8 @@ vite = ["dep:athenna-vite"]
 mail = ["dep:athenna-mail"]
 resource = ["dep:athenna-resource"]
 sentry = ["dep:athenna-sentry"]
-websocket = ["dep:athenna-websocket", "common"]
+# `WebSocket::connect()`, and with `http`, `WebSocket::route()` too.
+websocket = ["dep:athenna-websocket", "athenna-websocket/client", "common"]
 
 [dependencies]
 athenna-common = { workspace = true, optional = true }

@@ -332,7 +332,7 @@ struct Begun {
 /// future of the request.
 fn begin(
     settings: &Settings,
-    head: http::request::Parts,
+    mut head: http::request::Parts,
     connection: Connection,
     origin: Origin,
     preflight: bool,
@@ -367,6 +367,7 @@ fn begin(
         counted: OnceLock::new(),
         session: session.clone(),
         write_only: OnceLock::new(),
+        upgrade: crate::upgrade::Slot::of(&mut head.extensions),
     };
     let (table, found) = if !trust::host_allowed(config, settings.version, parts.host.as_str()) {
         (
@@ -1246,9 +1247,31 @@ fn log(ctx: &Context) {
     let Some(channel) = log_channel(&Config::get::<HttpConfig>(), ctx) else {
         return;
     };
+
+    Log::channel_or_vanilla(&channel).info(entry(ctx));
+}
+
+/// Write the end of a connection that left HTTP: the same entry, as `WS`, with the code of
+/// the close and how long it stayed open.
+pub(crate) fn log_end(ctx: &Context, code: u16, duration: Duration) {
+    let Some(channel) = log_channel(&Config::get::<HttpConfig>(), ctx) else {
+        return;
+    };
+
+    Log::channel_or_vanilla(&channel).info(&RequestLog {
+        method: "WS".to_string(),
+        status: code,
+        duration: duration.as_secs_f64() * 1000.0,
+        ..entry(ctx)
+    });
+}
+
+/// What the log says of a request.
+fn entry(ctx: &Context) -> RequestLog {
     let request = &ctx.request;
     let parts = &request.parts;
-    let entry = RequestLog {
+
+    RequestLog {
         method: request.method().to_string(),
         url: request.original_host_url(),
         path: request.base_url().to_string(),
@@ -1261,9 +1284,7 @@ fn log(ctx: &Context) {
         response_headers: ctx.response.headers(),
         response_body: ctx.response.body(),
         data: ctx.data.to_json(),
-    };
-
-    Log::channel_or_vanilla(&channel).info(&entry);
+    }
 }
 
 /// Tell if a path matches a pattern of `http.logger.ignore_paths`, where `*` is any text,

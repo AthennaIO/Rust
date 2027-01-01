@@ -18,6 +18,14 @@ use crate::request::Request;
 /// The key of the signatures, derived from `APP_KEY`.
 const INFO: &str = "athenna:http:v1:signed-url";
 
+/// The parameter with the random text of a URL that works once. The signature covers it, so
+/// nobody takes it out.
+const ONCE: &str = "once";
+
+/// How much the clocks of two servers may differ.
+#[cfg(feature = "cache")]
+const CLOCKS: Duration = Duration::from_secs(60);
+
 /// What a parameter of a path encodes: what would end it, as `/`, `?` and `#`, or change
 /// its meaning, as `%`.
 const SEGMENT: &AsciiSet = &CONTROLS
@@ -64,9 +72,26 @@ pub(crate) fn signed(
     params: impl Serialize,
     expires_in: Option<Duration>,
 ) -> Result<String> {
-    let params = object(params)?;
+    sign(name, object(params)?, expires_in, false)
+}
 
-    if let Some(reserved) = ["signature", "expires"]
+/// A URL of [`signed()`] that the middleware `signed` accepts only once.
+#[cfg(feature = "cache")]
+pub(crate) fn single_use(
+    name: &str,
+    params: impl Serialize,
+    expires_in: Duration,
+) -> Result<String> {
+    sign(name, object(params)?, Some(expires_in), true)
+}
+
+fn sign(
+    name: &str,
+    mut params: Map<String, Value>,
+    expires_in: Option<Duration>,
+    once: bool,
+) -> Result<String> {
+    if let Some(reserved) = ["signature", "expires", ONCE]
         .into_iter()
         .find(|name| params.contains_key(*name))
     {
@@ -75,6 +100,11 @@ pub(crate) fn signed(
              parameter another name."
         ))
         .code("E_RESERVED_PARAMETER"));
+    }
+
+    // Without it, two URLs of the same second would be the same one.
+    if once {
+        params.insert(ONCE.to_string(), crate::session::random_text()?.into());
     }
 
     let expires_at = match expires_in {
@@ -260,16 +290,67 @@ pub(crate) fn check_raw(
 fn check<S: crate::schema::RouteSchema>(
     request: &Request<S>,
     ignore: &[String],
-) -> Result<(), SignedUrlError> {
+) -> Result<Option<String>, SignedUrlError> {
     let uri = &request.parts.uri;
+    let pairs = check_raw(INFO, uri.path(), uri.query(), ignore)?;
 
-    check_raw(INFO, uri.path(), uri.query(), ignore).map(|_| ())
+    Ok(pairs
+        .into_iter()
+        .find(|(name, _)| name == ONCE)
+        .map(|(_, text)| text))
+}
+
+/// Mark a URL that works once as used, or refuse it when it already was.
+#[cfg(feature = "cache")]
+async fn spend(query: Option<&str>, once: &str) -> Result<()> {
+    let store = athenna_cache::Cache::store("default")?;
+
+    // Without the cache, every use would look like the first one.
+    if store.config().enabled == Some(false) {
+        return Err(
+            Exception::new("A URL that works once needs the cache, which is turned off.")
+                .code("E_SIGNATURE_CACHE"),
+        );
+    }
+
+    let expires = url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == "expires")
+        .and_then(|(_, value)| value.parse().ok())
+        .unwrap_or(u64::MAX);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    // The clock of another server may be a little behind this one.
+    let ttl = Duration::from_secs(expires.saturating_sub(now)) + CLOCKS;
+    let is_first = store
+        .add(&format!("athenna:signed-url:{once}"), true)
+        .ttl(ttl)
+        .await?;
+
+    if is_first {
+        return Ok(());
+    }
+
+    Err(ForbiddenException::new("This URL was already used.").code("E_USED_SIGNATURE"))
+}
+
+#[cfg(not(feature = "cache"))]
+#[allow(
+    clippy::unused_async,
+    reason = "the same function of the feature `cache`"
+)]
+async fn spend(_: Option<&str>, _: &str) -> Result<()> {
+    Err(
+        Exception::new("A URL that works once needs the feature `cache` of athenna-http.")
+            .code("E_SIGNATURE_CACHE"),
+    )
 }
 
 /// Tell if the URL of the request has a valid signature, out of the names of
-/// `http.signed_urls.ignore`.
+/// `http.signed_urls.ignore`. Never for one that works once, as this does not ask the cache.
 pub(crate) fn is_signed<S: crate::schema::RouteSchema>(request: &Request<S>) -> bool {
-    check(request, &[]).is_ok()
+    check(request, &[]).is_ok_and(|once| once.is_none())
 }
 
 /// Refuses a request whose URL is not one of [`Route::signed_url()`] or
@@ -280,7 +361,8 @@ pub(crate) fn is_signed<S: crate::schema::RouteSchema>(request: &Request<S>) -> 
 /// [`Route::temporary_signed_url()`]: crate::Route::temporary_signed_url
 ///
 /// The code of the error tells why: `E_INVALID_SIGNATURE` for a URL without the signature
-/// or changed, and `E_EXPIRED_SIGNATURE` for one that expired, as to offer a new link.
+/// or changed, `E_EXPIRED_SIGNATURE` for one that expired, as to offer a new link, and
+/// `E_USED_SIGNATURE` for a second use of one that works once.
 ///
 /// # Examples
 ///
@@ -336,6 +418,9 @@ impl ValidateSignature {
 
 impl Middleware for ValidateSignature {
     async fn handle(&self, ctx: Context) -> Result<()> {
-        check(&ctx.request, &self.ignore).map_err(refused)
+        match check(&ctx.request, &self.ignore).map_err(refused)? {
+            Some(once) => spend(ctx.request.parts.uri.query(), &once).await,
+            None => Ok(()),
+        }
     }
 }

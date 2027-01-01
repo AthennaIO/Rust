@@ -148,7 +148,12 @@ page!(
     "../../vite/guide/vite.md"
 );
 page!(
-    all(feature = "http", feature = "config", feature = "common"),
+    all(
+        feature = "http",
+        feature = "cache",
+        feature = "config",
+        feature = "common"
+    ),
     UrlGeneration,
     "../../http/guide/urls.md"
 );
@@ -288,6 +293,18 @@ page!(
     all(feature = "websocket", feature = "test", feature = "common"),
     WebSocketClient,
     "../../websocket/guide/websocket.md"
+);
+page!(
+    all(
+        feature = "websocket",
+        feature = "http",
+        feature = "cache",
+        feature = "test",
+        feature = "config",
+        feature = "common"
+    ),
+    WebSocketServer,
+    "../../websocket/guide/server.md"
 );
 
 // Security

@@ -97,6 +97,7 @@ mod swagger;
 #[cfg(feature = "testing")]
 mod testing;
 mod trust;
+mod upgrade;
 mod upload;
 mod urls;
 mod wire;
@@ -186,6 +187,12 @@ pub mod __private {
     pub use crate::reader::{Reader, unread, written};
     pub use crate::request::RequestParts;
     pub use crate::schema::{Answer, Part, Parts, Status, schema_of};
+    /// What `athenna-websocket` uses to take a connection.
+    pub mod upgrade {
+        #[cfg(feature = "testing")]
+        pub use crate::testing::open;
+        pub use crate::upgrade::{Io, Upgraded, header, host, matches, route, upgrade};
+    }
     pub use athenna_common::{Exception, Value};
     pub use athenna_ioc as ioc;
     pub use linkme;

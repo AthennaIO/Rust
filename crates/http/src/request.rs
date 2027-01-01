@@ -59,6 +59,8 @@ pub struct RequestParts {
     /// The fields of the body of the `RouteSchema` that never go back to a form, as its
     /// `Password` ones, read only when a form goes back.
     pub(crate) write_only: OnceLock<fn() -> Vec<String>>,
+    /// The connection, for a request that asks for another protocol.
+    pub(crate) upgrade: crate::upgrade::Slot,
 }
 
 /// The headers of a request. Most requests read one or two of them, so the JSON with all
@@ -404,7 +406,8 @@ impl<S: RouteSchema> Request<S> {
 
     /// Tell if the URL of the request is one of [`Route::signed_url()`] or
     /// [`Route::temporary_signed_url()`], not changed nor expired, out of the names of
-    /// `http.signed_urls.ignore`, as the middleware `signed` checks.
+    /// `http.signed_urls.ignore`, as the middleware `signed` checks. It is false for a URL
+    /// that works once, which only the middleware marks as used.
     ///
     /// [`Route::signed_url()`]: crate::Route::signed_url
     /// [`Route::temporary_signed_url()`]: crate::Route::temporary_signed_url

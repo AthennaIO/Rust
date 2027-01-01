@@ -70,6 +70,8 @@ struct Inner {
     went_back: bool,
     /// The session was saved before the answer went out, so a change would be lost.
     closed: bool,
+    /// What a WebSocket still reads after the session was saved.
+    kept: Option<Box<Payload>>,
 }
 
 /// A session of a request.
@@ -139,6 +141,15 @@ impl Session {
         Ok(run(started))
     }
 
+    /// Read the session, also in a WebSocket, which begins after it was saved.
+    fn read<T>(&self, run: impl FnOnce(&Payload) -> T) -> Result<T> {
+        if let Some(kept) = &self.lock().kept {
+            return Ok(run(kept));
+        }
+
+        self.with(|session| run(&session.payload))
+    }
+
     /// Read a value and turn it into the type. `None` when it is missing, or of another
     /// type.
     ///
@@ -159,8 +170,8 @@ impl Session {
     /// }
     /// ```
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
-        self.with(|session| {
-            Json::get(&session.payload.data, key)
+        self.read(|payload| {
+            Json::get(&payload.data, key)
                 .and_then(|value| serde_json::from_value(value.clone()).ok())
         })
     }
@@ -182,9 +193,7 @@ impl Session {
     /// }
     /// ```
     pub fn has(&self, key: &str) -> Result<bool> {
-        self.with(|session| {
-            Json::get(&session.payload.data, key).is_some_and(|value| !value.is_null())
-        })
+        self.read(|payload| Json::get(&payload.data, key).is_some_and(|value| !value.is_null()))
     }
 
     /// Tell if a value is there, even `null`.
@@ -204,7 +213,7 @@ impl Session {
     /// }
     /// ```
     pub fn exists(&self, key: &str) -> Result<bool> {
-        self.with(|session| Json::get(&session.payload.data, key).is_some())
+        self.read(|payload| Json::get(&payload.data, key).is_some())
     }
 
     /// Read a value and remove it from the session.
@@ -250,7 +259,7 @@ impl Session {
     /// }
     /// ```
     pub fn all(&self) -> Result<Value> {
-        self.with(|session| session.payload.data.clone())
+        self.read(|payload| payload.data.clone())
     }
 
     /// Keep a value, with dots for a value inside another, as `settings.theme`.
@@ -567,7 +576,7 @@ impl Session {
     /// }
     /// ```
     pub fn id(&self) -> Result<String> {
-        self.with(|session| session.payload.id.clone())
+        self.read(|payload| payload.id.clone())
     }
 
     /// The token of CSRF of the session, that a form sends in the field `_token`.
@@ -828,8 +837,10 @@ async fn save(
 ) -> Result<()> {
     // A page to go back to: a `GET` that worked, not of a script nor a prefetch, and that
     // did not go back itself.
+    let is_upgrade = ctx.response.status_code() == 101;
     let is_page = ctx.request.method() == "GET"
         && ctx.response.status_code() < 400
+        && !is_upgrade
         && !ctx.session.lock().went_back
         && !ctx
             .request
@@ -924,7 +935,14 @@ async fn save(
     };
     ctx.response
         .cookie(cookie_of(config, name, value, lifetime));
-    ctx.session.lock().saved = Some(Box::new(payload.data));
+
+    let mut inner = ctx.session.lock();
+
+    if is_upgrade {
+        inner.kept = Some(Box::new(payload.clone()));
+    }
+
+    inner.saved = Some(Box::new(payload.data));
 
     Ok(())
 }

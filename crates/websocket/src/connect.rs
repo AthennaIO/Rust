@@ -9,8 +9,8 @@ use tokio_tungstenite::tungstenite::handshake::client::Request;
 use url::Url;
 
 use crate::dial;
-use crate::engine::Options;
-use crate::{Socket, WebSocketError};
+use crate::engine::{Options, SHORTEST_INTERVAL};
+use crate::{Socket, WebSocket, WebSocketError};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -19,27 +19,6 @@ const PING_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Enough for the audio of a service that the project chose.
 const MAX_MESSAGE_SIZE: usize = 16 * 1024 * 1024;
-
-/// The smallest interval that the clock of tokio takes.
-const SHORTEST_INTERVAL: Duration = Duration::from_millis(1);
-
-/// Connect to WebSockets.
-///
-/// # Examples
-///
-/// ```no_run
-/// use athenna_common::prelude::*;
-/// use athenna_websocket::prelude::*;
-///
-/// # async fn run() -> Result<()> {
-/// let mut socket = WebSocket::connect("wss://api.example.com/live").await?;
-///
-/// socket.send(json!({ "type": "start" })).await?;
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Debug, Clone, Copy)]
-pub struct WebSocket;
 
 impl WebSocket {
     /// Connect to a WebSocket of another service. `.await` opens the connection, after the

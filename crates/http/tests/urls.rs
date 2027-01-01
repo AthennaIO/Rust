@@ -409,3 +409,84 @@ async fn the_interceptors_and_the_terminators_make_urls_of_their_request() {
         Some("http://shop.example.com/orders/8")
     );
 }
+
+#[cfg(feature = "cache")]
+#[tokio::test]
+async fn a_url_that_works_once_refuses_the_second_request() {
+    setup();
+
+    let make = || {
+        Route::single_use_signed_url("unsubscribe", Duration::from_secs(60), json!({ "user": 7 }))
+            .unwrap()
+    };
+    let (one, two) = (make(), make());
+    let open = async |url: &str| {
+        let path = &url[url.find("/unsubscribe").unwrap()..];
+
+        TestRequest::new().get(path).await
+    };
+
+    assert_ne!(one, two, "each URL is its own, also in the same second");
+    open(&one).await.assert_status_code(200);
+    open(&one)
+        .await
+        .assert_status_code(403)
+        .assert_body_contains(json!({ "code": "E_USED_SIGNATURE" }));
+    open(&two).await.assert_status_code(200);
+
+    // Written in another way, or without its mark, it is not a new URL.
+    let three = make();
+
+    open(&three).await.assert_status_code(200);
+
+    let first = three.split("once=").nth(1).unwrap().chars().next().unwrap();
+    let encoded = three.replacen(
+        &format!("once={first}"),
+        &format!("once=%{:02X}", u32::from(first)),
+        1,
+    );
+    let (before, after) = three.split_once("once=").unwrap();
+    let without = format!("{before}{}", after.split_once('&').unwrap().1);
+
+    for url in [encoded, without] {
+        open(&url).await.assert_status_code(403);
+    }
+}
+
+#[cfg(feature = "cache")]
+#[tokio::test]
+async fn of_many_requests_at_the_same_time_only_one_uses_the_url() {
+    setup();
+
+    let url =
+        Route::single_use_signed_url("unsubscribe", Duration::from_secs(60), json!({ "user": 7 }))
+            .unwrap();
+    let path = url[url.find("/unsubscribe").unwrap()..].to_string();
+    let requests = (0..20).map(|_| {
+        let path = path.clone();
+
+        tokio::spawn(async move { TestRequest::new().get(&path).await.status() })
+    });
+    let mut passed = 0;
+
+    for request in requests.collect::<Vec<_>>() {
+        passed += usize::from(request.await.unwrap() == 200);
+    }
+
+    assert_eq!(passed, 1);
+}
+
+#[cfg(feature = "cache")]
+#[tokio::test]
+async fn a_url_that_works_once_is_refused_without_the_cache() {
+    setup();
+
+    let url =
+        Route::single_use_signed_url("unsubscribe", Duration::from_secs(60), json!({ "user": 7 }))
+            .unwrap();
+    let path = &url[url.find("/unsubscribe").unwrap()..];
+
+    Config::set("cache.stores.memory.enabled", false).unwrap();
+
+    TestRequest::new().get(path).await.assert_status_code(500);
+}

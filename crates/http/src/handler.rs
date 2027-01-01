@@ -200,7 +200,7 @@ pub(crate) fn erase<M: 'static, H: Handler<M>>(handler: H) -> Erased {
 }
 
 /// `OrderController::show` of `app::controllers::OrderController::show`, and `closure`.
-fn name_of<H>() -> String {
+pub(crate) fn name_of<H>() -> String {
     let name = type_name::<H>();
 
     if name.contains("{{closure}}") {

@@ -13,6 +13,8 @@ use http::header::{COOKIE, HOST, SET_COOKIE};
 use http::{HeaderMap, Method};
 use http_body_util::{BodyExt, Full};
 use serde::Serialize;
+use tokio::io::DuplexStream;
+use tokio::sync::oneshot;
 
 use crate::dispatch::{Connection, Finished, dispatch};
 use crate::response::headers_to_json;
@@ -54,6 +56,37 @@ pub(crate) struct SessionSeed(pub(crate) Value);
 /// The values of the session after the request saved it.
 #[derive(Clone)]
 pub(crate) struct SessionSaved(pub(crate) Option<Value>);
+
+/// The connection of a WebSocket, which the test gives after the answer 101.
+#[derive(Clone)]
+pub(crate) struct UpgradeSeed(Arc<Mutex<Option<oneshot::Receiver<DuplexStream>>>>);
+
+impl UpgradeSeed {
+    pub(crate) fn take(&self) -> Option<oneshot::Receiver<DuplexStream>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+/// How much waits in the connection of a test, as in the buffer of a real one.
+const DUPLEX: usize = 64 * 1024;
+
+/// Send a request that asks for another protocol, and give its connection after a 101.
+#[doc(hidden)]
+pub async fn open(mut request: PendingRequest) -> (TestResponse, Option<DuplexStream>) {
+    let (give, connection) = oneshot::channel();
+
+    request.upgrade = Some(UpgradeSeed(Arc::new(Mutex::new(Some(connection)))));
+
+    let response = request.send_once().await;
+
+    if response.status != 101 {
+        return (response, None);
+    }
+
+    let (ours, theirs) = tokio::io::duplex(DUPLEX);
+
+    (response, give.send(theirs).is_ok().then_some(ours))
+}
 
 /// The cookies that the answers gave, sent again as a browser does. The copies of a
 /// [`TestRequest`] share them.
@@ -408,6 +441,7 @@ impl TestRequest {
             from: None,
             follow: false,
             events: None,
+            upgrade: None,
         }
     }
 }
@@ -483,6 +517,8 @@ pub struct PendingRequest {
     follow: bool,
     /// How many server-sent events to read before leaving, from `.take_events()`.
     events: Option<usize>,
+    /// The connection of a WebSocket.
+    upgrade: Option<UpgradeSeed>,
 }
 
 /// A field or a file of the form of a [`PendingRequest`].
@@ -935,6 +971,7 @@ impl PendingRequest {
                 from: None,
                 follow: false,
                 events: None,
+                upgrade: None,
             };
             let from = response.from.take();
 
@@ -1018,6 +1055,10 @@ impl PendingRequest {
 
         if let Some(session) = this.session {
             builder = builder.extension(SessionSeed(session));
+        }
+
+        if let Some(upgrade) = this.upgrade {
+            builder = builder.extension(upgrade);
         }
 
         let request = match builder.body(Full::new(this.body.unwrap_or_default())) {

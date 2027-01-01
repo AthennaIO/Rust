@@ -27,6 +27,9 @@ const CLOSE_WAIT: Duration = Duration::from_secs(5);
 /// How long the last frame has to leave.
 const GOODBYE_WAIT: Duration = Duration::from_secs(1);
 
+/// The smallest interval that the clock of tokio takes.
+pub(crate) const SHORTEST_INTERVAL: Duration = Duration::from_millis(1);
+
 /// The buffer of tungstenite is 128 KB for each connection, which is a lot for many of them.
 const READ_BUFFER: usize = 16 * 1024;
 
@@ -114,6 +117,7 @@ async fn run<S>(
         }
         Ended::Failed { error, .. } => {
             ending.send_replace(Some(Ending::lost()));
+            // The project may have dropped the socket, and then nobody needs the error.
             let _ = incoming.send(Err(error)).await;
         }
     }
@@ -186,6 +190,7 @@ async fn goodbye<S>(sink: &mut SplitSink<WebSocketStream<S>, Frame>, ended: &End
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    // The other side may be gone already, and nobody waits for this frame.
     let _ = match ended {
         Ended::Failed { code: None, .. } => return,
         Ended::Failed {

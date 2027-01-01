@@ -1,8 +1,9 @@
-//! Connect to WebSockets, send and receive messages.
+//! Connect to WebSockets, and answer them in the routes of the application.
 //!
 //! This crate is part of the [Athenna Framework](https://athenna.io).
 //! [`WebSocket::connect()`] opens a connection to a service, as the live voice of an AI, and
-//! gives a [`Socket`]. Athenna answers the pings and notices a connection that died.
+//! gives a [`Socket`]. [`WebSocket::route()`] answers the connections of the browsers, with
+//! the same [`Socket`]. Athenna answers the pings and notices a connection that died.
 //!
 //! ```no_run
 //! use athenna_common::prelude::*;
@@ -22,29 +23,68 @@
 //! # }
 //! ```
 
+// Without the client and the server, nothing opens a connection.
+#![cfg_attr(not(any(feature = "client", feature = "server")), allow(dead_code))]
+
+#[cfg(feature = "client")]
 mod connect;
+#[cfg(feature = "client")]
 mod dial;
 mod engine;
 mod error;
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 mod fake;
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 mod fake_answer;
 mod message;
 mod sender;
+#[cfg(feature = "server")]
+mod server;
 mod socket;
 
-pub use connect::{PendingSocket, WebSocket};
+#[cfg(feature = "client")]
+pub use connect::PendingSocket;
 pub use error::WebSocketError;
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 pub use fake::{FakeConnection, WebSocketFake};
-#[cfg(feature = "testing")]
+#[cfg(all(feature = "testing", feature = "client"))]
 pub use fake_answer::{FakeAnswer, IntoFakeAnswer};
 pub use message::Message;
 pub use sender::SocketSender;
+#[cfg(feature = "server")]
+pub use server::config::WebSocketConfig;
+#[cfg(feature = "server")]
+pub use server::handler::SocketHandler;
+#[cfg(feature = "server")]
+pub use server::route::SocketRoute;
+#[cfg(all(feature = "testing", feature = "server"))]
+pub use server::testing::{SocketRequest, TestSocket};
 pub use socket::Socket;
+
+/// Connect to the WebSockets of other services with `connect()`, and answer the ones of the
+/// application with `route()`.
+///
+/// # Examples
+///
+/// ```no_run
+/// use athenna_common::prelude::*;
+/// use athenna_websocket::prelude::*;
+///
+/// # async fn run() -> Result<()> {
+/// let mut socket = WebSocket::connect("wss://api.example.com/live").await?;
+///
+/// socket.send(json!({ "type": "start" })).await?;
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct WebSocket;
 
 /// Everything a project needs to use this crate, in one import.
 pub mod prelude {
     pub use crate::{Socket, SocketSender, WebSocket, WebSocketError};
+    #[cfg(all(feature = "testing", feature = "server"))]
+    pub use crate::{SocketRequest, TestSocket};
+    #[cfg(feature = "server")]
+    pub use crate::{SocketRoute, WebSocketConfig};
 }

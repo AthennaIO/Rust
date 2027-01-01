@@ -46,6 +46,12 @@ pub(crate) fn closing(value: bool) {
     CLOSING.send_replace(value);
 }
 
+/// Wait until the server closes.
+pub(crate) async fn closed() {
+    // The sender is a static, so the wait never fails.
+    let _ = CLOSING.subscribe().wait_for(|closing| *closing).await;
+}
+
 /// Writes an error of a stream that already began: the handler of errors sees it, as any
 /// error, and its answer is dropped.
 pub(crate) type Reporter = Arc<dyn Fn(Exception) -> BoxFuture<'static, ()> + Send + Sync>;

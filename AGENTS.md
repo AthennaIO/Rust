@@ -530,7 +530,7 @@ athenna review           # reviews the change and the comments of its pull reque
 ```rust
 use athenna::prelude::*;
 
-// The client of a service, as the live voice of an AI. The server and the channels come next.
+// The client of a service, as the live voice of an AI. The channels come next.
 let mut socket = WebSocket::connect("wss://api.example.com/live")
     .header("Authorization", format!("Bearer {key}"))
     .await?;
@@ -546,6 +546,24 @@ while let Some(message) = socket.receive().await? {
 let fake = WebSocket::fake().with("api.example.com/*", [json!({ "type": "ready" })]);
 
 fake.assert_sent_count(1);
+
+// The server, with `http`: a route whose method has the same `Socket`. The connection closes
+// when the method returns. A middleware refuses before it opens; only the own site connects.
+WebSocket::route("/orders/:id/live", OrderSocket::live)
+    .middleware("auth")
+    .origins(["https://app.example.com"]);
+
+pub async fn live(&self, ctx: Context, mut socket: Socket) -> Result<()> {
+    while let Some(message) = socket.receive().await? {
+        socket.send(json!({ "saved": message.json::<Typing>()?.text })).await?;
+    }
+
+    Ok(())
+}
+
+let mut socket = TestRequest::new().get("/orders/7/live").websocket().await; // in memory
+
+socket.assert_receives(json!({ "saved": "hello" })).await; // and `assert_refused(401)`
 ```
 
 ## Guide

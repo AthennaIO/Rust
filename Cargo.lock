@@ -792,6 +792,11 @@ name = "athenna-websocket"
 version = "0.1.0"
 dependencies = [
  "athenna-common",
+ "athenna-config",
+ "athenna-http",
+ "athenna-ioc",
+ "athenna-logger",
+ "athenna-validator",
  "athenna-websocket",
  "bytes",
  "futures-util",
