@@ -16,6 +16,21 @@ Changed on 2026-12-27, with the plan of `artisan`.
 - A `make:*` also writes the `mod` line of the new file in its parent module, because Rust ignores a file that no module declares.
 - The templates are inside the crate, and a project replaces them in the section `rc.templates`.
 
+### `athenna lint` and `athenna check`
+
+Approved on 2027-01-01, and new: Node.js had neither.
+
+- This repository runs the lint in `cargo xtask check`, with its settings in the `Cargo.toml` of the root and what it already had in `lint_baseline.json`.
+- They are for people, for CI and for coding agents, which may only say "ready" when `athenna check` passes.
+- `lint` reads the files with `syn` and compiles nothing, so it takes a few seconds in a repository of 350 files. What needs types stays with clippy, which `check` runs.
+- The sizes are checked by `lint`, and not by clippy, whose limits live in another file and cannot go in the baseline. Only the lines with code count, so nobody saves a line by removing a blank one.
+- A long function is not a problem by itself: the problem is one that collects many responsibilities, and sometimes even that is the simplest code. So more than 50 lines and 10 decisions is only a hint, which never fails, and the ceiling is 200 lines. Code is split when a part has a use of its own, never to reach a number.
+- The other defaults: 400 lines in a file without its tests, 3 in a comment, 5 in a description without its examples, 5 arguments and 3 levels.
+- A project has one language, `en`, `pt` or `es`, and `en` is the default. The words of Rust and Athenna are right in any of them, and `glossary` has the ones of the business.
+- The settings are in `[workspace.metadata.athenna.lint]`, or `[package.metadata.athenna.lint]`, of `Cargo.toml`.
+- `// athenna-allow rule_name: the reason` turns a rule off in the next item. Without the reason, it is a problem too.
+- `athenna lint --baseline` writes `lint_baseline.json`, with how many problems each file already has. Later it only lets the numbers go down.
+
 ## To decide in the plan
 
 - From `logger` (decided on 2026-12-25): the `logging.rs` of a new project writes `hidden` under `channels`, with every name of `Logging::default()`, so a project sees the list and changes it.

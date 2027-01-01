@@ -1,15 +1,40 @@
 # athenna-cli
 
-> The `athenna` command: creates projects and runs the `make:*` generators.
+> The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
 
-Part of the [Athenna Framework](https://athenna.io). Not implemented yet.
+Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint` and `athenna check`.
 
-## Installation
+## Use
 
-Install only this crate:
+In the folder of any Rust project:
 
-```toml
-[dependencies]
-athenna-cli = "0.1"
+```shell
+athenna lint             # long files and functions, useless comments, two languages, slop
+athenna lint --baseline  # accept what exists today; later the numbers only go down
+athenna lint --hints     # long functions that decide a lot; they never fail
+athenna check            # format, lint, clippy and tests, showing only what failed
 ```
 
+The limits are in `Cargo.toml`, and these are the defaults:
+
+```toml
+[workspace.metadata.athenna.lint] # or `[package.metadata.athenna.lint]`
+language = "en"      # `en`, `pt` or `es`: one in the whole project
+glossary = []        # words of the business that are right in any language
+function_lines = 200 # the ceiling, whatever the function does
+busy_lines = 50      # with more lines and more decisions than these, it is one to look at
+busy_decisions = 10
+file_lines = 400
+comment_lines = 3
+doc_lines = 5
+arguments = 5
+nesting = 3
+off = []             # rules that do not run
+exclude = []         # folders that are not read
+```
+
+To turn a rule off in one place, say why:
+
+```rust
+// athenna-allow function_too_long: the table of the bank, one line for each code
+```

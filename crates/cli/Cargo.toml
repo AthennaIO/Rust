@@ -1,6 +1,6 @@
 [package]
 name = "athenna-cli"
-description = "The athenna command: creates projects and runs the make:* generators."
+description = "The athenna command: checks a project, creates new ones and runs the make:* generators."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -10,12 +10,26 @@ authors.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "athenna"
+path = "src/main.rs"
+doc = false # its page would replace the one of the library `athenna`
+
 [dependencies]
+athenna-artisan = { workspace = true }
 athenna-common = { workspace = true }
 athenna-config = { workspace = true }
-athenna-artisan = { workspace = true }
 athenna-view = { workspace = true }
+# `span-locations` gives the line of each token, also outside of a macro.
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+quote = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+syn = { workspace = true, features = ["visit"] }
+tokio = { workspace = true, features = ["macros", "process", "rt"] }
 
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
