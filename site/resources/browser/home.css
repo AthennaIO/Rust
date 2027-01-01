@@ -1716,6 +1716,49 @@ html:not(.moves) .used li {
   background: var(--acc);
   transition: none;
 }
+/* What was on in the measure */
+.state {
+  margin-bottom: 20px;
+  padding: 28px;
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--fg2);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.state h4 {
+  color: var(--fg);
+  font: 700 21px/1.3 var(--font-text);
+  font-stretch: 100%;
+  letter-spacing: 0;
+}
+.state p {
+  max-width: 78ch;
+  margin-top: 8px;
+}
+.state b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.state ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 28px;
+  margin: 24px 0;
+}
+.state li {
+  display: flex;
+  gap: 12px;
+}
+.state li b {
+  display: block;
+}
+.state .glyph {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ok);
+}
 .bars {
   display: grid;
   gap: 9px;
@@ -1805,6 +1848,9 @@ html:not(.moves) .used li {
   color: var(--fg);
 }
 @media (max-width: 1080px) {
+  .state ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .stats {
     grid-template-columns: minmax(0, 1fr);
   }

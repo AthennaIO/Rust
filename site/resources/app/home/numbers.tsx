@@ -1,6 +1,19 @@
 // What was measured, by `benchmarks/run.mjs`. Nothing here is written by hand: the file of the
 // results is the one that the script writes, so a number changes only with a new measure.
-import { BrainCircuit, Gauge, MemoryStick, Rocket, ScanText, Timer } from 'lucide-react'
+import {
+  BrainCircuit,
+  Fingerprint,
+  Gauge,
+  Hourglass,
+  LifeBuoy,
+  ListChecks,
+  MemoryStick,
+  Rocket,
+  Ruler,
+  ScanText,
+  ShieldCheck,
+  Timer
+} from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import results from '../../../../benchmarks/results.json'
 import { Glyph } from '../shared/glyph'
@@ -84,6 +97,48 @@ function Bars({
         </li>
       ))}
     </ul>
+  )
+}
+
+/** What Athenna does in each request of the measure, as `benchmarks/athenna` leaves it. */
+const ON = [
+  [ShieldCheck, 'Security headers', 'The ones that protect a JSON, in every answer.'],
+  [Fingerprint, 'Request id', 'In every answer, and in a span that gives it to every log.'],
+  [
+    ListChecks,
+    'Validation',
+    'The path of every request and the body of each write, with the error of each field.'
+  ],
+  [Hourglass, 'Time limits', '30 seconds for the method, and no slow client holds a connection.'],
+  [Ruler, 'Size limits', 'For the body, the headers and each part of the path.'],
+  [LifeBuoy, 'Safe failures', 'A panic becomes an answer 500, and the server goes on.']
+] as const
+
+/** The state that Athenna was measured in, before its numbers. */
+function State() {
+  return (
+    <div className="state">
+      <h4>Measured as it runs in production</h4>
+      <p>
+        This is how a new project runs, with routes that validate what they receive. We turned
+        nothing in this list off to win.
+      </p>
+      <ul>
+        {ON.map(([icon, title, text]) => (
+          <li key={title}>
+            <Glyph of={icon} />
+            <span>
+              <b>{title}</b>
+              {text}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <b>What was off.</b> In every application: the log of each request, the sessions, the login
+        and the database. In Athenna, the limit of requests too, because it would refuse the load.
+      </p>
+    </div>
   )
 }
 
@@ -201,6 +256,7 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           </Card>
         </div>
         <h3 className="who">What your server spends</h3>
+        <State />
         <div className="stats">
           <Card
             icon={MemoryStick}

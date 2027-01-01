@@ -366,6 +366,11 @@ fn measured() -> String {
          container, in development, after a change in a route, `cargo check` takes {} s and the \
          tests of the route {} s, with the dependencies already built. The method: \
          https://github.com/AthennaIO/Rust/tree/develop/benchmarks\n\n\
+         Athenna ran as a new project runs in production, with all of this on: security headers, \
+         a request id with its span for the logs, validation with the error of each field, limits \
+         of time and size, and panics that become an answer 500. Off in every \
+         application: the log of each request, sessions, login and database. Off in Athenna: the \
+         limit of requests, which would refuse the load.\n\n\
          | Application | Start | Memory under load | Reads a second | Writes a second |\n\
          | --- | --- | --- | --- | --- |\n",
         results["machine"].as_str().unwrap_or_default(),

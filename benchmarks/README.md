@@ -54,6 +54,11 @@ day. The first build takes much longer, and it is not in these numbers.
 | Rails | An application of `--api` on Puma, with bootsnap |
 | Axum | The crate `validator`, built with LTO |
 
+- Athenna runs as a new project runs in production: the security headers, the id of each request
+  and its span, the validation with the error of each field, the limits of time and of size, and
+  the panics that become an answer 500 are all on. Two defaults are off: its limit of requests,
+  because it would refuse the load, and its log of each request, as in all of them.
+- ASP.NET Core opens an activity and a log scope for each request too, which is its span.
 - The log of each request is off in all of them.
 - Sessions, CSRF, authentication and database are off in all of them.
 - The security headers of Athenna are on, as they are by default: three in a JSON. Most of the
