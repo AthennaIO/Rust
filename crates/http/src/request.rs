@@ -10,6 +10,7 @@ use athenna_common::{Exception, Json, Result, Value};
 use bytes::Bytes;
 use http::{HeaderMap, Method, Uri, Version};
 use serde::de::DeserializeOwned;
+use smallvec::SmallVec;
 
 use crate::body::{BodyStream, Streamed};
 use crate::exceptions::{NotFoundException, UnprocessableEntityException};
@@ -19,12 +20,13 @@ use crate::response::headers_to_json;
 use crate::router::Compiled;
 use crate::schema::{Part, RouteSchema, Untyped, Validated};
 use crate::session::Session;
+use crate::trust::Id;
 use crate::upload::{UploadedFile, Uploads};
 
 /// What the server read of a request. The code of the macros uses it.
 #[doc(hidden)]
 pub struct RequestParts {
-    pub(crate) id: Arc<str>,
+    pub(crate) id: Id,
     pub(crate) method: Method,
     pub(crate) uri: Uri,
     pub(crate) version: Version,
@@ -140,12 +142,12 @@ impl Scope {
 /// who asks for it.
 pub(crate) struct Params {
     names: Arc<[String]>,
-    values: Vec<String>,
+    values: SmallVec<[String; 2]>,
     json: OnceLock<Arc<Value>>,
 }
 
 impl Params {
-    pub(crate) fn new(names: Arc<[String]>, values: Vec<String>) -> Self {
+    pub(crate) fn new(names: Arc<[String]>, values: SmallVec<[String; 2]>) -> Self {
         Self {
             names,
             values,
@@ -300,7 +302,7 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn id(&self) -> &str {
-        &self.parts.id
+        self.parts.id.as_str()
     }
 
     /// The IP address of who made the request, as `203.0.113.7`.

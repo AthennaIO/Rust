@@ -607,8 +607,8 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
             Some(last) if ready.is_last(&own) => {
                 let mut all = last.clone();
 
-                for (place, value) in all.values_mut().skip(ready.values.len()).zip(own.values()) {
-                    place.clone_from(value);
+                for (place, (_, value)) in all.values_mut().skip(ready.values.len()).zip(own) {
+                    *place = value;
                 }
 
                 all

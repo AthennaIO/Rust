@@ -21,6 +21,7 @@ use futures_util::FutureExt;
 use http::header::CONTENT_TYPE;
 use http::{HeaderMap, Method};
 use http_body_util::{BodyExt, Full};
+use smallvec::SmallVec;
 #[cfg(feature = "testing")]
 use tokio::sync::oneshot;
 use tokio::task::JoinError;
@@ -132,12 +133,12 @@ where
     let cors = CorsRequest::read(&config.cors, &head.method, &head.uri, &head.headers);
     let span = tracing::info_span!(
         "request",
-        id = &*origin.id,
+        id = origin.id.as_str(),
         method = head.method.as_str(),
         path = head.uri.path(),
         route = tracing::field::Empty,
     );
-    let id = Arc::clone(&origin.id);
+    let id = origin.id.clone();
     let prepared = prepare(
         &config,
         head,
@@ -149,8 +150,7 @@ where
     )
     .instrument(span.clone())
     .await;
-    let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts))
-        .run(pipeline(prepared, span.clone()));
+    let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
 
     // After a write, the reads of this request stay on the primary database.
     #[cfg(feature = "database")]
@@ -164,7 +164,7 @@ where
         let config = Config::get::<HttpConfig>();
 
         helmet::write(response.headers_mut(), &config.helmet, None, None);
-        write_id(response.headers_mut(), &config, &id);
+        write_id(response.headers_mut(), &config, id.as_str());
         response
     });
 
@@ -313,7 +313,7 @@ where
         remote: connection.remote,
         local: connection.local,
         headers: Headers::new(head.headers),
-        params: Params::new(Arc::default(), Vec::new()),
+        params: Params::new(Arc::default(), SmallVec::new()),
         query: OnceLock::new(),
         received: OnceLock::new(),
         route: None,
@@ -628,7 +628,7 @@ enum Lookup {
 
 /// The middlewares, the method, the interceptors, and the answer, whose body runs the
 /// terminators and the log when it ends.
-async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
+async fn pipeline(prepared: Prepared) -> http::Response<HttpBody> {
     let Prepared {
         ctx,
         table,
@@ -762,7 +762,11 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let (mut head, body) = response.into_parts();
 
     // Before the headers of security, which make room for the ones here once.
-    write_id(&mut head.headers, &config, &after.ctx.request.parts.id);
+    write_id(
+        &mut head.headers,
+        &config,
+        after.ctx.request.parts.id.as_str(),
+    );
     secure(
         &mut head.headers,
         &config,
@@ -792,7 +796,7 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let body = if after.is_none() && matches!(body, Sent::Full(_)) && ctx_response.is_alone() {
         body.boxed()
     } else {
-        Guarded::new(body, ctx_response, span, after).boxed()
+        Guarded::new(body, ctx_response, Span::current(), after).boxed()
     };
 
     http::Response::from_parts(head, body)

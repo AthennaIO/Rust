@@ -138,7 +138,7 @@ enum Capture {
 #[derive(Debug)]
 pub(crate) struct Found {
     pub(crate) route: usize,
-    pub(crate) values: Vec<String>,
+    pub(crate) values: SmallVec<[String; 2]>,
 }
 
 /// Why no route was found.

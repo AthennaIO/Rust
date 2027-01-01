@@ -5,6 +5,7 @@ use std::sync::Arc;
 use athenna_common::{Exception, Result, Value};
 use athenna_config::{Config, Section};
 use serde_json::Map;
+use smallvec::SmallVec;
 
 use crate::{FieldError, ValidationError, ValidatorConfig, messages};
 
@@ -36,7 +37,7 @@ pub(crate) const MAX_ERRORS: usize = 100;
 #[derive(Debug, Default)]
 pub struct Context {
     root: Arc<Value>,
-    path: Vec<Segment>,
+    path: SmallVec<[Segment; 4]>,
     errors: Vec<FieldError>,
     /// Every problem found, also the ones past the limit of `errors`.
     failures: usize,

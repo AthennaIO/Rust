@@ -18,6 +18,25 @@ const FORWARDED: &str = "x-forwarded-";
 /// The longest id of a request that a trusted proxy may send.
 const MAX_ID_LENGTH: usize = 128;
 
+/// The id of a request.
+#[derive(Clone)]
+pub(crate) enum Id {
+    /// A UUID, kept in its place, because every request has one.
+    Own([u8; 36]),
+    /// The one that a trusted proxy sent.
+    Given(Arc<str>),
+}
+
+impl Id {
+    pub(crate) fn as_str(&self) -> &str {
+        match self {
+            // A UUID is always text.
+            Self::Own(text) => std::str::from_utf8(text).unwrap_or_default(),
+            Self::Given(id) => id,
+        }
+    }
+}
+
 /// What the server believes of a request, after its proxies.
 pub(crate) struct Origin {
     /// The address of the client: the one of the connection, or the one that a trusted
@@ -28,7 +47,7 @@ pub(crate) struct Origin {
     /// The host and the port, as `example.com:8080`.
     pub(crate) host: String,
     /// The id of the request.
-    pub(crate) id: Arc<str>,
+    pub(crate) id: Id,
 }
 
 /// A network of `http.trusted_proxies`, as `10.0.0.0/8`, or one address.
@@ -206,11 +225,13 @@ pub(crate) fn resolve(
         .filter(|id| valid_id(id))
         .map_or_else(
             || {
-                let mut text = uuid::Uuid::encode_buffer();
+                let mut text = [0; 36];
 
-                Arc::from(&*uuid::Uuid::new_v4().hyphenated().encode_lower(&mut text))
+                uuid::Uuid::new_v4().hyphenated().encode_lower(&mut text);
+
+                Id::Own(text)
             },
-            Arc::from,
+            |id| Id::Given(id.into()),
         );
 
     Origin {

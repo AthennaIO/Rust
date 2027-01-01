@@ -58,7 +58,18 @@ struct Fields {
     /// The names and the values, without a list of its own for the few that a span has.
     list: SmallVec<[(&'static str, Kept); 5]>,
     /// The texts of the values, one after the other.
-    text: String,
+    text: SmallVec<[u8; 104]>,
+}
+
+/// Writes a text in a list of bytes.
+struct Writer<'a>(&'a mut SmallVec<[u8; 104]>);
+
+impl Write for Writer<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.0.extend_from_slice(text.as_bytes());
+
+        Ok(())
+    }
 }
 
 /// The value of a field.
@@ -72,17 +83,11 @@ enum Kept {
 }
 
 impl Fields {
-    /// With room for the texts of the span of a request.
-    fn of_span() -> Self {
-        Self {
-            list: SmallVec::new(),
-            text: String::with_capacity(96),
-        }
-    }
-
     fn value(&self, kept: &Kept) -> Value {
         match kept {
-            Kept::Text(start, end) => Value::from(&self.text[*start..*end]),
+            Kept::Text(start, end) => {
+                Value::from(String::from_utf8_lossy(&self.text[*start..*end]))
+            }
             Kept::Bool(flag) => Value::Bool(*flag),
             Kept::Number(number) => Value::Number(number.clone()),
             Kept::Null => Value::Null,
@@ -93,7 +98,7 @@ impl Fields {
     fn append(&mut self, other: Self) {
         let moved = self.text.len();
 
-        self.text.push_str(&other.text);
+        self.text.extend_from_slice(&other.text);
         self.list
             .extend(other.list.into_iter().map(|(name, kept)| match kept {
                 Kept::Text(start, end) => (name, Kept::Text(start + moved, end + moved)),
@@ -122,7 +127,7 @@ impl Fields {
         let start = self.text.len();
 
         // Writing in a text only fails when the value says so, and keeps what it wrote.
-        let _ = self.text.write_fmt(text);
+        let _ = Writer(&mut self.text).write_fmt(text);
 
         self.insert(field, Kept::Text(start, self.text.len()));
     }
@@ -148,7 +153,7 @@ impl Visit for Fields {
     fn record_str(&mut self, field: &Field, value: &str) {
         let start = self.text.len();
 
-        self.text.push_str(value);
+        self.text.extend_from_slice(value.as_bytes());
         self.insert(field, Kept::Text(start, self.text.len()));
     }
 
@@ -238,7 +243,7 @@ where
     }
 
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
-        let mut fields = Fields::of_span();
+        let mut fields = Fields::default();
 
         attributes.record(&mut fields);
 

@@ -12,6 +12,7 @@ use std::time::Duration;
 use athenna_common::{Exception, Result, Str, Value};
 use http::Method;
 use serde::Serialize;
+use smallvec::SmallVec;
 
 use crate::answers::Answers;
 use crate::context::Context;
@@ -2133,7 +2134,7 @@ impl Table {
             .iter()
             .filter_map(|(scope, index)| {
                 let mut names = Vec::new();
-                let mut values = Vec::new();
+                let mut values = SmallVec::new();
 
                 if scope.len() > parts.len() {
                     return None;
