@@ -14,7 +14,7 @@ use std::task::{Context as TaskContext, Poll};
 use std::time::Duration;
 
 use athenna_common::{Exception, Result, Value};
-use athenna_config::Config;
+use athenna_config::{Config, Section};
 use athenna_logger::{Log, RequestLog};
 use bytes::Bytes;
 use futures_util::FutureExt;
@@ -101,6 +101,8 @@ struct Prepared {
     table: Option<Arc<Table>>,
     route: Option<Arc<Compiled>>,
     stage: Stage,
+    /// `http.timeout`.
+    timeout: Option<Duration>,
     only_head: bool,
 }
 
@@ -118,12 +120,16 @@ where
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
     let (mut head, body) = request.into_parts();
+    // Read once, as each read costs a little. The code of the project may change it, so what
+    // comes after the method reads it again.
+    let config = Config::get::<HttpConfig>();
     let origin = trust::resolve(
+        &config,
         &mut head.headers,
         head.uri.authority().map(http::uri::Authority::as_str),
         connection,
     );
-    let cors = CorsRequest::read(&head.method, &head.uri, &head.headers);
+    let cors = CorsRequest::read(&config.cors, &head.method, &head.uri, &head.headers);
     let span = tracing::info_span!(
         "request",
         id = &*origin.id,
@@ -132,9 +138,17 @@ where
         route = tracing::field::Empty,
     );
     let id = Arc::clone(&origin.id);
-    let prepared = prepare(head, body, connection, origin, cors.is_preflight(), &span)
-        .instrument(span.clone())
-        .await;
+    let prepared = prepare(
+        &config,
+        head,
+        body,
+        connection,
+        origin,
+        cors.is_preflight(),
+        &span,
+    )
+    .instrument(span.clone())
+    .await;
     let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts))
         .run(pipeline(prepared, span.clone()));
 
@@ -147,13 +161,10 @@ where
     let mut response = Whole(Some(Box::pin(work))).await.unwrap_or_else(|_| {
         let mut response = plain_internal();
 
-        helmet::write(
-            response.headers_mut(),
-            &Config::get::<HttpConfig>().helmet,
-            None,
-            None,
-        );
-        write_id(response.headers_mut(), &id);
+        let config = Config::get::<HttpConfig>();
+
+        helmet::write(response.headers_mut(), &config.helmet, None, None);
+        write_id(response.headers_mut(), &config, &id);
         response
     });
 
@@ -196,13 +207,17 @@ impl<F: Future<Output: Send> + Send + 'static> Drop for Whole<F> {
 
 /// Write the headers of security of an answer: the ones of the answer, then of the route,
 /// then of `http.helmet`.
-fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) {
-    let section = Config::get::<HttpConfig>();
+fn secure(
+    headers: &mut HeaderMap,
+    section: &Section<HttpConfig>,
+    response: &Response,
+    route: Option<&Helmet>,
+) {
     let config = &section.helmet;
     let (own, nonce) = response.security();
 
     if own.is_none() && route.is_none() && nonce.is_none() && !config.nonces(None) {
-        return helmet::write_default(headers, &section);
+        return helmet::write_default(headers, section);
     }
 
     let helmet = match (own, route) {
@@ -223,9 +238,7 @@ fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) 
 }
 
 /// Write the id of the request, which every answer has, an error too.
-fn write_id(headers: &mut HeaderMap, id: &str) {
-    let config = Config::get::<HttpConfig>();
-
+fn write_id(headers: &mut HeaderMap, config: &HttpConfig, id: &str) {
     if config.request_id.echo
         && let Some(name) = id_header(&config.request_id.header)
         && !headers.contains_key(&name)
@@ -262,6 +275,7 @@ thread_local! {
 
 /// Find the route and read the body.
 async fn prepare<B>(
+    config: &HttpConfig,
     head: http::request::Parts,
     body: B,
     connection: Connection,
@@ -278,16 +292,10 @@ where
         .extensions
         .get::<crate::testing::SessionSeed>()
         .map(|seed| seed.0.clone());
-    let (max_param_length, body_limit, upload_limit, body_timeout) = {
-        let config = Config::get::<HttpConfig>();
-
-        (
-            config.max_param_length,
-            config.body_limit,
-            config.uploads.limit,
-            config.body_timeout,
-        )
-    };
+    let max_param_length = config.max_param_length;
+    let body_limit = config.body_limit;
+    let upload_limit = config.uploads.limit;
+    let body_timeout = config.body_timeout;
     let only_head = head.method == Method::HEAD;
     #[cfg(feature = "testing")]
     let session = Session::seeded(seed);
@@ -316,7 +324,7 @@ where
         write_only: OnceLock::new(),
     };
     let original = head.uri.path_and_query().map_or("/", |path| path.as_str());
-    let (table, found) = if !trust::host_allowed(&parts.host) {
+    let (table, found) = if !trust::host_allowed(config, &parts.host) {
         (
             None,
             Lookup::Failed(BadRequestException::new(
@@ -389,7 +397,7 @@ where
         | Lookup::Found {
             rate_limited: false,
             ..
-        } if !rate_limit::is_global() => None,
+        } if !rate_limit::is_global(config) => None,
         Lookup::NoRoute(_) | Lookup::Static(_) => Some(None),
         Lookup::Found {
             rate_limited: false,
@@ -474,6 +482,7 @@ where
         table,
         route,
         stage,
+        timeout: config.timeout,
         only_head,
     }
 }
@@ -625,6 +634,7 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
         table,
         route,
         stage,
+        timeout,
         only_head,
     } = prepared;
     let globals = table.as_deref().map(|table| &table.globals);
@@ -652,7 +662,7 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
 
     let timeout = compiled
         .and_then(|route| route.limits.timeout)
-        .unwrap_or_else(|| Config::get::<HttpConfig>().timeout);
+        .unwrap_or(timeout);
 
     match stage {
         Stage::Ready => {
@@ -725,7 +735,8 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
         .cloned()
         .collect();
     // Only a terminator and the log read the headers after the answer.
-    let pending = !terminators.is_empty() || log_channel(&ctx).is_some();
+    let config = Config::get::<HttpConfig>();
+    let pending = !terminators.is_empty() || log_channel(&config, &ctx).is_some();
     let response = match ctx.response.take(only_head, pending, &ctx) {
         Ok(response) => response,
         Err(problem) => {
@@ -751,9 +762,10 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let (mut head, body) = response.into_parts();
 
     // Before the headers of security, which make room for the ones here once.
-    write_id(&mut head.headers, &after.ctx.request.parts.id);
+    write_id(&mut head.headers, &config, &after.ctx.request.parts.id);
     secure(
         &mut head.headers,
+        &config,
         &ctx_response,
         compiled.and_then(|route| route.helmet.as_ref()),
     );
@@ -773,8 +785,15 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     // waits for it.
     after.ctx.request.release_stream();
 
-    let response = ctx_response;
-    let body = Guarded::new(body, response, span, after).boxed();
+    let after = after.pending();
+
+    // The request goes away before the answer leaves, so the connection reads the next one
+    // in the same memory. A body in pieces may still use the files of the request.
+    let body = if after.is_none() && matches!(body, Sent::Full(_)) && ctx_response.is_alone() {
+        body.boxed()
+    } else {
+        Guarded::new(body, ctx_response, span, after).boxed()
+    };
 
     http::Response::from_parts(head, body)
 }
@@ -1036,8 +1055,7 @@ impl After {
 }
 
 /// The channel of `http.logger`, unless it is off or the path of the request is ignored.
-fn log_channel(ctx: &Context) -> Option<String> {
-    let config = Config::get::<HttpConfig>();
+fn log_channel(config: &HttpConfig, ctx: &Context) -> Option<String> {
     let logger = &config.logger;
     let path = ctx.request.base_url();
 
@@ -1053,7 +1071,7 @@ fn log_channel(ctx: &Context) -> Option<String> {
 
 /// Write the request to the channel of `http.logger`.
 fn log(ctx: &Context) {
-    let Some(channel) = log_channel(ctx) else {
+    let Some(channel) = log_channel(&Config::get::<HttpConfig>(), ctx) else {
         return;
     };
     let request = &ctx.request;

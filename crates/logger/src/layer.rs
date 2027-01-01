@@ -1,8 +1,9 @@
 use std::cell::Cell;
-use std::fmt::Debug;
+use std::fmt::{self, Debug, Write};
 use std::sync::Mutex;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
+use smallvec::SmallVec;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::Interest;
@@ -53,26 +54,80 @@ pub(crate) fn is_inside_logger() -> bool {
 /// request has a span, and only a log inside it needs the map. The layer keeps it in the
 /// span.
 #[derive(Default)]
-struct Fields(Vec<(&'static str, Value)>);
+struct Fields {
+    /// The names and the values, without a list of its own for the few that a span has.
+    list: SmallVec<[(&'static str, Kept); 5]>,
+    /// The texts of the values, one after the other.
+    text: String,
+}
+
+/// The value of a field.
+enum Kept {
+    /// Where the text begins and ends.
+    Text(usize, usize),
+    Bool(bool),
+    Number(Number),
+    /// A number that JSON does not have, as `NaN`.
+    Null,
+}
 
 impl Fields {
+    /// With room for the texts of the span of a request.
+    fn of_span() -> Self {
+        Self {
+            list: SmallVec::new(),
+            text: String::with_capacity(96),
+        }
+    }
+
+    fn value(&self, kept: &Kept) -> Value {
+        match kept {
+            Kept::Text(start, end) => Value::from(&self.text[*start..*end]),
+            Kept::Bool(flag) => Value::Bool(*flag),
+            Kept::Number(number) => Value::Number(number.clone()),
+            Kept::Null => Value::Null,
+        }
+    }
+
+    /// Add the fields that a span recorded later.
+    fn append(&mut self, other: Self) {
+        let moved = self.text.len();
+
+        self.text.push_str(&other.text);
+        self.list
+            .extend(other.list.into_iter().map(|(name, kept)| match kept {
+                Kept::Text(start, end) => (name, Kept::Text(start + moved, end + moved)),
+                kept => (name, kept),
+            }));
+    }
+
     /// The fields as an object. The last value of a repeated name stays.
     fn into_map(self) -> Map<String, Value> {
-        self.0
-            .into_iter()
-            .map(|(name, value)| (name.to_string(), value))
-            .collect()
+        let mut map = Map::new();
+
+        self.add_to(&mut map);
+
+        map
     }
 
     fn add_to(&self, map: &mut Map<String, Value>) {
         map.extend(
-            self.0
+            self.list
                 .iter()
-                .map(|(name, value)| ((*name).to_string(), value.clone())),
+                .map(|(name, kept)| ((*name).to_string(), self.value(kept))),
         );
     }
 
-    fn insert(&mut self, field: &Field, value: Value) {
+    fn insert_text(&mut self, field: &Field, text: fmt::Arguments<'_>) {
+        let start = self.text.len();
+
+        // Writing in a text only fails when the value says so, and keeps what it wrote.
+        let _ = self.text.write_fmt(text);
+
+        self.insert(field, Kept::Text(start, self.text.len()));
+    }
+
+    fn insert(&mut self, field: &Field, value: Kept) {
         let name = match field.name() {
             "message" => "msg",
             // The crate, the file and the line of a log of the crate `log`, which the
@@ -81,37 +136,43 @@ impl Fields {
             name => name,
         };
 
-        self.0.push((name, value));
+        self.list.push((name, value));
     }
 }
 
 impl Visit for Fields {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        self.insert(field, Value::String(format!("{value:?}")));
+        self.insert_text(field, format_args!("{value:?}"));
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.insert(field, Value::String(value.to_string()));
+        let start = self.text.len();
+
+        self.text.push_str(value);
+        self.insert(field, Kept::Text(start, self.text.len()));
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
-        self.insert(field, Value::Bool(value));
+        self.insert(field, Kept::Bool(value));
     }
 
     fn record_i64(&mut self, field: &Field, value: i64) {
-        self.insert(field, Value::from(value));
+        self.insert(field, Kept::Number(value.into()));
     }
 
     fn record_u64(&mut self, field: &Field, value: u64) {
-        self.insert(field, Value::from(value));
+        self.insert(field, Kept::Number(value.into()));
     }
 
     fn record_f64(&mut self, field: &Field, value: f64) {
-        self.insert(field, Value::from(value));
+        self.insert(
+            field,
+            Number::from_f64(value).map_or(Kept::Null, Kept::Number),
+        );
     }
 
     fn record_error(&mut self, field: &Field, value: &(dyn std::error::Error + 'static)) {
-        self.insert(field, Value::String(value.to_string()));
+        self.insert_text(field, format_args!("{value}"));
     }
 }
 
@@ -177,8 +238,7 @@ where
     }
 
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
-        // With room for a field that the span records later, as the route of a request.
-        let mut fields = Fields(Vec::with_capacity(attributes.fields().len()));
+        let mut fields = Fields::of_span();
 
         attributes.record(&mut fields);
 
@@ -191,7 +251,7 @@ where
         let Some(span) = context.span(id) else {
             return;
         };
-        let mut fields = Fields(Vec::with_capacity(values.len()));
+        let mut fields = Fields::default();
 
         // Before the span is locked: the `Debug` of a value may write a log.
         values.record(&mut fields);
@@ -199,7 +259,7 @@ where
         let mut extensions = span.extensions_mut();
 
         match extensions.get_mut::<Fields>() {
-            Some(kept) => kept.0.extend(fields.0),
+            Some(kept) => kept.append(fields),
             None => extensions.insert(fields),
         }
     }

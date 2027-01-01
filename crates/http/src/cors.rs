@@ -3,7 +3,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use athenna_config::Config;
 use http::header::{
     ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS, ACCESS_CONTROL_MAX_AGE,
@@ -12,7 +11,7 @@ use http::header::{
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use regex::Regex;
 
-use crate::config::{HttpConfig, HttpCors};
+use crate::config::HttpCors;
 use crate::dispatch::matches_pattern;
 
 /// What a request asks of CORS.
@@ -26,8 +25,8 @@ pub(crate) struct CorsRequest {
 
 impl CorsRequest {
     /// Read the `Origin` of a request, and whether it is a preflight.
-    pub(crate) fn read(method: &Method, uri: &Uri, headers: &HeaderMap) -> Self {
-        let Some(rules) = rules().filter(|rules| rules.covers(uri.path())) else {
+    pub(crate) fn read(config: &HttpCors, method: &Method, uri: &Uri, headers: &HeaderMap) -> Self {
+        let Some(rules) = rules(config).filter(|rules| rules.covers(uri.path())) else {
             return Self {
                 rules: None,
                 origin: None,
@@ -140,10 +139,7 @@ struct Rules {
 static RULES: Mutex<Option<Arc<Rules>>> = Mutex::new(None);
 
 /// The rules of `http.cors`, or `None` when it is off or allows no origin.
-fn rules() -> Option<Arc<Rules>> {
-    let config = Config::get::<HttpConfig>();
-    let config = &config.cors;
-
+fn rules(config: &HttpCors) -> Option<Arc<Rules>> {
     if !config.enabled || (config.origins.is_empty() && config.origin_patterns.is_empty()) {
         return None;
     }

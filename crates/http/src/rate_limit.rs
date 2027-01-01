@@ -725,9 +725,7 @@ fn server_limit() -> RateLimit {
 }
 
 /// Whether `http.rate_limit` counts every request.
-pub(crate) fn is_global() -> bool {
-    let config = Config::get::<HttpConfig>();
-
+pub(crate) fn is_global(config: &HttpConfig) -> bool {
     config.rate_limit.enabled && config.rate_limit.global
 }
 

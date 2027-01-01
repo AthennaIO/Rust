@@ -139,11 +139,11 @@ impl Proxies {
 /// Read who a request came from. The `X-Forwarded-*` headers that are not believed are
 /// removed, so no one reads them later.
 pub(crate) fn resolve(
+    config: &HttpConfig,
     headers: &mut HeaderMap,
     authority: Option<&str>,
     connection: Connection,
 ) -> Origin {
-    let config = Config::get::<HttpConfig>();
     let proxies = proxies(&config.trusted_proxies);
     let remote = connection.remote.map(|address| canonical(address.ip()));
     let trusted = remote.is_some_and(|address| proxies.any || proxies.trusts(address));
@@ -322,7 +322,7 @@ thread_local! {
 /// Tell if the application answers a host, as `example.com`. Outside the environments
 /// `local`, `development` and `test`, only the hosts of `http.trusted_hosts` are answered,
 /// or, without it, the host of `APP_URL` and its subdomains.
-pub(crate) fn host_allowed(host: &str) -> bool {
+pub(crate) fn host_allowed(config: &HttpConfig, host: &str) -> bool {
     let app = Config::get::<App>();
     let environment = &app.environment;
 
@@ -330,7 +330,6 @@ pub(crate) fn host_allowed(host: &str) -> bool {
         return true;
     }
 
-    let config = Config::get::<HttpConfig>();
     let list = &config.trusted_hosts;
     let host = strip_port(host).trim_end_matches('.');
 

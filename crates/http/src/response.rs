@@ -92,11 +92,14 @@ const HTML: &str = "text/html; charset=utf-8";
 fn content_type_value(
     content_type: &str,
 ) -> std::result::Result<HeaderValue, http::header::InvalidHeaderValue> {
-    match [JSON, TEXT, HTML]
-        .iter()
-        .find(|each| **each == content_type)
-    {
-        Some(known) => Ok(HeaderValue::from_static(known)),
+    static KNOWN: [(&str, HeaderValue); 3] = [
+        (JSON, HeaderValue::from_static(JSON)),
+        (TEXT, HeaderValue::from_static(TEXT)),
+        (HTML, HeaderValue::from_static(HTML)),
+    ];
+
+    match KNOWN.iter().find(|(text, _)| *text == content_type) {
+        Some((_, value)) => Ok(value.clone()),
         None => HeaderValue::from_str(content_type),
     }
 }
@@ -1063,6 +1066,11 @@ impl Response {
         state.data = value.into();
     }
 
+    /// Nobody else has the response, as a task that the project started.
+    pub(crate) fn is_alone(&self) -> bool {
+        Arc::strong_count(&self.state) == 1
+    }
+
     /// Keep how long the request took, when its body was sent.
     pub(crate) fn finish(&self) {
         let mut state = self.lock();
@@ -1150,31 +1158,32 @@ pub(crate) struct Guarded {
 }
 
 impl Guarded {
-    pub(crate) fn new(body: Sent, response: Response, span: tracing::Span, after: After) -> Self {
+    pub(crate) fn new(
+        body: Sent,
+        response: Response,
+        span: tracing::Span,
+        after: Option<After>,
+    ) -> Self {
         Self {
             body,
             response,
             span,
-            after: Mutex::new(Some(after)),
+            after: Mutex::new(after),
         }
     }
 
     /// Run what comes after the body, once.
     fn end(&self) {
+        self.response.finish();
+
         let after = self
             .after
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
 
-        let Some(after) = after else {
-            return;
-        };
-
-        self.response.finish();
-
         // With no terminator and no log, there is nothing to wait for.
-        let Some(after) = after.pending() else {
+        let Some(after) = after else {
             return;
         };
 
@@ -1187,6 +1196,37 @@ impl Guarded {
     }
 }
 
+impl http_body::Body for Sent {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<std::result::Result<Frame<Bytes>, std::io::Error>>> {
+        match self.get_mut() {
+            Self::Full(body) => Pin::new(body)
+                .poll_frame(context)
+                .map_err(|never| match never {}),
+            Self::Boxed(body) => Pin::new(body).poll_frame(context),
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        match self {
+            Self::Full(body) => body.is_end_stream(),
+            Self::Boxed(body) => body.is_end_stream(),
+        }
+    }
+
+    fn size_hint(&self) -> http_body::SizeHint {
+        match self {
+            Self::Full(body) => body.size_hint(),
+            Self::Boxed(body) => body.size_hint(),
+        }
+    }
+}
+
 impl http_body::Body for Guarded {
     type Data = Bytes;
     type Error = std::io::Error;
@@ -1195,12 +1235,7 @@ impl http_body::Body for Guarded {
         mut self: Pin<&mut Self>,
         context: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<std::result::Result<Frame<Bytes>, std::io::Error>>> {
-        let polled = match &mut self.body {
-            Sent::Full(body) => Pin::new(body)
-                .poll_frame(context)
-                .map_err(|never| match never {}),
-            Sent::Boxed(body) => Pin::new(body).poll_frame(context),
-        };
+        let polled = Pin::new(&mut self.body).poll_frame(context);
 
         match &polled {
             std::task::Poll::Ready(None | Some(Err(_))) => self.end(),
@@ -1212,17 +1247,11 @@ impl http_body::Body for Guarded {
     }
 
     fn is_end_stream(&self) -> bool {
-        match &self.body {
-            Sent::Full(body) => body.is_end_stream(),
-            Sent::Boxed(body) => body.is_end_stream(),
-        }
+        self.body.is_end_stream()
     }
 
     fn size_hint(&self) -> http_body::SizeHint {
-        match &self.body {
-            Sent::Full(body) => body.size_hint(),
-            Sent::Boxed(body) => body.size_hint(),
-        }
+        self.body.size_hint()
     }
 }
 

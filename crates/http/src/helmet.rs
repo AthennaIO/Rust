@@ -520,8 +520,54 @@ impl HttpHelmet {
     }
 }
 
-/// The configuration, and its headers in the order that they are written.
-type Ready = (Section<HttpConfig>, Vec<(HeaderName, HeaderValue)>);
+/// The headers of a configuration.
+struct Ready {
+    config: Section<HttpConfig>,
+    /// In the order that they are written.
+    values: Vec<(HeaderName, HeaderValue)>,
+    /// The headers of the last answer, whose own values are empty. Most answers have the
+    /// same names, as `content-type`, so a copy of it has the place of each one.
+    last: Option<HeaderMap>,
+}
+
+impl Ready {
+    /// The headers of an answer over the default ones, when they are not in the last one.
+    fn over(&mut self, own: HeaderMap) -> HeaderMap {
+        let count = self.values.len() + own.len();
+        let mut all = HeaderMap::with_capacity(count);
+
+        for (name, value) in &self.values {
+            all.append(name.clone(), value.clone());
+        }
+
+        all.extend(own);
+
+        // Nothing took the place of a default one, so they come first, in the same order.
+        self.last = (all.len() == count).then(|| {
+            let mut last = all.clone();
+
+            for value in last.values_mut().skip(self.values.len()) {
+                *value = HeaderValue::from_static("");
+            }
+
+            last
+        });
+
+        all
+    }
+
+    /// Tell if the headers of an answer are the ones of the last, in the same order.
+    fn is_last(&self, own: &HeaderMap) -> bool {
+        self.last.as_ref().is_some_and(|last| {
+            last.len() == self.values.len() + own.len()
+                && last
+                    .iter()
+                    .skip(self.values.len())
+                    .map(|(name, _)| name)
+                    .eq(own.iter().map(|(name, _)| name))
+        })
+    }
+}
 
 thread_local! {
     /// The headers of `http.helmet`, ready to copy, and the configuration they came from.
@@ -536,33 +582,39 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
         // address.
         let is_same = ready
             .as_ref()
-            .is_some_and(|(from, _)| std::ptr::eq::<HttpConfig>(&**from, &**config));
+            .is_some_and(|ready| std::ptr::eq::<HttpConfig>(&*ready.config, &**config));
 
         if !is_same {
             let mut values = HeaderMap::new();
 
             write(&mut values, &config.helmet, None, None);
-            *ready = Some((
-                config.clone(),
-                values
+            *ready = Some(Ready {
+                config: config.clone(),
+                values: values
                     .iter()
                     .map(|(name, value)| (name.clone(), value.clone()))
                     .collect(),
-            ));
+                last: None,
+            });
         }
 
-        if let Some((_, values)) = ready {
-            // The headers of the answer go over the default ones, in a map with room for all
-            // of them, which are too many to grow one step at a time.
-            let all = HeaderMap::with_capacity(values.len() + headers.len() + 2);
-            let own = std::mem::replace(headers, all);
+        let Some(ready) = ready else {
+            return;
+        };
+        let own = std::mem::take(headers);
 
-            for (name, value) in values.iter() {
-                headers.append(name.clone(), value.clone());
+        *headers = match &ready.last {
+            Some(last) if ready.is_last(&own) => {
+                let mut all = last.clone();
+
+                for (place, value) in all.values_mut().skip(ready.values.len()).zip(own.values()) {
+                    place.clone_from(value);
+                }
+
+                all
             }
-
-            headers.extend(own);
-        }
+            _ => ready.over(own),
+        };
     });
 }
 
