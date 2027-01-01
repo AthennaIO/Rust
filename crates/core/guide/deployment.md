@@ -6,6 +6,7 @@
 
 - [Introduction](#introduction)
 - [Building for Production](#building-for-production)
+    - [Optimizing the Build](#optimizing-the-build)
 - [What Goes on the Server](#what-goes-on-the-server)
 - [Environment Configuration](#environment-configuration)
 - [Running the Server](#running-the-server)
@@ -31,6 +32,21 @@ cargo build --release
 Cargo writes the program to `target/release/`, with the name of your package, as
 `target/release/app`. A release build takes longer than a development one, but it runs much
 faster, so always deploy a release build.
+
+### Optimizing the Build
+
+The compiler may also optimize your application and its dependencies together, as one program.
+Add this to your `Cargo.toml`:
+
+```toml
+[profile.release]
+lto = true
+codegen-units = 1
+```
+
+The program gets smaller and answers a request with less processor. In exchange, the release
+build takes longer. Your daily work does not change: `cargo run`, `cargo check` and
+`cargo test` do not use this profile.
 
 ## What Goes on the Server
 

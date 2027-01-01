@@ -84,7 +84,8 @@ function Table() {
         container with one core. {results.connections} connections for {results.seconds} seconds,
         after {results.warm} seconds to warm up, {results.rounds} times each, and the table has the
         median. The log of each request, the sessions and the database are off in all of them. Axum
-        is a library of routes, and it shows what the rest of Athenna costs.{' '}
+        is a library of routes, and it shows what the rest of Athenna costs. What your agent waits
+        for is the build of development, and not the one of production.{' '}
         <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
       </p>
       <div className="table" tabIndex={0}>
@@ -138,6 +139,7 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
         .toSorted((a, b) => b[route].rate - a[route].rate)
         .map(app => app.name)
     )
+  const [reads, writes] = [ahead('read'), ahead('write')]
 
   return (
     <section className="sec" id="numbers">
@@ -212,7 +214,11 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           <Card
             icon={Gauge}
             title="Requests a second, on one core"
-            text={`A route that validates a body of JSON. Ahead of Athenna: ${ahead('write')}. On the route that only reads: ${ahead('read')}.`}
+            text={
+              reads === writes
+                ? `A route that validates a body of JSON. Ahead of Athenna, here and on the route that only reads: ${writes}.`
+                : `A route that validates a body of JSON. Ahead of Athenna: ${writes}. On the route that only reads: ${reads}.`
+            }
           >
             <Bars value={app => app.write.rate} more />
           </Card>

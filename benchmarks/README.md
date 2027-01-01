@@ -33,13 +33,14 @@ stops if one gives a different answer, takes a wrong body or fails under load.
 
 For the agent, it changes a route of Athenna five times and takes the median of how long
 `cargo check` and `cargo test` take, outside of the container and with the dependencies already
-built. The first build takes much longer, and it is not in these numbers.
+built. This is the build of development, without LTO, because it is the one that you wait for all
+day. The first build takes much longer, and it is not in these numbers.
 
 ## How each one runs
 
 | Framework | In production |
 | --- | --- |
-| Athenna | Its defaults, without the limit of requests |
+| Athenna | Its defaults, without the limit of requests, built with LTO |
 | Gin | Release mode, with `Recovery` |
 | ASP.NET Core | Minimal APIs with `AddValidation()`, on Kestrel |
 | Spring Boot | Spring MVC on Tomcat, extracted and with the AOT cache |
@@ -49,7 +50,7 @@ built. The first build takes much longer, and it is not in these numbers.
 | Laravel Octane | FrankenPHP |
 | Django | Gunicorn with 3 workers of 2 threads, and a form that validates |
 | Rails | An application of `--api` on Puma, with bootsnap |
-| Axum | The crate `validator` |
+| Axum | The crate `validator`, built with LTO |
 
 - The log of each request is off in all of them.
 - Sessions, CSRF, authentication and database are off in all of them.

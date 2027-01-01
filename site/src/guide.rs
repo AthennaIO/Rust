@@ -363,7 +363,8 @@ fn measured() -> String {
     let mut text = format!(
         "\n## Measured\n\n\
          On {}, each application in a container with one core, {}. Outside of the \
-         container, after a change in a route, `cargo check` takes {} s and the tests of the route {} s, with the dependencies already built. The method: \
+         container, in development, after a change in a route, `cargo check` takes {} s and the \
+         tests of the route {} s, with the dependencies already built. The method: \
          https://github.com/AthennaIO/Rust/tree/develop/benchmarks\n\n\
          | Application | Start | Memory under load | Reads a second | Writes a second |\n\
          | --- | --- | --- | --- | --- |\n",
