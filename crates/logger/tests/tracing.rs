@@ -55,6 +55,54 @@ fn a_log_inside_a_span_has_its_fields_in_context() {
 }
 
 #[test]
+fn a_span_never_has_the_fields_of_one_that_closed() {
+    install();
+    configure(vec![("stack", support::memory("json"))]);
+
+    let long = "a".repeat(5000);
+
+    tracing::info_span!(
+        "request",
+        id = "first",
+        plan = "gold",
+        tries = 2,
+        paid = true
+    )
+    .in_scope(|| Log::info("First"));
+    tracing::info_span!("request", path = long.as_str()).in_scope(|| Log::info("Long"));
+
+    // More at the same time than what stays for the next ones.
+    let open: Vec<_> = (0..40)
+        .map(|number| tracing::info_span!(parent: None, "request", number))
+        .collect();
+
+    for span in open {
+        span.in_scope(|| Log::info("Many"));
+    }
+
+    tracing::info_span!("request").in_scope(|| Log::info("Empty"));
+    tracing::info_span!("request", id = "last").in_scope(|| Log::info("Last"));
+
+    let contexts: Vec<serde_json::Value> = support::lines()
+        .iter()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["context"].clone())
+        .collect();
+
+    assert_eq!(
+        contexts[0],
+        json!({ "id": "first", "plan": "gold", "tries": 2, "paid": true })
+    );
+    assert_eq!(contexts[1], json!({ "path": long }));
+
+    for (number, context) in contexts[2..42].iter().enumerate() {
+        assert_eq!(*context, json!({ "number": number }));
+    }
+
+    assert!(contexts[42].is_null(), "{}", contexts[42]);
+    assert_eq!(contexts[43], json!({ "id": "last" }));
+}
+
+#[test]
 fn a_field_recorded_later_is_in_context() {
     install();
     configure(vec![("stack", support::memory("json"))]);
