@@ -36,6 +36,9 @@ pub struct Statement {
     place: Option<&'static Location<'static>>,
     /// It reads from the primary even when it is a read, as the helpers of the schema do.
     primary: bool,
+    /// In a transaction, it runs in a savepoint: its failure leaves the transaction as it
+    /// was, as a value of a client that the database refuses.
+    guarded: bool,
 }
 
 impl Statement {
@@ -56,6 +59,7 @@ impl Statement {
             values,
             place: None,
             primary: false,
+            guarded: false,
         }
     }
 
@@ -80,6 +84,17 @@ impl Statement {
     /// Whether only the primary answers it.
     pub(crate) fn is_on_primary(&self) -> bool {
         self.primary
+    }
+
+    /// Run it in a savepoint of the transaction, so its failure never ends the transaction.
+    pub(crate) fn guarded(mut self) -> Self {
+        self.guarded = true;
+        self
+    }
+
+    /// Whether a transaction runs it in a savepoint.
+    pub(crate) fn is_guarded(&self) -> bool {
+        self.guarded
     }
 
     /// The text of the query.

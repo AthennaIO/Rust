@@ -16,6 +16,7 @@
 //! | [`Clean`] | Remove `null` and empty values from lists and objects |
 //! | [`Filters`] | Check a value against the conditions of a request |
 //! | [`PaginatedResponse`] | A page of a list, with its numbers and links |
+//! | [`CursorPaginatedResponse`] | A page of a list that starts after a cursor |
 //! | [`List`] | `unique`, `random`, `group_by` and other methods for any list |
 //! | [`sleep()`] | Wait for some time: `sleep(5.seconds()).await` |
 //! | [`Timeout`] | Stop waiting for something that takes too long |
@@ -153,7 +154,10 @@ pub use is::{Is, MaybeEmpty, MaybeNull};
 pub use json::{Json, ObjectBuilder};
 pub use list::List;
 pub use number::{Coordinate, Number};
-pub use pagination::{PaginatedResponse, PaginationLinks, PaginationMeta, PaginationOptions};
+pub use pagination::{
+    CursorPaginatedResponse, CursorPaginationLinks, CursorPaginationMeta, PaginatedResponse,
+    PaginationLinks, PaginationMeta, PaginationOptions,
+};
 pub use parser::{ConnectionObject, HtmlElement, Parser};
 pub use path::{Path, PathDirs};
 pub use retry::{Retrier, Retry, RetryBuilder};
@@ -176,10 +180,11 @@ pub mod prelude {
     pub use std::time::Duration;
 
     pub use crate::{
-        Clean, Color, CommandOutput, ConnectionObject, Coordinate, Direction, Enum, Error,
-        Exception, Exec, File, FilterOptions, Filters, Folder, HtmlElement, Is, Json, Number,
-        ObjectBuilder, OrderBy, PaginatedResponse, PaginationOptions, Parser, Path, PathDirs,
-        Result, Retry, Secret, Str, Timeout, Ulid, Url, Uuid, Value, Where, WhereOperator, json,
+        Clean, Color, CommandOutput, ConnectionObject, Coordinate, CursorPaginatedResponse,
+        Direction, Enum, Error, Exception, Exec, File, FilterOptions, Filters, Folder, HtmlElement,
+        Is, Json, Number, ObjectBuilder, OrderBy, PaginatedResponse, PaginationOptions, Parser,
+        Path, PathDirs, Result, Retry, Secret, Str, Timeout, Ulid, Url, Uuid, Value, Where,
+        WhereOperator, json,
     };
     // To read and write the streams of a file.
     pub use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

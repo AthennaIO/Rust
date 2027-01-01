@@ -45,8 +45,8 @@ pub use listen::QueryExecuted;
 pub use lock::InLock;
 pub use provider::DatabaseProvider;
 pub use query::{
-    Column, Condition, Create, CreateMany, FullText, Operand, Ordered, QueryBuilder, RawExpr,
-    Relevance, Selected, Update, col, exists, full_text, raw,
+    Column, Condition, Create, CreateMany, CursorPaginate, FullText, Operand, Ordered, Paginate,
+    QueryBuilder, RawExpr, Relevance, Selected, Update, col, exists, full_text, raw,
 };
 pub use raw::{Raw, RawSql};
 pub use record::Record;

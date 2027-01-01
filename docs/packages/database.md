@@ -41,7 +41,8 @@
 
 - The faker exists only in test builds.
 - `save` compares only the changed columns, without a copy of the whole row.
-- Count and page of `paginate`, and relations at the same level, run together outside a transaction.
+- Count and page of `paginate` and `cursor_paginate`, and relations at the same level, run together outside a transaction; `.without_total()` counts nothing. A limit above `database.max_limit` (10,000) is the maximum, unless `.trusted()`.
+- `chunk_by_id` and `lazy_by_id` read a table of any size in groups, each after the last key of the one before, with one group in memory.
 - A relation loads with one query and one array of keys (`= ANY($1)`), without repeated keys, and a `limit` in `with` applies to each parent.
 - Each runtime of Tokio has its own pool, and each replica too. The SQL of a query is copied for the log only when something reads it.
 - The savepoint around each statement exists only in the transaction of a test, where it costs about twice the time of a plain insert.
@@ -49,7 +50,7 @@
 ## To decide in the plan
 
 - A list of models is a `Vec`.
-- `FilterOptions`, `Filters` and `PaginatedResponse` already exist in `common`. `.paginate()` returns a `PaginatedResponse`, whose pages start at 0.
+- `FilterOptions`, `Filters` and `PaginatedResponse` already exist in `common`. `.paginate()` returns a `PaginatedResponse`, whose pages start at 0, and `.cursor_paginate()` a `CursorPaginatedResponse` (decided on 2027-01-01, with JSON in snake_case).
 
 - Dates come from `jiff` (approved on 2026-12-31). Its `ToSpan` stays out of the prelude, so `1.hours()` of `common` keeps working.
 - `with("a.b", closure)` must not ignore the closure. Write the right behavior in the plan.

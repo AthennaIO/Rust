@@ -70,6 +70,9 @@ connection `postgres` reads these variables:
 | `DB_DEBUG` | `true` logs each query with its time. See [Listening for Query Events](#listening-for-query-events) |
 | `DB_POOLER` | `true` when the server is behind PgBouncer. See [Behind PgBouncer](#behind-pgbouncer) |
 
+`DB_MAX_LIMIT` is the most rows of a page of `paginate()` and `cursor_paginate()`, 10,000 when
+it is not set, since the limit of a page often comes from a client.
+
 Return the section from a `#[config]` function to create your own connections. Each one
 starts with its driver, and its options come after it:
 
@@ -83,6 +86,7 @@ fn database() -> DatabaseConfig {
             ("postgres", ConnectionConfig::postgres().pool(1, 20)),
             ("reports", ConnectionConfig::postgres().url(env("REPORTS_DB_URL", String::new()))),
         ]),
+        ..DatabaseConfig::default()
     }
 }
 

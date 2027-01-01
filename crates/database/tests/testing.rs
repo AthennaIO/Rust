@@ -511,3 +511,49 @@ async fn a_named_lock_first_in_a_test_opens_the_transaction_of_the_test_before_i
 
     assert!(before);
 }
+
+#[tokio::test]
+async fn the_pages_of_a_test_count_and_read_in_its_transaction() {
+    use athenna_common::stream::TryStreamExt;
+
+    harness();
+
+    let table = table().await;
+
+    for email in ["ana@example.com", "lima@example.com", "rui@example.com"] {
+        insert(&table, email).execute().await.unwrap();
+    }
+
+    let page = Database::table(&table)
+        .order_by("id")
+        .paginate(0, 2)
+        .await
+        .unwrap();
+
+    assert_eq!(page.data.len(), 2);
+    assert_eq!(page.meta.total_items, Some(3));
+
+    let cursor = Database::table(&table)
+        .order_by("id")
+        .cursor_paginate(2)
+        .await
+        .unwrap();
+    let next = Database::table(&table)
+        .order_by("id")
+        .cursor_paginate(2)
+        .cursor(cursor.meta.next_cursor)
+        .await
+        .unwrap();
+
+    assert_eq!(next.data[0]["email"], "rui@example.com");
+    assert_eq!(next.meta.total_items, Some(3));
+
+    let emails: Vec<Record> = Database::table(&table)
+        .lazy_by_id_desc(2, "id")
+        .try_collect()
+        .await
+        .unwrap();
+
+    assert_eq!(emails[0]["email"], "rui@example.com");
+    assert_eq!(emails.len(), 3);
+}

@@ -1,15 +1,17 @@
 # Pagination
 
-> **TL;DR** `PaginatedResponse` answers one page of a list, with its numbers and links.
-> `FilterOptions` reads what the client asked for: the page, a search, the fields and the
-> conditions.
+> **TL;DR** `PaginatedResponse` answers one page of a list, with its numbers and links, and
+> `CursorPaginatedResponse` one page that starts after a cursor. `FilterOptions` reads what the
+> client asked for: the page, a search, the fields and the conditions.
 
 - [Introduction](#introduction)
 - [Paginating a List](#paginating-a-list)
     - [Pagination Options](#pagination-options)
     - [The Numbers of a Page](#the-numbers-of-a-page)
     - [The Links of a Page](#the-links-of-a-page)
+    - [Lists Without a Total](#lists-without-a-total)
     - [Changing the Items](#changing-the-items)
+- [Paginating With a Cursor](#paginating-with-a-cursor)
 - [Filters](#filters)
     - [Filter Options](#filter-options)
     - [Conditions](#conditions)
@@ -36,9 +38,12 @@ use athenna::prelude::*;
 let options = PaginationOptions { page: 0, limit: 2, resource_url: "/users".to_string() };
 let page = PaginatedResponse::new(vec!["Ana", "Bia"], 5, &options);
 
-assert_eq!(page.meta.total_pages, 3);
+assert_eq!(page.meta.total_pages, Some(3));
 assert_eq!(page.links.next, "/users?page=1&limit=2");
 ```
+
+The query builder of the [database](../../database/guide/database.md) returns these pages
+already, with `paginate()` and `cursor_paginate()`.
 
 ## Paginating a List
 
@@ -50,11 +55,12 @@ this:
 ```json
 {
   "meta": {
-    "itemCount": 2,
-    "totalItems": 5,
-    "totalPages": 3,
-    "currentPage": 0,
-    "itemsPerPage": 2
+    "item_count": 2,
+    "total_items": 5,
+    "total_pages": 3,
+    "current_page": 0,
+    "items_per_page": 2,
+    "has_next_page": true
   },
   "links": {
     "first": "/users?limit=2",
@@ -72,7 +78,7 @@ this:
 | --- | --- | --- |
 | `page` | The page, starting at 0 | `0` |
 | `limit` | How many items each page has. A limit of 0 is the same as 1 | `10` |
-| `resource_url` | The address of the list, used in the links. It is `resourceUrl` in JSON | `/` |
+| `resource_url` | The address of the list, used in the links | `/` |
 
 The pages start at 0, so the first page is `page=0`. You may give only the fields you need:
 
@@ -82,7 +88,7 @@ let options = PaginationOptions { page: 1, ..PaginationOptions::default() };
 let page = PaginatedResponse::new(vec![11], 11, &options);
 
 assert_eq!(page.meta.items_per_page, 10);
-assert_eq!(page.links.last, "/?page=1&limit=10");
+assert_eq!(page.links.last.as_deref(), Some("/?page=1&limit=10"));
 ```
 
 ### The Numbers of a Page
@@ -92,10 +98,11 @@ The numbers are in `meta`, a `PaginationMeta`:
 | Field | What it has |
 | --- | --- |
 | `item_count` | How many items this page has |
-| `total_items` | How many items the whole list has |
-| `total_pages` | How many pages there are |
+| `total_items` | How many items the whole list has, or `None` without a total |
+| `total_pages` | How many pages there are, or `None` without a total |
 | `current_page` | The page, starting at 0 |
 | `items_per_page` | How many items each page has |
+| `has_next_page` | Whether a page with items comes after this one |
 
 `PaginationMeta` and `PaginationLinks` are not in the prelude. When you need their names,
 they are in `athenna::common`:
@@ -109,7 +116,7 @@ let page = PaginatedResponse::new(vec!["Lima"], 5, &options);
 
 let PaginationMeta { item_count, total_items, total_pages, current_page, .. } = page.meta;
 
-assert_eq!((item_count, total_items, total_pages, current_page), (1, 5, 3, 2));
+assert_eq!((item_count, total_items, total_pages, current_page), (1, Some(5), Some(3), 2));
 ```
 
 ### The Links of a Page
@@ -122,7 +129,7 @@ its query:
 | `first` | The first page. It has only the `limit` |
 | `previous` | The page before this one, or this one when it is the first |
 | `next` | The page after this one, or this one when it is the last |
-| `last` | The last page with items |
+| `last` | The last page with items, or `None` without a total |
 
 When the address already has a query, the links keep it:
 
@@ -138,7 +145,25 @@ let page = PaginatedResponse::new(vec!["Lima"], 5, &options);
 assert_eq!(page.links.first, "https://example.com/users?active=true&limit=2");
 assert_eq!(page.links.previous, "https://example.com/users?active=true&page=1&limit=2");
 assert_eq!(page.links.next, "https://example.com/users?active=true&page=2&limit=2");
-assert_eq!(page.links.last, "https://example.com/users?active=true&page=2&limit=2");
+assert_eq!(page.links.last.as_deref(), Some("https://example.com/users?active=true&page=2&limit=2"));
+```
+
+### Lists Without a Total
+
+Counting a big table takes time, and some lists only need to know whether more items come.
+`PaginatedResponse::without_total()` receives the items and whether a page comes after them,
+as when your code read one item more than the page. The totals and the `last` link are `None`,
+`null` in JSON:
+
+```rust
+# use athenna::prelude::*;
+let options = PaginationOptions { page: 1, limit: 2, resource_url: "/users".to_string() };
+let page = PaginatedResponse::without_total(vec!["Lima", "Rui"], true, &options);
+
+assert_eq!(page.meta.total_items, None);
+assert!(page.meta.has_next_page);
+assert_eq!(page.links.next, "/users?page=2&limit=2");
+assert_eq!(page.links.last, None);
 ```
 
 ### Changing the Items
@@ -152,8 +177,60 @@ let page = PaginatedResponse::new(vec![1, 2], 2, &PaginationOptions::default());
 let page = page.map(|id| format!("user {id}"));
 
 assert_eq!(page.data, ["user 1", "user 2"]);
-assert_eq!(page.meta.total_items, 2);
+assert_eq!(page.meta.total_items, Some(2));
 ```
+
+## Paginating With a Cursor
+
+A page of a `PaginatedResponse` skips the items of the pages before it, so a deep page of a
+big table is slow, and an item added while the client reads the list moves the others to the
+next page. A cursor says where the page starts instead: after the last item of the page
+before it. `CursorPaginatedResponse::new()` receives the items, the size of the list when it
+was counted, and the cursors of the pages before and after it. Only the `limit` and the
+`resource_url` of the options count:
+
+```rust
+# use athenna::prelude::*;
+let options = PaginationOptions { limit: 2, resource_url: "/posts".to_string(), ..PaginationOptions::default() };
+let page = CursorPaginatedResponse::new(vec!["a", "b"], Some(5), None, Some("eyJpZCI6Mn0".to_string()), &options);
+
+assert_eq!(page.links.next.as_deref(), Some("/posts?cursor=eyJpZCI6Mn0&limit=2"));
+assert_eq!(page.links.previous, None);
+```
+
+It looks like this in JSON:
+
+```json
+{
+  "meta": {
+    "item_count": 2,
+    "total_items": 5,
+    "items_per_page": 2,
+    "next_cursor": "eyJpZCI6Mn0",
+    "previous_cursor": null
+  },
+  "links": {
+    "first": "/posts?limit=2",
+    "previous": null,
+    "next": "/posts?cursor=eyJpZCI6Mn0&limit=2"
+  },
+  "data": ["a", "b"]
+}
+```
+
+| Field | What it has |
+| --- | --- |
+| `meta.item_count` | How many items this page has |
+| `meta.total_items` | How many items the whole list has, or `None` without a total |
+| `meta.items_per_page` | How many items each page has |
+| `meta.next_cursor` | The cursor of the page after this one, or `None` when it is the last |
+| `meta.previous_cursor` | The cursor of the page before this one, or `None` when it is the first |
+| `links.first` | The first page. It has only the `limit` |
+| `links.previous` | The page before this one, or `None` when it is the first |
+| `links.next` | The page after this one, or `None` when it is the last |
+
+`CursorPaginationMeta` and `CursorPaginationLinks` are in `athenna::common`, and `map()`
+changes the items as on a `PaginatedResponse`.
 
 ## Filters
 

@@ -4,6 +4,7 @@ mod aggregate;
 mod compile;
 mod condition;
 mod name;
+mod paginate;
 mod write;
 
 use std::fmt;
@@ -15,6 +16,7 @@ use serde::de::DeserializeOwned;
 pub use condition::{
     Column, Condition, FullText, Operand, RawExpr, Relevance, Selected, col, exists, full_text, raw,
 };
+pub use paginate::{CursorPaginate, Paginate};
 pub use write::{Create, CreateMany, Update};
 
 use crate::raw::Target;
@@ -56,6 +58,8 @@ pub struct QueryBuilder {
     error: Option<DatabaseError>,
     /// What the last `search()` left, for an `unaccent()` right after it.
     searched: Option<Searched>,
+    /// Its statement runs in a savepoint of a transaction, as a page of a cursor of a client.
+    guarded: bool,
 }
 
 /// What `search()` did to the conditions.
@@ -275,6 +279,7 @@ impl QueryBuilder {
             primary: false,
             error: None,
             searched: None,
+            guarded: false,
         }
     }
 
@@ -1380,6 +1385,11 @@ impl QueryBuilder {
         let statement = Statement::new(sql.text, sql.values).at(self.place);
         let statement = if self.primary {
             statement.on_primary()
+        } else {
+            statement
+        };
+        let statement = if self.guarded {
+            statement.guarded()
         } else {
             statement
         };

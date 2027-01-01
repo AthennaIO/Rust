@@ -594,6 +594,12 @@ impl Connection {
         Ok(None)
     }
 
+    /// Whether the statements of the task go to the pool, each one on any connection: no
+    /// transaction of the task, nor the one of a test. Two of them may run at the same time.
+    pub(crate) fn on_pool(&self) -> bool {
+        transaction::current(&self.name).is_none() && !self.test.root && !self.test.refused
+    }
+
     /// Whether a replica answers the statement: a read, outside a transaction, and not
     /// after a write of the same request when the reads are sticky.
     fn reads_from_replica(&self, statement: &Statement) -> bool {

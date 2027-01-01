@@ -45,6 +45,12 @@ pub struct DatabaseConfig {
     /// The connections, by name.
     #[default(default_connections())]
     pub connections: BTreeMap<String, ConnectionConfig>,
+
+    /// The most rows of a page of `paginate()` and `cursor_paginate()`, from `DB_MAX_LIMIT`:
+    /// a larger limit, as one that a client sent, is this one. `.trusted()` lifts it for a
+    /// limit that the code chose.
+    #[env("DB_MAX_LIMIT", default = 10000)]
+    pub max_limit: u64,
 }
 
 impl Default for DatabaseConfig {

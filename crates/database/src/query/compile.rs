@@ -903,9 +903,44 @@ pub(crate) fn condition(sql: &mut Sql, cond: &Cond) -> Result<(), DatabaseError>
             sql.unaccent = outer;
             written?;
         }
+        Cond::Rows { left, op, right } => {
+            row(sql, left)?;
+            sql.push(operator(*op));
+            row(sql, right)?;
+        }
     }
 
     Ok(())
+}
+
+/// A list of operands in parentheses, as `(created_at, id)`.
+fn row(sql: &mut Sql, exprs: &[Expr]) -> Result<(), DatabaseError> {
+    sql.push("(");
+
+    for (index, expr) in exprs.iter().enumerate() {
+        if index > 0 {
+            sql.push(", ");
+        }
+
+        operand(sql, expr)?;
+    }
+
+    sql.push(")");
+    Ok(())
+}
+
+/// The SQL of an operator, with its spaces.
+fn operator(op: Op) -> &'static str {
+    match op {
+        Op::Eq => " = ",
+        Op::Ne => " <> ",
+        Op::Lt => " < ",
+        Op::Le => " <= ",
+        Op::Gt => " > ",
+        Op::Ge => " >= ",
+        Op::Like => " LIKE ",
+        Op::ILike => " ILIKE ",
+    }
 }
 
 fn compare(sql: &mut Sql, left: &Expr, op: Op, right: &Expr) -> Result<(), DatabaseError> {
@@ -965,16 +1000,7 @@ fn compare(sql: &mut Sql, left: &Expr, op: Op, right: &Expr) -> Result<(), Datab
         }
     }
 
-    sql.push(match op {
-        Op::Eq => " = ",
-        Op::Ne => " <> ",
-        Op::Lt => " < ",
-        Op::Le => " <= ",
-        Op::Gt => " > ",
-        Op::Ge => " >= ",
-        Op::Like => " LIKE ",
-        Op::ILike => " ILIKE ",
-    });
+    sql.push(operator(op));
 
     operand(sql, right)
 }

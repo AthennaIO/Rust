@@ -88,6 +88,11 @@ impl Record {
         self.0.insert(column.into(), value.into());
     }
 
+    /// Take a column out of the row, as the private columns of a page.
+    pub(crate) fn remove(&mut self, column: &str) -> Option<Value> {
+        self.0.shift_remove(column)
+    }
+
     /// The value of a column converted to the type asked, as `String` or `Option<i64>`.
     ///
     /// # Errors

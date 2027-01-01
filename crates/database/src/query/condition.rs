@@ -373,6 +373,12 @@ pub(crate) enum Cond {
     FullText(Box<FullText>),
     /// A pattern that compares without accents, `unaccent(a) ILIKE unaccent(?)`.
     Unaccent(Box<Cond>),
+    /// Rows that compare in order, as `(created_at, id) > (?, ?)` of the cursor of a page.
+    Rows {
+        left: Vec<Expr>,
+        op: Op,
+        right: Vec<Expr>,
+    },
 }
 
 /// An operator of a comparison.

@@ -281,6 +281,20 @@ impl Scope {
             };
         }
 
+        // Alone in a savepoint, as in a test: its failure leaves the transaction as it was.
+        if statement.is_guarded() {
+            let result = self
+                .alone(Work::Fetch(statement))
+                .await
+                .map(|done| match done {
+                    Done::Rows(rows) => rows,
+                    Done::Changed(_) => Vec::new(),
+                });
+
+            self.watch(&result);
+            return result;
+        }
+
         let mut slot = self.slot.lock().await;
         let session = ready(&mut slot).await?;
         let result = session.fetch(statement).await;
