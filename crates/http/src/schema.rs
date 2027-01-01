@@ -243,6 +243,13 @@ pub enum Part {
 }
 
 impl RequestParts {
+    /// Whether the `RouteSchema` of the route validated a part, and may have changed it.
+    pub(crate) fn has_validated(&self, part: Part) -> bool {
+        self.validated
+            .get()
+            .is_some_and(|validated| validated.get(part).is_some())
+    }
+
     /// One part of the request, as JSON: the validated one, once the `RouteSchema` of the
     /// route read it.
     #[doc(hidden)]
@@ -260,7 +267,7 @@ impl RequestParts {
             Part::Params => &self.params,
             Part::Query => &self.query,
             Part::Body => &self.body,
-            Part::Headers => &self.headers,
+            Part::Headers => self.headers.json(),
         }
     }
 }

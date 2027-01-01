@@ -173,6 +173,11 @@ where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
+    // Most requests have no body, as a `GET`.
+    if body.is_end_stream() {
+        return Ok(Bytes::new());
+    }
+
     let mut frames = frames(body, headers, limit, body_timeout)?;
     let mut read = BytesMut::new();
 

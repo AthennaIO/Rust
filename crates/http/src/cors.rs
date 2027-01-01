@@ -9,7 +9,7 @@ use http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS, ACCESS_CONTROL_MAX_AGE,
     ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, VARY,
 };
-use http::{HeaderMap, HeaderName, HeaderValue, Method};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use regex::Regex;
 
 use crate::config::{HttpConfig, HttpCors};
@@ -19,14 +19,14 @@ use crate::dispatch::matches_pattern;
 #[derive(Debug, Clone)]
 pub(crate) struct CorsRequest {
     origin: Option<String>,
-    path: String,
+    uri: Uri,
     /// The method and the headers that a preflight asks for.
     preflight: Option<(String, Option<String>)>,
 }
 
 impl CorsRequest {
     /// Read the `Origin` of a request, and whether it is a preflight.
-    pub(crate) fn read(method: &Method, path: &str, headers: &HeaderMap) -> Self {
+    pub(crate) fn read(method: &Method, uri: &Uri, headers: &HeaderMap) -> Self {
         let text = |name: HeaderName| {
             headers
                 .get(name)
@@ -41,14 +41,14 @@ impl CorsRequest {
 
         Self {
             origin,
-            path: path.to_string(),
+            uri: uri.clone(),
             preflight,
         }
     }
 
     /// Tell if the request is a preflight that CORS answers by itself, before the routes.
     pub(crate) fn is_preflight(&self) -> bool {
-        self.preflight.is_some() && rules().is_some_and(|rules| rules.covers(&self.path))
+        self.preflight.is_some() && rules().is_some_and(|rules| rules.covers(self.uri.path()))
     }
 
     /// Write the headers of CORS on an answer. A header that the answer already has stays.
@@ -57,7 +57,7 @@ impl CorsRequest {
             return;
         };
 
-        if !rules.covers(&self.path) {
+        if !rules.covers(self.uri.path()) {
             return;
         }
 

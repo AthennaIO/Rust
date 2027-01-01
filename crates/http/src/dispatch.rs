@@ -2,6 +2,7 @@
 //! the answer and its terminators.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::error::Error;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -34,8 +35,8 @@ use crate::handler::Endpoint;
 use crate::helmet::{self, Helmet};
 use crate::middleware::{AnyInterceptor, AnyMiddleware, AnyTerminator};
 use crate::rate_limit::{self, RateLimit};
-use crate::request::{Request, RequestParts, not_found};
-use crate::response::{Guarded, HttpBody, Response, headers_to_json};
+use crate::request::{Headers, Request, RequestParts, not_found};
+use crate::response::{Guarded, HttpBody, Response};
 use crate::router::{self, Limits, Matched, Table, path::Miss};
 use crate::schema::Untyped;
 use crate::session::Session;
@@ -120,15 +121,15 @@ where
         head.uri.authority().map(http::uri::Authority::as_str),
         connection,
     );
-    let cors = CorsRequest::read(&head.method, head.uri.path(), &head.headers);
+    let cors = CorsRequest::read(&head.method, &head.uri, &head.headers);
     let span = tracing::info_span!(
         "request",
-        id = %origin.id,
-        method = %head.method,
-        path = %head.uri.path(),
+        id = origin.id.as_str(),
+        method = head.method.as_str(),
+        path = head.uri.path(),
         route = tracing::field::Empty,
     );
-    let id = origin.id.clone();
+    let id = http::HeaderValue::from_str(&origin.id).ok();
     let prepared = prepare(head, body, connection, origin, cors.is_preflight(), &span)
         .instrument(span.clone())
         .await;
@@ -160,7 +161,7 @@ where
         response
     });
 
-    finish(response.headers_mut(), &id, &cors);
+    finish(response.headers_mut(), id, &cors);
     response
 }
 
@@ -194,18 +195,37 @@ fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) 
 
 /// Write what every answer has, an error too: the headers of CORS and the id of the
 /// request.
-fn finish(headers: &mut HeaderMap, id: &str, cors: &CorsRequest) {
+fn finish(headers: &mut HeaderMap, id: Option<http::HeaderValue>, cors: &CorsRequest) {
     cors.write(headers);
 
-    let request_id = Config::get::<HttpConfig>().request_id.clone();
+    let config = Config::get::<HttpConfig>();
 
-    if request_id.echo
-        && let Ok(name) = http::HeaderName::from_bytes(request_id.header.as_bytes())
-        && !headers.contains_key(&name)
-        && let Ok(value) = http::HeaderValue::from_str(id)
+    if config.request_id.echo
+        && let Some(id) = id
+        && let Some(name) = id_header(&config.request_id.header)
     {
-        headers.insert(name, value);
+        headers.entry(name).or_insert(id);
     }
+}
+
+thread_local! {
+    /// The last `http.request_id.header` and its name, so no answer reads the text again.
+    static ID_HEADER: RefCell<(String, Option<http::HeaderName>)> =
+        const { RefCell::new((String::new(), None)) };
+}
+
+/// The name of the header with the id of a request.
+fn id_header(text: &str) -> Option<http::HeaderName> {
+    ID_HEADER.with_borrow_mut(|kept| {
+        if kept.0 != text {
+            *kept = (
+                text.to_string(),
+                http::HeaderName::from_bytes(text.as_bytes()).ok(),
+            );
+        }
+
+        kept.1.clone()
+    })
 }
 
 /// Find the route and read the body.
@@ -226,22 +246,14 @@ where
         .extensions
         .get::<crate::testing::SessionSeed>()
         .map(|seed| seed.0.clone());
-    let (max_param_length, body_limit, upload_limit, body_timeout, form) = {
+    let (max_param_length, body_limit, upload_limit, body_timeout) = {
         let config = Config::get::<HttpConfig>();
-        let uploads = &config.uploads;
-        let form = uploads.enabled.then(|| FormLimits {
-            fields_bytes: config.body_limit,
-            max_files: uploads.max_files,
-            max_fields: uploads.max_fields,
-            folder: uploads.dir.clone(),
-        });
 
         (
             config.max_param_length,
             config.body_limit,
-            uploads.limit,
+            config.uploads.limit,
             config.body_timeout,
-            form,
         )
     };
     let only_head = head.method == Method::HEAD;
@@ -249,7 +261,10 @@ where
     let session = Session::seeded(seed);
     #[cfg(not(feature = "testing"))]
     let session = Session::default();
+    let referer = head.headers.get(http::header::REFERER).cloned();
+    let protocol = if origin.secure { "https" } else { "http" };
     let mut parts = RequestParts {
+        origin: format!("{protocol}://{}", origin.host).into(),
         id: origin.id,
         method: head.method.clone(),
         uri: head.uri.clone(),
@@ -259,7 +274,7 @@ where
         client: origin.client,
         remote: connection.remote,
         local: connection.local,
-        headers: headers_to_json(&head.headers),
+        headers: Headers::new(head.headers),
         params: Value::Object(serde_json::Map::new()),
         query: fields(head.uri.query().unwrap_or_default().as_bytes()),
         body: Value::Object(serde_json::Map::new()),
@@ -332,11 +347,8 @@ where
         next: Next::default(),
     };
 
-    ctx.response.use_request(
-        ctx.session.clone(),
-        ctx.request.origin(),
-        ctx.request.header("referer").map(ToString::to_string),
-    );
+    ctx.response
+        .use_request(ctx.session.clone(), ctx.request.origin(), referer);
 
     // The limit of `http.rate_limit`, or the ones of the route that need no closure,
     // count the request before its body is read, so a client past them costs nothing more.
@@ -376,7 +388,8 @@ where
         // The method reads the body in pieces, as it arrives.
         Lookup::Found { index, limits, .. } if limits.stream => {
             let limit = limits.upload.unwrap_or(upload_limit);
-            let stage = match body::frames(body, &head.headers, limit, body_timeout) {
+            let headers = &ctx.request.parts.headers.map;
+            let stage = match body::frames(body, headers, limit, body_timeout) {
                 Ok(frames) => {
                     if let Some(parts) = parts_mut(&mut ctx) {
                         parts.streamed = Arc::new(Streamed::new(frames));
@@ -390,21 +403,17 @@ where
             (Some(index), stage)
         }
         Lookup::Found { index, limits, .. } => {
-            let form = form.as_ref().filter(|_| is_multipart(&head.headers));
-            let read = match form {
+            let headers = &ctx.request.parts.headers.map;
+            let read = match form_limits(headers, limits.body.unwrap_or(body_limit)) {
                 Some(form) => {
                     let limit = limits.upload.unwrap_or(upload_limit);
-                    let form = FormLimits {
-                        fields_bytes: limits.body.unwrap_or(body_limit),
-                        ..form.clone()
-                    };
 
-                    read_form(body, &head.headers, limit, body_timeout, &form).await
+                    read_form(body, headers, limit, body_timeout, &form).await
                 }
                 None => {
                     let limit = limits.body.unwrap_or(body_limit);
 
-                    read_body(body, &head.headers, limit, body_timeout).await
+                    read_body(body, headers, limit, body_timeout).await
                 }
             };
             let stage = match read {
@@ -431,6 +440,23 @@ where
         stage,
         only_head,
     }
+}
+
+/// The limits of a form with files, when the request has one and `http.uploads` is on.
+fn form_limits(headers: &HeaderMap, fields_bytes: usize) -> Option<FormLimits> {
+    if !is_multipart(headers) {
+        return None;
+    }
+
+    let config = Config::get::<HttpConfig>();
+    let uploads = &config.uploads;
+
+    uploads.enabled.then(|| FormLimits {
+        fields_bytes,
+        max_files: uploads.max_files,
+        max_fields: uploads.max_fields,
+        folder: uploads.dir.clone(),
+    })
 }
 
 /// Count the request with the limit of `http.rate_limit`, or with the limits of its
@@ -1001,7 +1027,7 @@ fn log(ctx: &Context) {
         duration: ctx.response.response_time().as_secs_f64() * 1000.0,
         params: parts.params.clone(),
         queries: parts.query.clone(),
-        headers: parts.headers.clone(),
+        headers: parts.headers.json().clone(),
         body: parts.body.clone(),
         response_headers: ctx.response.headers(),
         response_body: ctx.response.body(),

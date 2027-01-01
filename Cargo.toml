@@ -156,7 +156,7 @@ unicode-width = "0.2"
 # lists of inquirer have none.
 inquire = { version = "0.9", default-features = false, features = ["crossterm", "editor"] }
 url = "2"
-uuid = { version = "1", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "fast-rng", "serde"] }
 
 # Argon2 without optimization takes about a second per password, in tests and in
 # `cargo run`. A project does the same in its own `Cargo.toml`, as the guide says.

@@ -268,6 +268,54 @@ pub fn version() -> u64 {
     VERSION.load(Ordering::Acquire)
 }
 
+/// The sections that a thread already read, and the [`version`] they are of.
+struct Known {
+    version: u64,
+    sections: Vec<(TypeId, Typed)>,
+}
+
+thread_local! {
+    /// A request reads its sections many times, so each thread keeps its own copy: it takes
+    /// no lock and searches no map while nothing changes.
+    static KNOWN: RefCell<Known> = const {
+        RefCell::new(Known { version: 0, sections: Vec::new() })
+    };
+}
+
+impl Known {
+    /// A section of the store, if it was already built.
+    fn find(id: TypeId) -> Option<Typed> {
+        let stored = || read().get(&id).map(|entry| Arc::clone(&entry.typed));
+
+        KNOWN
+            .try_with(|known| {
+                // It is taken only when dropping an old section reads another one.
+                let Ok(mut known) = known.try_borrow_mut() else {
+                    return stored();
+                };
+                // Before the store is read: a change after it is another number, so what is
+                // kept here is never older than its number says.
+                let version = version();
+
+                if known.version != version {
+                    known.sections.clear();
+                    known.version = version;
+                }
+
+                if let Some((_, typed)) = known.sections.iter().find(|(each, _)| *each == id) {
+                    return Some(Arc::clone(typed));
+                }
+
+                let typed = stored()?;
+
+                known.sections.push((id, Arc::clone(&typed)));
+
+                Some(typed)
+            })
+            .unwrap_or_else(|_| stored())
+    }
+}
+
 /// The registration that builds a type: a `#[config]` function before the struct.
 fn registration(id: TypeId) -> Option<&'static Registration> {
     let mut found = SECTIONS.iter().filter(|section| (section.type_id)() == id);
@@ -352,9 +400,8 @@ impl Config {
     /// ```
     pub fn get<T: ConfigSection>() -> Section<T> {
         let id = TypeId::of::<T>();
-        let found = read().get(&id).map(|entry| Arc::clone(&entry.typed));
 
-        if let Some(Ok(value)) = found.map(|typed| typed.downcast::<T>()) {
+        if let Some(Ok(value)) = Known::find(id).map(|typed| typed.downcast::<T>()) {
             return Section(value);
         }
 

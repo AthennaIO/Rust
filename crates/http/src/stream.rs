@@ -53,7 +53,7 @@ pub(crate) type Reporter = Arc<dyn Fn(Exception) -> BoxFuture<'static, ()> + Sen
 /// What a stream needs when the server begins to send it.
 pub(crate) struct Start {
     report: Reporter,
-    origin: String,
+    origin: Arc<str>,
     span: tracing::Span,
 }
 

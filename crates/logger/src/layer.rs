@@ -49,14 +49,29 @@ pub(crate) fn is_inside_logger() -> bool {
     INSIDE.get()
 }
 
-/// The fields of a span, kept in the span by the layer.
-struct SpanFields(Map<String, Value>);
-
-/// Collects the fields of a span or an event as JSON.
+/// Collects the fields of a span or an event as JSON. A list and not a map, because each
+/// request has a span, and only a log inside it needs the map. The layer keeps it in the
+/// span.
 #[derive(Default)]
-struct Fields(Map<String, Value>);
+struct Fields(Vec<(&'static str, Value)>);
 
 impl Fields {
+    /// The fields as an object. The last value of a repeated name stays.
+    fn into_map(self) -> Map<String, Value> {
+        self.0
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value))
+            .collect()
+    }
+
+    fn add_to(&self, map: &mut Map<String, Value>) {
+        map.extend(
+            self.0
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), value.clone())),
+        );
+    }
+
     fn insert(&mut self, field: &Field, value: Value) {
         let name = match field.name() {
             "message" => "msg",
@@ -66,7 +81,7 @@ impl Fields {
             name => name,
         };
 
-        self.0.insert(name.to_string(), value);
+        self.0.push((name, value));
     }
 }
 
@@ -167,7 +182,7 @@ where
         attributes.record(&mut fields);
 
         if let Some(span) = context.span(id) {
-            span.extensions_mut().insert(SpanFields(fields.0));
+            span.extensions_mut().insert(fields);
         }
     }
 
@@ -177,13 +192,14 @@ where
         };
         let mut fields = Fields::default();
 
+        // Before the span is locked: the `Debug` of a value may write a log.
         values.record(&mut fields);
 
         let mut extensions = span.extensions_mut();
 
-        match extensions.get_mut::<SpanFields>() {
+        match extensions.get_mut::<Fields>() {
             Some(kept) => kept.0.extend(fields.0),
-            None => extensions.insert(SpanFields(fields.0)),
+            None => extensions.insert(fields),
         }
     }
 
@@ -202,8 +218,8 @@ where
 
         if let Some(scope) = context.event_scope(event) {
             for span in scope.from_root() {
-                if let Some(kept) = span.extensions().get::<SpanFields>() {
-                    around.extend(kept.0.clone());
+                if let Some(kept) = span.extensions().get::<Fields>() {
+                    kept.add_to(&mut around);
                 }
             }
         }
@@ -215,7 +231,14 @@ where
         let level = Level::of_tracing(*metadata.level());
 
         crate::logger::write_event(level, |hider| {
-            Message::of_event(level, fields.0, metadata.target(), location, around, hider)
+            Message::of_event(
+                level,
+                fields.into_map(),
+                metadata.target(),
+                location,
+                around,
+                hider,
+            )
         });
     }
 }
@@ -236,8 +259,8 @@ pub(crate) fn current_context() -> Map<String, Value> {
         };
 
         for span in span.scope().from_root() {
-            if let Some(kept) = span.extensions().get::<SpanFields>() {
-                context.extend(kept.0.clone());
+            if let Some(kept) = span.extensions().get::<Fields>() {
+                kept.add_to(&mut context);
             }
         }
     });

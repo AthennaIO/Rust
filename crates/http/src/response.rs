@@ -78,9 +78,9 @@ struct State {
     /// The session of the request, whose token of CSRF the views receive.
     session: Option<Session>,
     /// The protocol and the host of the request, as `https://example.com`.
-    origin: Option<String>,
+    origin: Option<Arc<str>>,
     /// The `Referer` of the request, for `redirect_back()`.
-    referer: Option<String>,
+    referer: Option<HeaderValue>,
 }
 
 pub(crate) enum Body {
@@ -788,7 +788,12 @@ impl Response {
 
     /// Give the answer what it needs of its request: the session, for the views, and the
     /// origin and the `Referer`, for `redirect_back()`.
-    pub(crate) fn use_request(&self, session: Session, origin: String, referer: Option<String>) {
+    pub(crate) fn use_request(
+        &self,
+        session: Session,
+        origin: Arc<str>,
+        referer: Option<HeaderValue>,
+    ) {
         let mut state = self.lock();
 
         state.session = Some(session);
@@ -804,7 +809,10 @@ impl Response {
 
             (
                 state.origin.clone(),
-                state.referer.clone(),
+                state
+                    .referer
+                    .as_ref()
+                    .map(|url| String::from_utf8_lossy(url.as_bytes()).into_owned()),
                 state.session.clone(),
             )
         };

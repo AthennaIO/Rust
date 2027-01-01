@@ -7,13 +7,14 @@ use std::sync::{Arc, OnceLock};
 
 use athenna_common::{Exception, Json, Result, Value};
 use bytes::Bytes;
-use http::{Method, Uri, Version};
+use http::{HeaderMap, Method, Uri, Version};
 use serde::de::DeserializeOwned;
 
 use crate::body::{BodyStream, Streamed};
 use crate::exceptions::{NotFoundException, UnprocessableEntityException};
 use crate::filters::{FiltersParser, RequestFiltersOptions};
 use crate::rate_limit::RateLimit;
+use crate::response::headers_to_json;
 use crate::schema::{Part, RouteSchema, Untyped, Validated};
 use crate::session::Session;
 use crate::upload::{UploadedFile, Uploads};
@@ -28,12 +29,14 @@ pub struct RequestParts {
     /// The host and the port, from the `Host` header, or the address of the server.
     pub(crate) host: String,
     pub(crate) secure: bool,
+    /// The protocol and the host, as `https://example.com`.
+    pub(crate) origin: Arc<str>,
     /// The address of the client, after the trusted proxies.
     pub(crate) client: Option<IpAddr>,
     /// The address of the connection.
     pub(crate) remote: Option<SocketAddr>,
     pub(crate) local: Option<SocketAddr>,
-    pub(crate) headers: Value,
+    pub(crate) headers: Headers,
     pub(crate) params: Value,
     pub(crate) query: Value,
     pub(crate) body: Value,
@@ -55,6 +58,41 @@ pub struct RequestParts {
     pub(crate) write_only: OnceLock<fn() -> Vec<String>>,
 }
 
+/// The headers of a request. Most requests read one or two of them, so the JSON with all
+/// is only made for who asks for it.
+#[derive(Clone)]
+pub(crate) struct Headers {
+    pub(crate) map: HeaderMap,
+    json: OnceLock<Value>,
+}
+
+impl Headers {
+    pub(crate) fn new(map: HeaderMap) -> Self {
+        Self {
+            map,
+            json: OnceLock::new(),
+        }
+    }
+
+    /// All the headers as JSON, by their names in lower case.
+    pub(crate) fn json(&self) -> &Value {
+        self.json.get_or_init(|| headers_to_json(&self.map))
+    }
+
+    /// The value of a header that came once, with only the characters that need no change.
+    /// The JSON has the others.
+    fn one(&self, name: &str) -> Option<&str> {
+        let mut values = self.map.get_all(name).iter();
+        let first = values.next()?;
+
+        if values.next().is_some() || name.eq_ignore_ascii_case("set-cookie") {
+            return None;
+        }
+
+        first.to_str().ok()
+    }
+}
+
 impl RequestParts {
     /// A copy, without what the `RouteSchema` validated. The files stay until the last
     /// copy drops.
@@ -66,6 +104,7 @@ impl RequestParts {
             version: self.version,
             host: self.host.clone(),
             secure: self.secure,
+            origin: Arc::clone(&self.origin),
             client: self.client,
             remote: self.remote,
             local: self.local,
@@ -332,8 +371,8 @@ impl<S: RouteSchema> Request<S> {
     }
 
     /// The protocol and the host of the request, as `https://example.com`.
-    pub(crate) fn origin(&self) -> String {
-        format!("{}://{}", self.protocol(), self.parts.host)
+    pub(crate) fn origin(&self) -> Arc<str> {
+        Arc::clone(&self.parts.origin)
     }
 
     /// The protocol of the request: `http` or `https`.
@@ -662,6 +701,12 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn header(&self, name: &str) -> Option<&str> {
+        if !self.parts.has_validated(Part::Headers)
+            && let Some(value) = self.parts.headers.one(name)
+        {
+            return Some(value);
+        }
+
         self.parts
             .part(Part::Headers)
             .get(name.to_ascii_lowercase())

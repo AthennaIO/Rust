@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use athenna_config::{App, Config};
 use http::HeaderMap;
@@ -87,9 +87,22 @@ struct Proxies {
     networks: Vec<Network>,
 }
 
+static NONE: LazyLock<Arc<Proxies>> = LazyLock::new(|| {
+    Arc::new(Proxies {
+        source: Vec::new(),
+        any: false,
+        networks: Vec::new(),
+    })
+});
+
 static PROXIES: Mutex<Option<Arc<Proxies>>> = Mutex::new(None);
 
 fn proxies(list: &[String]) -> Arc<Proxies> {
+    // Most applications have none, and a request of them takes no lock.
+    if list.is_empty() {
+        return Arc::clone(&NONE);
+    }
+
     let mut cached = PROXIES.lock().unwrap_or_else(PoisonError::into_inner);
 
     if let Some(proxies) = &*cached
@@ -142,8 +155,9 @@ pub(crate) fn resolve(
     };
     let forwarded: Vec<String> = headers
         .keys()
-        .map(|name| name.as_str().to_string())
-        .filter(|name| name.starts_with("x-forwarded-") && !allowed.contains(name))
+        .map(http::HeaderName::as_str)
+        .filter(|name| name.starts_with("x-forwarded-") && !allowed.iter().any(|each| each == name))
+        .map(ToString::to_string)
         .collect();
 
     for name in forwarded {
@@ -289,27 +303,25 @@ thread_local! {
 /// `local`, `development` and `test`, only the hosts of `http.trusted_hosts` are answered,
 /// or, without it, the host of `APP_URL` and its subdomains.
 pub(crate) fn host_allowed(host: &str) -> bool {
-    let (environment, url) = {
-        let app = Config::get::<App>();
-
-        (app.environment.clone(), app.url.clone())
-    };
+    let app = Config::get::<App>();
+    let environment = &app.environment;
 
     if environment.is_local() || environment.is_development() || environment.is_test() {
         return true;
     }
 
-    let list = Config::get::<HttpConfig>().trusted_hosts.clone();
+    let config = Config::get::<HttpConfig>();
+    let list = &config.trusted_hosts;
     let host = strip_port(host).trim_end_matches('.').to_ascii_lowercase();
 
     if list.is_empty() {
         return OWN.with_borrow_mut(|own| {
-            if own.0 != url {
-                let host = url::Url::parse(&url)
+            if own.0 != app.url {
+                let host = url::Url::parse(&app.url)
                     .ok()
                     .and_then(|url| url.host_str().map(str::to_ascii_lowercase));
 
-                *own = (url, host);
+                *own = (app.url.clone(), host);
             }
 
             own.1.as_deref().is_some_and(|own| {
