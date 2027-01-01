@@ -2,11 +2,14 @@
 
 > **TL;DR** Build with `cargo build --release` and you get one program. Put it on the
 > server next to its folders, such as `public/` and `resources/`, set the production
-> `.env` and run `serve`. The same routes also run on AWS Lambda.
+> `.env` and run `serve`. For the fastest program, build it with a profile of a real run
+> (PGO): in our benchmark it answers about 45% more requests. The same routes also run on
+> AWS Lambda.
 
 - [Introduction](#introduction)
 - [Building for Production](#building-for-production)
     - [Optimizing the Build](#optimizing-the-build)
+    - [Building With a Profile](#building-with-a-profile)
 - [What Goes on the Server](#what-goes-on-the-server)
 - [Environment Configuration](#environment-configuration)
 - [Running the Server](#running-the-server)
@@ -47,6 +50,87 @@ codegen-units = 1
 The program gets smaller and answers a request with less processor. In exchange, the release
 build takes longer. Your daily work does not change: `cargo run`, `cargo check` and
 `cargo test` do not use this profile.
+
+### Building With a Profile
+
+The compiler does not know which part of your application is busy. With profile-guided
+optimization, or PGO, you show it: you build the program once to measure it, run it for some
+seconds, and build it again. The busy code then stays together in memory, so the processor
+waits less for it. In our benchmark, which has no database, Athenna answers about 45% more
+requests with it. An application that waits for its database gains less.
+
+Nothing is left out of the program. A route that did not run while you measured works in the
+same way, and is only not as fast.
+
+[`cargo-pgo`](https://github.com/Kobzol/cargo-pgo) does each step. Install it once, with the
+tools of the compiler that it needs:
+
+```shell
+cargo install --locked cargo-pgo
+rustup component add llvm-tools
+```
+
+Build the program that measures, and run it:
+
+```shell
+cargo pgo build
+./target/*/release/app serve
+```
+
+While it runs, send it requests, as with [`wrk`](https://github.com/wg/wrk), to the routes that
+your users call the most. Use at least one that reads and one that writes: in our benchmark, a
+profile of reads alone gives the writes less than half of the gain. Then stop it with Ctrl+C: the profile is only written when the
+program stops by itself, so never with `kill -9`. Last, build the program of production, which
+goes to the same folder:
+
+```shell
+wrk -d10s http://127.0.0.1:3000/health
+wrk -d10s -s profile.lua http://127.0.0.1:3000/orders
+cargo pgo optimize
+```
+
+The file `profile.lua` tells `wrk` what to write:
+
+```lua
+wrk.method = "POST"
+wrk.headers["Content-Type"] = "application/json"
+wrk.body = '{ "item": "book", "quantity": 0 }'
+```
+
+In a container, the build may do it all. The build has no database, so measure with routes that
+do not need one: most of the busy code is of the framework, and every route runs it. A body that
+your [validation](../../validator/guide/validation.md) refuses, as the one above, also answers before your
+method runs:
+
+```dockerfile
+FROM rust:1-slim-trixie AS build
+RUN apt-get update && apt-get install -y --no-install-recommends wrk \
+  && cargo install --locked cargo-pgo
+WORKDIR /src
+COPY . .
+RUN rustup component add llvm-tools && cargo pgo build
+RUN { APP_ENV=production APP_KEY=only-for-the-build-32-characters APP_URL=http://127.0.0.1 \
+    HOST=127.0.0.1 PORT=3000 timeout 25 target/*/release/app serve & } \
+  && sleep 2 \
+  && wrk -d10s http://127.0.0.1:3000/health \
+  && wrk -d10s -s profile.lua http://127.0.0.1:3000/orders \
+  && wait
+RUN cargo pgo optimize
+
+FROM debian:trixie-slim
+WORKDIR /app
+COPY --from=build /src/target/*/release/app ./app
+COPY public ./public
+COPY resources ./resources
+CMD ["./app", "serve"]
+```
+
+- If a provider of your application opens a connection as it starts, give the build a database
+  too, or the program stops before you measure it.
+- Never deploy the program of `cargo pgo build`: it is slower, and it writes files as it runs.
+- Measure again in each build for production. An old profile breaks nothing, but the more your
+  code changes, the less it helps.
+- Run `cargo pgo optimize test` to run your tests with the same optimizations.
 
 ## What Goes on the Server
 

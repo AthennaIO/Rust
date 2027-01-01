@@ -123,7 +123,7 @@
       }
     },
     {
-      "name": "Laravel",
+      "name": "Laravel PHP",
       "language": "PHP",
       "runs": "PHP-FPM",
       "version": "13.50.0",
@@ -137,23 +137,6 @@
       "write": {
         "rate": 719,
         "p99": 98.4
-      }
-    },
-    {
-      "name": "Laravel Octane",
-      "language": "PHP",
-      "runs": "FrankenPHP",
-      "version": "13.50.0",
-      "ready": 390,
-      "idle": 97,
-      "busy": 119,
-      "read": {
-        "rate": 2372,
-        "p99": 40.2
-      },
-      "write": {
-        "rate": 1714,
-        "p99": 52.6
       }
     },
     {

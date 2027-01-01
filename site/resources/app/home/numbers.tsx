@@ -151,8 +151,10 @@ function Table() {
         one that reads and one that validates a body of JSON, in the mode of production, in a
         container with one core. {results.connections} connections for {results.seconds} seconds,
         after {results.warm} seconds to warm up, {results.rounds} times each, and the table has the
-        median. The log of each request, the sessions and the database are off in all of them. Axum
-        is a library of routes, and it shows what the rest of Athenna costs. What your agent waits
+        median. The log of each request, the sessions and the database are off in all of them. The
+        ones in Rust and in Go are built with a profile of a short run, as{' '}
+        <a href="/docs/deployment#building-with-a-profile">our guide teaches</a>: .NET and Java do
+        the same by themselves while they run. Axum is a library of routes, and it shows what the rest of Athenna costs. What your agent waits
         for is the build of development, and not the one of production.{' '}
         <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
       </p>

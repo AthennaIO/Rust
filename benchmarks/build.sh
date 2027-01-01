@@ -14,9 +14,7 @@ build() {
 
 build tools "$PWD/tools"
 build athenna -f "$PWD/athenna/Dockerfile" "$PWD/.."
-build laravel-fpm --target fpm "$PWD/apps/laravel"
-build laravel-octane --target octane "$PWD/apps/laravel"
 
-for app in gin aspnet spring fastify adonis django rails axum laravel-rust; do
+for app in gin aspnet spring fastify adonis django rails axum laravel laravel-rust; do
   build "$app" "$PWD/apps/$app"
 done

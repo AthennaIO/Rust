@@ -370,7 +370,9 @@ fn measured() -> String {
          a request id with its span for the logs, validation with the error of each field, limits \
          of time and size, and panics that become an answer 500. Off in every \
          application: the log of each request, sessions, login and database. Off in Athenna: the \
-         limit of requests, which would refuse the load.\n\n\
+         limit of requests, which would refuse the load. The applications in Rust and in Go are \
+         built with a profile of a short run (PGO), as /docs/deployment teaches: .NET and Java do \
+         it while they run.\n\n\
          | Application | Start | Memory under load | Reads a second | Writes a second |\n\
          | --- | --- | --- | --- | --- |\n",
         results["machine"].as_str().unwrap_or_default(),

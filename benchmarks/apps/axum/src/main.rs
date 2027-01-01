@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::signal::unix::{SignalKind, signal};
 use validator::Validate;
 
 #[derive(Deserialize, Validate)]
@@ -42,5 +43,10 @@ async fn main() {
         .route("/orders/{id}/items", post(add_item));
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
 
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            signal(SignalKind::terminate()).unwrap().recv().await;
+        })
+        .await
+        .unwrap();
 }

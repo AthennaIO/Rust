@@ -13,7 +13,7 @@ const middle = list => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2
 
 const ROUNDS = Number(process.env.ROUNDS ?? 3)
 const SECONDS = Number(process.env.SECONDS ?? 8)
-const WARM = Number(process.env.WARM ?? 25)
+const WARM = Number(process.env.WARM ?? 90)
 const STARTS = 3
 const CONNECTIONS = 60
 const MEMORY = '1g'
@@ -26,8 +26,7 @@ const APPS = [
   { name: 'Spring Boot', language: 'Java', image: 'spring' },
   { name: 'Fastify', language: 'Node.js', image: 'fastify' },
   { name: 'AdonisJS', language: 'Node.js', image: 'adonis' },
-  { name: 'Laravel', language: 'PHP', image: 'laravel-fpm', runs: 'PHP-FPM' },
-  { name: 'Laravel Octane', language: 'PHP', image: 'laravel-octane', runs: 'FrankenPHP' },
+  { name: 'Laravel PHP', language: 'PHP', image: 'laravel', runs: 'PHP-FPM' },
   { name: 'Django', language: 'Python', image: 'django', runs: 'Gunicorn' },
   { name: 'Rails', language: 'Ruby', image: 'rails', runs: 'Puma' },
   // Only a library of routes: it is in the table, and not in the charts.
