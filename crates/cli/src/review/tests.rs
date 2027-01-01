@@ -130,8 +130,8 @@ fn page() -> Value {
 
 #[test]
 fn reads_only_the_comments_that_are_open() {
-    let threads = pull::from_threads(&page());
-    let others = pull::from_page(&page());
+    let threads = pull::from_threads(&page(), false);
+    let others = pull::from_page(&page(), false);
 
     assert_eq!(
         threads,
@@ -152,6 +152,11 @@ fn reads_only_the_comments_that_are_open() {
             .collect::<Vec<_>>(),
         ["lima", "ghost"]
     );
+    assert_eq!(
+        pull::from_threads(&page(), true)[0].text,
+        "Solved.\n\nana answered: Why?"
+    );
+    assert_eq!(pull::from_page(&page(), true)[0].text, "Ready for review.");
     assert!(pull::clean(&"é".repeat(5_000)).ends_with("(the rest was cut)"));
 }
 
@@ -206,7 +211,7 @@ fn only_what_the_last_reviewer_confirms_stays() {
 
 #[test]
 fn a_comment_without_an_answer_is_not_forgotten() {
-    let comments = pull::from_page(&page());
+    let comments = pull::from_page(&page(), false);
     let answer = json!({ "answers": [{
         "id": 0, "verdict": "ask", "file": "", "line": 0, "why": "w", "todo": "How much?",
     }] });
@@ -322,7 +327,7 @@ async fn a_reviewer_that_fails_is_not_a_clean_review() {
     let change = Change::read(folder.path(), None).unwrap();
     let mut review = Review::new(&change, &Err("there is none".to_string()));
 
-    review.receive("data", Err(error), folder.path(), &[]);
+    review.receive("data", "data", Err(error), folder.path(), &[]);
 
     let text = review.text();
 

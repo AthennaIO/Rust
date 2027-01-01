@@ -18,6 +18,7 @@ athenna guide http/routing#named-routes # only one section
 athenna guide --search "lock"           # the sections that have a word
 athenna agents           # the rules and the skills for coding agents; run it after an update
 athenna review           # reviews the change and the comments of its pull request, with your agent
+athenna review --post    # writes the findings in the pull request, after you choose them
 athenna inspect GET /orders/:id  # reads one route from the door to the answer, with your agent
 ```
 

@@ -216,6 +216,23 @@ fn find_base(root: &Path, base: Option<&str>) -> Result<(String, String)> {
     Ok(("the last commit".to_string(), "HEAD".to_string()))
 }
 
+/// The lines of now that a difference shows, which are the ones that GitHub takes a comment in.
+pub(super) fn shown_lines(text: &str) -> Vec<usize> {
+    let mut lines = Vec::new();
+    let mut number = 0;
+
+    for line in text.lines() {
+        if let Some(start) = line.strip_prefix("@@ ").and_then(first_line) {
+            number = start;
+        } else if line.starts_with([' ', '+']) {
+            lines.push(number);
+            number += 1;
+        }
+    }
+
+    lines
+}
+
 /// One part for each file of a difference.
 fn split(text: &str) -> Vec<Part> {
     let mut parts: Vec<Part> = Vec::new();

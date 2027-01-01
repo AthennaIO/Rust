@@ -9,6 +9,7 @@ mod change;
 mod finding;
 mod focus;
 mod inspect;
+mod post;
 mod pull;
 mod report;
 mod reviewer;
@@ -66,14 +67,23 @@ pub struct ReviewCommand {
     json: bool,
 
     /// Show the texts for the reviewers, to use with another agent. It costs nothing.
+    #[opt(name = "prompt")]
+    shows_prompt: bool,
+
+    /// Write the findings in the pull request, as comments. It shows them and asks first.
     #[opt]
-    prompt: bool,
+    post: bool,
 }
 
 impl Command for ReviewCommand {
     async fn handle(&mut self) -> Result<()> {
         let root = Project::find(&std::env::current_dir()?)?.root;
         let pull = pull::read(&root, self.pr);
+
+        if self.post {
+            post::check(&root, &pull)?;
+        }
+
         let change = self.change(&root, pull.as_ref().ok())?;
         let mut review = Review::new(&change, &pull);
         let has_comments = pull.as_ref().is_ok_and(|pull| !pull.comments.is_empty());
@@ -115,7 +125,7 @@ impl Command for ReviewCommand {
                 .push(format!("Only this was reviewed: {only}"));
         }
 
-        if self.prompt {
+        if self.shows_prompt {
             for ask in asks {
                 println!("===== {} =====\n{}", ask.name, ask.prompt);
             }
@@ -136,7 +146,14 @@ impl Command for ReviewCommand {
 
         run(&reviewer, asks, &context, comments, &mut review).await;
         review.add_secrets(&change);
-        review.show(self.json)
+        review.show(self.json)?;
+
+        match &pull {
+            Ok(pull) if self.post => {
+                post::run(&self.prompt, &reviewer, &review, &context, pull).await
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -238,12 +255,18 @@ async fn run(
     for ask in asks {
         let reviewer = reviewer.clone();
 
-        running.spawn(async move { (ask.name, reviewer.ask(&ask.prompt, &ask.schema).await) });
+        running.spawn(async move {
+            let answer = reviewer.ask(&ask.prompt, &ask.schema).await;
+
+            (ask.name, ask.group, answer)
+        });
     }
 
     while let Some(done) = running.join_next().await {
         match done {
-            Ok((name, answer)) => review.receive(name, answer, context.root, comments),
+            Ok((name, group, answer)) => {
+                review.receive(name, group, answer, context.root, comments);
+            }
             Err(error) => review.failed.push(format!("a reviewer stopped: {error}")),
         }
     }
@@ -281,6 +304,7 @@ impl Review {
     fn receive(
         &mut self,
         name: &str,
+        group: &str,
         answer: Result<Answer, String>,
         root: &Path,
         comments: &[Comment],
@@ -296,7 +320,11 @@ impl Review {
             } else {
                 let (found, lost) = finding::read(root, &answer.value)?;
 
-                self.findings.extend(found);
+                self.findings
+                    .extend(found.into_iter().map(|finding| Finding {
+                        subject: group.to_string(),
+                        ..finding
+                    }));
                 self.without_line += lost;
             }
 
@@ -316,6 +344,7 @@ impl Review {
                 line: *line,
                 code: String::new(),
                 level: Level::Important,
+                subject: "security".to_string(),
                 problem: "This looks like a real key or password in the code.".to_string(),
                 effect: "Whoever reads the repository, now or later, can use it. Git keeps it \
                          even after the line is deleted."

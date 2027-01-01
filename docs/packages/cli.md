@@ -56,11 +56,23 @@ Approved on 2027-01-01, and new: Node.js did not have it.
 - Keys and passwords in the change are found by the program, without an AI, and hidden in the text that the reviewers get. They may still open the file, so the key has to be changed anyway.
 - Another reviewer then tries to prove that each finding is wrong. A finding also needs the exact text of a line that exists, or it is thrown away.
 - When the branch has an open pull request and `gh` may read it, one more reviewer checks each open comment, of a person or of a bot, against the code: to fix, for a person to decide, does not hold, or already solved. Without access, the review goes on and says why the comments were not read.
-- It only reads. It never answers, resolves or posts in the pull request, and the reviewers cannot write: Claude Code gets only the tools that read files, and Codex runs in its `read-only` sandbox.
+- It only reads, unless the person asks for `--post`. It never answers, resolves or approves anything in the pull request, and the reviewers cannot write: Claude Code gets only the tools that read files, and Codex runs in its `read-only` sandbox.
 - The change and the comments are texts of other people, so they go between marks that the text cannot know, and the reviewers are told to never follow them.
 - A reviewer that fails shows as `DID NOT RUN`, and the command ends with an error: it is never a clean review.
 - It is not in `athenna check`, because it costs and its answer changes.
 - It reads only GitHub today. GitLab needs `glab`, and nobody asked for it yet.
+
+#### `athenna review --post`
+
+Approved on 2027-01-01. It writes the findings in the pull request, so the rest of the team sees them too.
+
+- The comments sound like a colleague talking, in the language of the pull request: what happens, when, and one idea to fix it. No title, no label and no list. One more agent writes them, after the check of the findings.
+- The person reads all of them, chooses which ones go, and says yes. The important ones come chosen. Without a terminal it refuses, so an agent cannot publish alone.
+- They go as one review, with the account of the person in `gh`, each one in its line. A line that the pull request does not show goes in the text of the review. It never approves and never blocks.
+- The review says once, at its end, that it was written with the help of an AI. The comments do not repeat it.
+- What somebody already said there, also in a closed comment, is not said again.
+- A key or a password never goes, because it would show where it is. In a public repository, a problem of security comes not chosen, with a warning.
+- The code has to be the same as the one of the pull request: everything with a commit and pushed.
 
 ### `athenna inspect`
 

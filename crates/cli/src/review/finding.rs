@@ -21,6 +21,9 @@ pub(super) struct Finding {
     /// The text of the line, which proves that the reviewer read it.
     pub(super) code: String,
     pub(super) level: Level,
+    /// The one of the reviewer that found it, as `--only` calls it.
+    #[serde(default)]
+    pub(super) subject: String,
     pub(super) problem: String,
     pub(super) effect: String,
     pub(super) fix: String,

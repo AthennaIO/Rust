@@ -14,6 +14,7 @@ use crate::agents::skill;
 const RULES: &str = include_str!("../../review/rules.md");
 const COMMENTS: &str = include_str!("../../review/comments.md");
 const ROUTE: &str = include_str!("../../review/route.md");
+const WRITE: &str = include_str!("../../review/write.md");
 const INSPECT: &str = include_str!("../../review/inspect.md");
 const VERIFY: &str = include_str!("../../review/verify.md");
 /// How much of the `AGENTS.md` of the project a reviewer gets.
@@ -213,6 +214,45 @@ pub(super) fn verify_prompt(findings: &[Finding], context: &Context) -> String {
         block("findings", &json!(list).to_string()),
         context.text()
     )
+}
+
+pub(super) fn write_prompt(findings: &[Finding], pull: &Pull, context: &Context) -> String {
+    let list: Vec<Value> = findings
+        .iter()
+        .enumerate()
+        .map(|(id, finding)| json!({ "id": id, "finding": finding }))
+        .collect();
+    let said: Vec<Value> = pull
+        .comments
+        .iter()
+        .chain(&pull.closed)
+        .map(|comment| {
+            json!({ "author": comment.author, "file": comment.file, "line": comment.line, "text": comment.text })
+        })
+        .collect();
+
+    format!(
+        "{WRITE}{}{}{}",
+        block("findings", &json!(list).to_string()),
+        block("comments of the pull request", &json!(said).to_string()),
+        context.text()
+    )
+}
+
+pub(super) fn write_schema() -> Value {
+    let comments = object(json!({
+        "id": { "type": "integer" },
+        "text": { "type": "string" },
+        "already_said": { "type": "boolean" },
+        "is_security": { "type": "boolean" },
+        "has_secret": { "type": "boolean" },
+    }));
+
+    object(json!({
+        "opening": { "type": "string" },
+        "note": { "type": "string" },
+        "comments": { "type": "array", "items": comments },
+    }))
 }
 
 pub(super) fn route_prompt(name: &str) -> String {

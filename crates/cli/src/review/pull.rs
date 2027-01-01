@@ -1,10 +1,15 @@
-//! The open pull request of the branch and its comments, read with `gh`. It only reads.
+//! The open pull request of the branch and its comments, with `gh`. Only `Pull::write()`
+//! sends something.
 
+use std::collections::HashSet;
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use athenna_common::prelude::*;
 use serde_json::Value;
+
+use super::change;
 
 /// How much of one comment the reviewer gets.
 const BODY: usize = 4_000;
@@ -24,7 +29,11 @@ pub(super) struct Pull {
     pub(super) base: String,
     /// The last commit that GitHub has.
     pub(super) head: String,
+    pub(super) is_open: bool,
     pub(super) comments: Vec<Comment>,
+    /// The ones marked as resolved, and the ones of who opened it. Nobody has to check them
+    /// again, but they were said.
+    pub(super) closed: Vec<Comment>,
 }
 
 /// A comment that is still open, with the answers that it received.
@@ -50,7 +59,7 @@ pub(super) fn read(root: &Path, number: Option<u64>) -> Result<Pull, String> {
     arguments.extend(text.as_deref());
     arguments.extend(["--json", fields]);
 
-    let view = gh(root, &arguments)?;
+    let view = gh(root, &arguments, None)?;
     let field = |name: &str| view[name].as_str().unwrap_or_default().to_string();
 
     if number.is_none() && field("state") != "OPEN" {
@@ -64,26 +73,122 @@ pub(super) fn read(root: &Path, number: Option<u64>) -> Result<Pull, String> {
         body: clean(&field("body")),
         base: field("baseRefName"),
         head: field("headRefOid"),
+        is_open: field("state") == "OPEN",
         comments: Vec::new(),
+        closed: Vec::new(),
     };
 
-    pull.comments = comments(root, &pull)?;
+    (pull.comments, pull.closed) = comments(root, &pull)?;
     Ok(pull)
 }
 
-fn comments(root: &Path, pull: &Pull) -> Result<Vec<Comment>, String> {
-    // https://github.com/owner/repo/pull/7
-    let parts: Vec<&str> = pull.url.split('/').collect();
-    let [_, _, host, owner, repo, ..] = parts[..] else {
-        return Err(format!("the address `{}` is not of GitHub", pull.url));
-    };
+impl Pull {
+    /// The server, the owner and the name, from `https://github.com/owner/repo/pull/7`.
+    fn place(&self) -> Result<[&str; 3], String> {
+        let parts: Vec<&str> = self.url.split('/').collect();
+
+        match parts[..] {
+            [_, _, host, owner, repo, ..] => Ok([host, owner, repo]),
+            _ => Err(format!("the address `{}` is not of GitHub", self.url)),
+        }
+    }
+
+    fn api(&self, root: &Path, path: &str, input: Option<&Value>) -> Result<Value, String> {
+        let [host, ..] = self.place()?;
+        let mut arguments = vec!["api", "--hostname", host, path];
+
+        if input.is_some() {
+            arguments.extend(["--method", "POST", "--input", "-"]);
+        }
+
+        gh(root, &arguments, input)
+    }
+
+    /// Whether anybody can read it. When GitHub does not say, it is the careful answer.
+    pub(super) fn is_public(&self, root: &Path) -> bool {
+        let answer = self
+            .place()
+            .and_then(|[_, owner, repo]| self.api(root, &format!("repos/{owner}/{repo}"), None));
+
+        !answer.is_ok_and(|repository| repository["private"] == true)
+    }
+
+    /// The name of the person in GitHub.
+    pub(super) fn reader(&self, root: &Path) -> Result<String, String> {
+        let user = self.api(root, "user", None)?;
+
+        user["login"]
+            .as_str()
+            .map(ToString::to_string)
+            .ok_or_else(|| "GitHub did not say who you are".to_string())
+    }
+
+    /// The lines that take a comment: the ones that changed, and the few around them.
+    pub(super) fn lines(&self, root: &Path) -> Result<HashSet<(String, usize)>, String> {
+        let [_, owner, repo] = self.place()?;
+        let number = self.number;
+        let prefix = change::git(root, &["rev-parse", "--show-prefix"])
+            .map_err(|error| error.to_string())?;
+        let mut lines = HashSet::new();
+
+        // GitHub gives at most 3,000 files.
+        for page in 1..=30 {
+            let path =
+                format!("repos/{owner}/{repo}/pulls/{number}/files?per_page=100&page={page}");
+            let answer = self.api(root, &path, None)?;
+            let files = answer.as_array().ok_or("GitHub did not give the files")?;
+
+            for file in files {
+                let name = file["filename"].as_str().unwrap_or_default();
+                let patch = file["patch"].as_str().unwrap_or_default();
+
+                // The project may be a folder of the repository.
+                if let Some(name) = name.strip_prefix(prefix.trim()) {
+                    let shown = change::shown_lines(patch);
+
+                    lines.extend(shown.into_iter().map(|line| (name.to_string(), line)));
+                }
+            }
+
+            if files.len() < 100 {
+                break;
+            }
+        }
+
+        Ok(lines)
+    }
+
+    /// Send one review with its comments, and return its address. GitHub takes all or nothing.
+    pub(super) fn write(&self, root: &Path, review: &Value) -> Result<String, String> {
+        let [_, owner, repo] = self.place()?;
+        let prefix = change::git(root, &["rev-parse", "--show-prefix"])
+            .map_err(|error| error.to_string())?;
+        let mut review = review.clone();
+
+        for comment in review["comments"].as_array_mut().into_iter().flatten() {
+            let path = comment["path"].as_str().unwrap_or_default();
+
+            comment["path"] = format!("{}{path}", prefix.trim()).into();
+        }
+
+        let path = format!("repos/{owner}/{repo}/pulls/{}/reviews", self.number);
+        let answer = self.api(root, &path, Some(&review))?;
+
+        Ok(answer["html_url"].as_str().unwrap_or(&self.url).to_string())
+    }
+}
+
+/// The comments that are open, and the closed ones.
+fn comments(root: &Path, pull: &Pull) -> Result<(Vec<Comment>, Vec<Comment>), String> {
+    let [host, owner, repo] = pull.place()?;
     let variables = [
         format!("owner={owner}"),
         format!("repo={repo}"),
         format!("query={QUERY}"),
     ];
     let number = format!("number={}", pull.number);
-    let mut found = Vec::new();
+    let mut open = Vec::new();
+    let mut closed = Vec::new();
     let mut after: Option<String> = None;
 
     loop {
@@ -97,31 +202,33 @@ fn comments(root: &Path, pull: &Pull) -> Result<Vec<Comment>, String> {
             arguments.extend(["-f", after]);
         }
 
-        let answer = gh(root, &arguments)?;
+        let answer = gh(root, &arguments, None)?;
         let data = &answer["data"]["repository"]["pullRequest"];
 
         // The comments without a line come whole in each page of the ones with a line.
-        found.extend(from_threads(data));
+        open.extend(from_threads(data, false));
+        closed.extend(from_threads(data, true));
 
         let page = &data["reviewThreads"]["pageInfo"];
 
         match page["endCursor"].as_str() {
             Some(cursor) if page["hasNextPage"] == true => after = Some(format!("after={cursor}")),
             _ => {
-                found.extend(from_page(data));
+                open.extend(from_page(data, false));
+                closed.extend(from_page(data, true));
 
-                return Ok(found);
+                return Ok((open, closed));
             }
         }
     }
 }
 
-/// The comments on a line that nobody marked as resolved.
-pub(super) fn from_threads(data: &Value) -> Vec<Comment> {
+/// The comments on a line: the ones that somebody marked as resolved, or the others.
+pub(super) fn from_threads(data: &Value, is_resolved: bool) -> Vec<Comment> {
     let threads = list(&data["reviewThreads"]);
 
     threads
-        .filter(|thread| thread["isResolved"] != true)
+        .filter(|thread| (thread["isResolved"] == true) == is_resolved)
         .filter_map(|thread| {
             let mut answers = list(&thread["comments"]);
             let first = answers.next()?;
@@ -147,13 +254,16 @@ pub(super) fn from_threads(data: &Value) -> Vec<Comment> {
         .collect()
 }
 
-/// The comments about the whole pull request, and the text of each review.
-pub(super) fn from_page(data: &Value) -> Vec<Comment> {
+/// The comments about the whole pull request, and the text of each review: the ones of who
+/// opened it, or of the others.
+pub(super) fn from_page(data: &Value, is_author: bool) -> Vec<Comment> {
     let author = &data["author"]["login"];
 
     list(&data["reviews"])
         .chain(list(&data["comments"]))
-        .filter(|comment| comment["isMinimized"] != true && comment["author"]["login"] != *author)
+        .filter(|comment| {
+            comment["isMinimized"] != true && (comment["author"]["login"] == *author) == is_author
+        })
         .map(Comment::new)
         .filter(|comment| !comment.text.is_empty())
         .collect()
@@ -244,13 +354,26 @@ pub(super) fn clean(text: &str) -> String {
     }
 }
 
-fn gh(root: &Path, arguments: &[&str]) -> Result<Value, String> {
-    let output = Command::new("gh")
+fn gh(root: &Path, arguments: &[&str], input: Option<&Value>) -> Result<Value, String> {
+    let mut child = Command::new("gh")
         .args(arguments)
         .env("GH_PROMPT_DISABLED", "1")
         .current_dir(root)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|_| "the program `gh` of GitHub is not installed".to_string())?;
+
+    if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
+        stdin
+            .write_all(input.to_string().as_bytes())
+            .map_err(|error| error.to_string())?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
 
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
