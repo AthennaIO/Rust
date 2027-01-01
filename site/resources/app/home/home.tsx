@@ -12,29 +12,57 @@ import { Agents } from './agents'
 import { Brands } from './brands'
 import { Examples } from './examples'
 import { Numbers, type NumbersProps } from './numbers'
-import { Api, Clock, Graph, Library, Serverless, Terminal, Tools, Worker } from './scenes'
+import {
+  Api,
+  Bot as BotScene,
+  Clock,
+  Consumer,
+  Desktop,
+  Globe,
+  Graph,
+  Library,
+  Loop,
+  Realtime,
+  Rpc,
+  Serverless,
+  Terminal,
+  Tools,
+  Worker
+} from './scenes'
 
 export type HomeProps = NumbersProps
 
 const KINDS = [
   [Api, 'APIs and sites', 'JSON, templates or React, with sessions and OpenAPI.', 'Ready'],
+  [Clock, 'Scheduled tasks', 'Work that runs at its time, declared in the code.', 'Coming next'],
+  [Worker, 'Workers', 'Jobs from a queue, away from the request.', 'Coming next'],
+  [Tools, 'MCP servers', 'Your application as tools that an agent can call.', 'Coming next'],
+  [Loop, 'AI agents', 'Agents that use your services as tools, and remember.', 'Planned'],
+  [Consumer, 'Event consumers', 'Many services read one event, from Kafka or NATS.', 'Planned'],
+  [Realtime, 'Real time', 'WebSockets for chats, presence and live screens.', 'Planned'],
+  [Graph, 'GraphQL', 'Each screen asks only for the fields it shows.', 'Planned'],
+  [Rpc, 'RPC', 'Typed calls between services, with gRPC and its contracts.', 'Planned'],
+  [Serverless, 'Serverless', 'The same routes, unchanged, on AWS Lambda.', 'Ready'],
+  [Globe, 'Edge and WASM', 'WebAssembly on Cloudflare Workers, close to each visitor.', 'Planned'],
+  [
+    Desktop,
+    'Desktop apps',
+    'Your services and your React pages in one app, with Tauri.',
+    'Planned'
+  ],
   [
     Terminal,
     'Command line tools',
     'Commands with arguments, questions and their own help.',
     'Ready'
   ],
-  [Serverless, 'Serverless', 'The same routes on AWS Lambda, with no change in them.', 'Ready'],
   [
     Library,
     'SDKs and libraries',
     'Take only the HTTP client, the validation or another package.',
     'Ready'
   ],
-  [Worker, 'Workers', 'Jobs from a queue, away from the request.', 'Coming next'],
-  [Clock, 'Scheduled tasks', 'Work that runs at its time, declared in the code.', 'Coming next'],
-  [Tools, 'MCP servers', 'Your application as tools that an agent can call.', 'Coming next'],
-  [Graph, 'GraphQL and gRPC', 'New ways in, for the services you already have.', 'Planned']
+  [BotScene, 'Bots', 'Commands and answers on Discord, Telegram and Slack.', 'Planned']
 ] as const
 
 const KIT = [
@@ -75,7 +103,7 @@ const KIT = [
 const QUESTIONS: [string, ReactNode][] = [
   [
     'What can I build with it?',
-    'Today: APIs, sites, React applications, command line tools and serverless functions. Workers, scheduled tasks and MCP servers come next, and GraphQL and gRPC later. They share the same services, settings and tests.'
+    'Today: APIs, sites, React applications, command line tools and serverless functions. Workers, scheduled tasks and MCP servers come next, and real time, AI agents, event consumers, GraphQL, RPC, desktop apps, the edge and bots are planned. They share the same services, settings and tests.'
   ],
   [
     'Do I need to know Rust well?',
