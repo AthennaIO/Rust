@@ -753,6 +753,62 @@ impl Transaction {
             return Ok(Self { connection, scope });
         }
 
+        Self::alone(connection, options).await
+    }
+
+    /// Run a statement of Athenna in the transaction, as `BEGIN` and the savepoints: the
+    /// count of queries, the log and the listeners never see it.
+    pub(crate) async fn execute_quietly(
+        &self,
+        statement: crate::Statement,
+    ) -> Result<u64, DatabaseError> {
+        self.scope
+            .execute(statement)
+            .await
+            .map_err(|error| self.connection.named(error))
+    }
+
+    /// Run statements of Athenna in a savepoint of the transaction, quietly as
+    /// `execute_quietly()`: when one fails, the savepoint undoes them, and the transaction
+    /// goes on as before. Only for a transaction of [`Transaction::alone()`].
+    pub(crate) async fn try_quietly(
+        &self,
+        statements: Vec<crate::Statement>,
+    ) -> Result<(), DatabaseError> {
+        const SAVEPOINT: &str = "athenna_try";
+
+        let mut slot = self.scope.slot.lock().await;
+        let session = ready(&mut slot).await?;
+
+        session.savepoint(SAVEPOINT).await?;
+
+        let mut ran = Ok(());
+
+        for statement in statements {
+            if let Err(error) = session.execute(statement).await {
+                ran = Err(error);
+                break;
+            }
+        }
+
+        let ended = match &ran {
+            Ok(()) => session.release(SAVEPOINT).await,
+            Err(_) => match session.rollback_to(SAVEPOINT).await {
+                Ok(()) => session.release(SAVEPOINT).await,
+                Err(error) => Err(error),
+            },
+        };
+
+        // A savepoint that did not end breaks the transaction: its error comes first.
+        ended.and(ran).map_err(|error| self.connection.named(error))
+    }
+
+    /// A transaction of the driver, never a savepoint: of the task's transaction, of the
+    /// test's, or of another.
+    pub(crate) async fn alone(
+        connection: Connection,
+        options: TransactionOptions,
+    ) -> Result<Self, DatabaseError> {
         let session = connection.begin(options).await?;
         let scope = Scope::new(connection.name(), session);
 

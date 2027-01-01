@@ -79,6 +79,40 @@ pub(crate) struct Query {
     pub(crate) orders: Vec<Order>,
     pub(crate) limit: Option<u64>,
     pub(crate) offset: Option<u64>,
+    pub(crate) lock: Option<Lock>,
+}
+
+/// How the query locks the rows it reads, until the end of its transaction.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Lock {
+    pub(crate) strength: Strength,
+    pub(crate) wait: Wait,
+    /// The tables whose rows it locks, by their alias: empty for every table.
+    pub(crate) tables: Vec<String>,
+}
+
+/// What the lock keeps other transactions from doing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Strength {
+    /// `FOR UPDATE`: writing, deleting or locking the rows.
+    #[default]
+    Update,
+    /// `FOR NO KEY UPDATE`: the same, but a row of another table may still point to them.
+    NoKeyUpdate,
+    /// `FOR SHARE`: writing or deleting the rows.
+    Share,
+}
+
+/// What the query does with a row that another transaction locked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Wait {
+    /// Wait until the other transaction ends.
+    #[default]
+    Block,
+    /// `NOWAIT`: fail at once.
+    Fail,
+    /// `SKIP LOCKED`: leave the row out.
+    Skip,
 }
 
 #[derive(Clone)]
@@ -790,6 +824,148 @@ impl QueryBuilder {
         self
     }
 
+    /// Lock the rows that the query reads until its transaction ends: another transaction
+    /// that writes, deletes or locks them waits. Use it inside a transaction: outside one,
+    /// the lock ends with the query. A query that locks reads from the primary.
+    ///
+    /// The lock methods may come in any order: `.skip_locked().for_update()` is
+    /// `.for_update().skip_locked()`. The writes refuse a lock: `update()`, `delete()` and
+    /// `increment()` lock the rows they change already, and to skip locked rows they filter
+    /// by a subquery that locks, as in [`QueryBuilder::skip_locked()`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    /// use serde_json::json;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// Database::transaction(async || {
+    ///     let stock = Database::table("stock").filter(col("id").eq(7)).for_update().find_or_fail().await?;
+    ///     let quantity = stock.get::<i32>("quantity")? - 1;
+    ///
+    ///     Database::table("stock").filter(col("id").eq(7)).update(json!({ "quantity": quantity })).await?;
+    ///
+    ///     Ok::<(), DatabaseError>(())
+    /// })
+    /// .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn for_update(self) -> Self {
+        self.lock(|lock| lock.strength = Strength::Update)
+    }
+
+    /// Lock the rows as [`QueryBuilder::for_update()`], but let a row of another table
+    /// point to them meanwhile, as an order created for a locked customer. Use it when the
+    /// transaction changes the rows without changing their key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_database::prelude::*;
+    ///
+    /// let customer = Database::table("customers").filter(col("id").eq(7)).for_no_key_update();
+    /// ```
+    pub fn for_no_key_update(self) -> Self {
+        self.lock(|lock| lock.strength = Strength::NoKeyUpdate)
+    }
+
+    /// Lock the rows against writes until the transaction ends: other transactions may
+    /// still read them and lock them with `for_share()`, but one that writes or deletes
+    /// them waits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_database::prelude::*;
+    ///
+    /// let plan = Database::table("plans").filter(col("id").eq(3)).for_share();
+    /// ```
+    pub fn for_share(self) -> Self {
+        self.lock(|lock| lock.strength = Strength::Share)
+    }
+
+    /// Leave out the rows that another transaction locked, instead of waiting for them, so
+    /// that each worker takes different rows. Without another lock method, it locks for
+    /// update.
+    ///
+    /// To change the row that it takes, compare with `eq()`, which runs the subquery once.
+    /// With `is_in()`, PostgreSQL may run it again for each row, and each run takes another
+    /// row. To take several rows, read their ids with `pluck()` in a transaction, then
+    /// change them by `is_in()` of the ids.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    /// use serde_json::json;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let next = Database::table("jobs")
+    ///     .select(["id"])
+    ///     .filter(col("reserved_at").is_null())
+    ///     .order_by("id")
+    ///     .limit(1)
+    ///     .skip_locked();
+    ///
+    /// Database::table("jobs")
+    ///     .filter(col("id").eq(next))
+    ///     .update(json!({ "reserved_at": "2027-01-01T10:00:00Z" }))
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn skip_locked(self) -> Self {
+        self.lock(|lock| lock.wait = Wait::Skip)
+    }
+
+    /// Fail at once when another transaction locked a row of the query, instead of waiting
+    /// for it. Without another lock method, it locks for update. The failure ends the
+    /// transaction, unless the query runs in a nested one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_database::prelude::*;
+    ///
+    /// let seat = Database::table("seats").filter(col("id").eq(12)).for_update().no_wait();
+    /// ```
+    pub fn no_wait(self) -> Self {
+        self.lock(|lock| lock.wait = Wait::Fail)
+    }
+
+    /// Lock only the rows of these tables of a join, by their alias, or by their name
+    /// without the schema when they have none. Without another lock method, it locks for
+    /// update; an empty list locks the rows of every table.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_database::prelude::*;
+    ///
+    /// let order = Database::table("orders as o")
+    ///     .join("customers as c", col("c.id").eq(col("o.customer_id")))
+    ///     .filter(col("o.id").eq(7))
+    ///     .for_update()
+    ///     .lock_only(["o"]);
+    /// ```
+    pub fn lock_only<I>(self, tables: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        let tables = tables.into_iter().map(Into::into).collect();
+
+        self.lock(|lock| lock.tables = tables)
+    }
+
+    /// Change the lock of the query, which locks for update when it had none.
+    fn lock(mut self, change: impl FnOnce(&mut Lock)) -> Self {
+        change(self.query.lock.get_or_insert_with(Lock::default));
+        self
+    }
+
     /// Change the query only when the condition is true.
     ///
     /// # Examples
@@ -1066,14 +1242,19 @@ impl QueryBuilder {
     /// # }
     /// ```
     pub async fn exists(mut self) -> Result<bool, DatabaseError> {
-        // A group by an alias of `select()` needs its columns.
         let grouped = !self.query.groups.is_empty() || !self.query.having.is_empty();
+        let locked = self.query.lock.is_some();
 
-        if !grouped || self.query.columns.is_empty() {
+        // A group by an alias of `select()` needs its columns, and so does the order of a
+        // lock, which chooses the row that it takes.
+        if !(grouped || locked) || self.query.columns.is_empty() {
             self.query.columns = vec![Selection::Raw(raw("1"))];
         }
 
-        self.query.orders.clear();
+        if !locked {
+            self.query.orders.clear();
+        }
+
         self.query.limit = Some(1);
 
         Ok(!self.fetch().await?.is_empty())

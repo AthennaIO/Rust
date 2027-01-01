@@ -24,6 +24,16 @@ pub(crate) struct Test {
     pub(crate) refused: bool,
 }
 
+/// The name of a lock of `Database::lock()` in the transaction of the test of this
+/// process: the tests of other processes share the database, never their locks.
+pub(crate) fn lock_name(key: &str) -> String {
+    static PROCESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    let process = PROCESS.get_or_init(|| uuid::Uuid::new_v4().simple().to_string());
+
+    format!("{process}:{key}")
+}
+
 /// The variable with the copy of a connection, as `ATHENNA_TEST_DATABASE_POSTGRES`.
 pub(crate) fn variable(connection: &str) -> String {
     let name: String = connection

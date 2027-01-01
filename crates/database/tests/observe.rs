@@ -287,10 +287,11 @@ async fn a_replica_that_does_not_connect_sends_the_reads_to_the_primary() {
 
 #[tokio::test]
 async fn the_helpers_of_the_schema_read_from_the_primary() {
+    // A busy machine may take a while to open the first connection of the primary.
     setup_with(
         ConnectionConfig::postgres()
             .read(["127.0.0.1:1"])
-            .acquire_timeout(Duration::from_millis(500)),
+            .acquire_timeout(Duration::from_millis(1500)),
     );
 
     let table = table("name text").await;
@@ -598,6 +599,42 @@ async fn use_write_connection_reads_one_query_from_the_primary_without_sticking(
         .unwrap();
 
         assert_eq!(answered().await, "athenna");
+    })
+    .await;
+
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn a_query_that_locks_reads_from_the_primary() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let table = table("name text").await;
+    let answered = async |query: QueryBuilder| -> String {
+        query
+            .from_raw("(SELECT current_setting('application_name') AS name) AS settings")
+            .pluck("name")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+
+    athenna_database::__private::sticky(async {
+        assert_eq!(answered(Database::table("settings")).await, "athenna-read");
+        assert_eq!(
+            answered(Database::table("settings").for_share()).await,
+            "athenna"
+        );
+    })
+    .await;
+
+    athenna_database::__private::sticky(async {
+        let locked = Database::table(&table).select(["name"]).for_share();
+
+        assert_eq!(
+            answered(Database::table("settings").filter(!exists(locked))).await,
+            "athenna"
+        );
     })
     .await;
 

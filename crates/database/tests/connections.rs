@@ -209,3 +209,17 @@ async fn a_table_starts_a_query_of_its_connection() {
         r#"SELECT * FROM "orders""#
     );
 }
+
+#[tokio::test]
+async fn a_driver_without_named_locks_refuses_them() {
+    setup();
+
+    let error = Database::lock("reports", async || Ok::<_, DatabaseError>(1))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, DatabaseError::NotSupported { driver, method: "lock" } if driver == "answers"),
+        "{error:?}"
+    );
+}

@@ -437,3 +437,77 @@ async fn a_copy_refuses_a_database_with_someone_inside() {
 async fn the_macro_takes_database_copy() {
     Database::raw("SELECT 1").execute().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_named_lock_holds_a_connection_of_its_own_and_ends_before_the_test() {
+    harness();
+
+    let table = table().await;
+    let key = unique();
+    let name = athenna_database::__private::test_lock_name(&key);
+    let held = |name: String| {
+        Database::raw(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted \
+             AND objsubid = 1 AND pid <> pg_backend_pid() \
+             AND ((classid::int8 << 32) | objid::int8) = hashtextextended(?, 0)",
+        )
+        .bind(name)
+        .scalar::<i64>()
+    };
+
+    insert(&table, "ana@example.com").execute().await.unwrap();
+    Database::assert_query_count(2);
+
+    let (seen, others, shared) = Database::lock(&key, async || {
+        // The function sees the rows of the test: its queries go through its transaction.
+        let seen = count(&table).await;
+        let others = held(name.clone()).await?;
+        // The tests of other processes never share the name of the lock.
+        let shared = held(key.clone()).await?;
+
+        Ok::<_, DatabaseError>((seen, others, shared))
+    })
+    .await
+    .unwrap();
+
+    // Only the queries of the function count, never the ones of the lock.
+    Database::assert_query_count(3);
+
+    // The lock ended with its own transaction, not with the one of the test.
+    let again = Database::lock(&key, async || Ok::<_, DatabaseError>(true))
+        .timeout(Duration::ZERO)
+        .await
+        .unwrap();
+
+    Database::assert_query_count(0);
+    assert_eq!(seen, 1);
+    assert_eq!(others, 1);
+    assert_eq!(shared, 0);
+    assert!(again);
+}
+
+#[tokio::test]
+async fn a_named_lock_first_in_a_test_opens_the_transaction_of_the_test_before_its_own() {
+    harness();
+
+    let key = unique();
+    let name = athenna_database::__private::test_lock_name(&key);
+    // The transaction of the test keeps a copy of the database from being made while a
+    // connection of the test is in it: it must start before the one of the lock.
+    let before = Database::lock(&key, async || {
+        Database::raw(
+            "SELECT (SELECT xact_start FROM pg_stat_activity WHERE pid = pg_backend_pid()) \
+             < (SELECT activity.xact_start FROM pg_locks AS lock \
+                JOIN pg_stat_activity AS activity ON activity.pid = lock.pid \
+                WHERE lock.locktype = 'advisory' AND lock.granted AND lock.objsubid = 1 \
+                AND ((lock.classid::int8 << 32) | lock.objid::int8) = hashtextextended(?, 0))",
+        )
+        .bind(name.clone())
+        .scalar::<bool>()
+        .await
+    })
+    .await
+    .unwrap();
+
+    assert!(before);
+}

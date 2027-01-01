@@ -22,6 +22,7 @@ mod driver;
 mod drivers;
 mod error;
 mod listen;
+mod lock;
 mod provider;
 mod query;
 mod raw;
@@ -41,6 +42,7 @@ pub use driver::{Capabilities, Driver, DriverFactory, Helper, NoTransactions, Se
 pub use drivers::{PostgresDriver, PostgresSession};
 pub use error::DatabaseError;
 pub use listen::QueryExecuted;
+pub use lock::InLock;
 pub use provider::DatabaseProvider;
 pub use query::{
     Column, Condition, Create, CreateMany, FullText, Operand, Ordered, QueryBuilder, RawExpr,
@@ -64,6 +66,13 @@ pub mod __private {
     #[doc(hidden)]
     pub async fn copy_databases() -> Result<(), crate::DatabaseError> {
         crate::testing::copy_databases().await
+    }
+
+    /// The name that `Database::lock()` takes for the key in the transaction of the test of
+    /// this process, for a test that looks for it in `pg_locks`.
+    #[doc(hidden)]
+    pub fn test_lock_name(key: &str) -> String {
+        crate::testing::lock_name(key)
     }
 
     /// Run a request, or a command, whose reads stay on the primary after it writes: the

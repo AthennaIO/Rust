@@ -1807,3 +1807,283 @@ mod json {
         }
     }
 }
+
+mod locks {
+    use serde_json::json;
+
+    use super::*;
+    use crate::query::compile::{self, Conflict, Rows};
+    use crate::query::condition::{Aggregate, Expr, Function};
+
+    fn aggregate(query: &QueryBuilder, function: Function, column: &str) -> String {
+        let aggregate = Aggregate {
+            function,
+            distinct: false,
+        };
+
+        match compile::aggregate(&query.query, "aggregate", aggregate, column) {
+            Ok(sql) => sql.text,
+            Err(error) => format!("error: {error}"),
+        }
+    }
+
+    #[test]
+    fn each_lock_has_its_clause_after_the_limit() {
+        let jobs = || table("jobs").filter(col("id").eq(7)).limit(1).offset(2);
+
+        assert_eq!(
+            sql(&jobs().for_update()),
+            r#"SELECT * FROM "jobs" WHERE "id" = $1 LIMIT $2 OFFSET $3 FOR UPDATE"#
+        );
+        assert!(sql(&jobs().for_no_key_update()).ends_with(" OFFSET $3 FOR NO KEY UPDATE"));
+        assert!(sql(&jobs().for_share()).ends_with(" OFFSET $3 FOR SHARE"));
+        assert!(sql(&jobs().for_update().no_wait()).ends_with(" FOR UPDATE NOWAIT"));
+        assert!(sql(&jobs().for_share().skip_locked()).ends_with(" FOR SHARE SKIP LOCKED"));
+        assert_eq!(values(&jobs().for_update()).len(), 3);
+    }
+
+    #[test]
+    fn the_lock_methods_go_in_any_order_and_lock_for_update_alone() {
+        let jobs = || table("jobs");
+        let same = [
+            (
+                jobs().skip_locked().for_share(),
+                jobs().for_share().skip_locked(),
+            ),
+            (
+                jobs().no_wait().for_no_key_update(),
+                jobs().for_no_key_update().no_wait(),
+            ),
+            (
+                jobs().lock_only(["jobs"]).skip_locked().for_share(),
+                jobs().for_share().skip_locked().lock_only(["jobs"]),
+            ),
+        ];
+
+        for (one, other) in same {
+            assert_eq!(sql(&one), sql(&other));
+        }
+
+        assert_eq!(
+            sql(&jobs().skip_locked()),
+            r#"SELECT * FROM "jobs" FOR UPDATE SKIP LOCKED"#
+        );
+        assert!(sql(&jobs().no_wait()).ends_with(" FOR UPDATE NOWAIT"));
+        assert!(sql(&jobs().lock_only(["jobs"])).ends_with(r#" FOR UPDATE OF "jobs""#));
+        // The last of `skip_locked()` and `no_wait()` counts, and so does the last strength.
+        assert!(sql(&jobs().skip_locked().no_wait()).ends_with(" FOR UPDATE NOWAIT"));
+        assert!(sql(&jobs().no_wait().skip_locked()).ends_with(" FOR UPDATE SKIP LOCKED"));
+        assert!(sql(&jobs().for_share().for_update()).ends_with(" FOR UPDATE"));
+        assert!(sql(&jobs().for_update().for_share()).ends_with(" FOR SHARE"));
+        assert_eq!(sql(&jobs()), r#"SELECT * FROM "jobs""#);
+    }
+
+    #[test]
+    fn lock_only_names_the_tables_of_a_join_by_their_alias() {
+        let order = table("orders as o")
+            .join("customers as c", col("c.id").eq(col("o.customer_id")))
+            .for_update()
+            .lock_only(["o", "c"])
+            .no_wait();
+
+        assert_eq!(
+            sql(&order),
+            r#"SELECT * FROM "orders" AS "o" INNER JOIN "customers" AS "c" ON "c"."id" = "o"."customer_id" FOR UPDATE OF "o", "c" NOWAIT"#
+        );
+        assert!(
+            sql(&order.clone().lock_only(Vec::<String>::new())).ends_with(" FOR UPDATE NOWAIT")
+        );
+
+        for name in ["", "public.users", "o; DROP TABLE users", "\"o\""] {
+            assert!(
+                sql(&table("orders").for_update().lock_only([name])).starts_with("error:"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_subquery_keeps_its_lock() {
+        let next = table("jobs")
+            .select(["id"])
+            .filter(col("reserved_at").is_null())
+            .order_by("id")
+            .limit(1)
+            .skip_locked();
+        let update = table("jobs")
+            .filter(col("id").eq(next))
+            .update(json!({ "reserved_at": "2027-01-01T10:00:00Z" }));
+
+        assert_eq!(
+            update
+                .to_sql()
+                .map(|statement| statement.sql().to_string())
+                .unwrap_or_default(),
+            r#"UPDATE "jobs" SET "reserved_at" = $1 WHERE "id" = (SELECT "id" FROM "jobs" WHERE "reserved_at" IS NULL ORDER BY "id" ASC LIMIT $2 FOR UPDATE SKIP LOCKED) RETURNING *"#
+        );
+    }
+
+    #[test]
+    fn an_aggregate_of_a_lock_reads_the_locked_rows_from_a_subquery() {
+        let pending = table("orders")
+            .select(["id", "total as t"])
+            .filter(col("status").eq("pending"))
+            .order_by("id")
+            .for_update();
+
+        // The order chooses the rows that the lock takes, and it may use an alias of the
+        // select, so both stay.
+        assert_eq!(
+            aggregate(&pending, Function::Count, "*"),
+            r#"SELECT count(*) AS "aggregate" FROM (SELECT "id", "total" AS "t" FROM "orders" WHERE "status" = ? ORDER BY "id" ASC FOR UPDATE) AS "rows""#
+        );
+        assert_eq!(
+            aggregate(&table("orders").for_update(), Function::Count, "*"),
+            r#"SELECT count(*) AS "aggregate" FROM (SELECT 1 FROM "orders" FOR UPDATE) AS "rows""#
+        );
+        assert_eq!(
+            aggregate(&pending, Function::Sum, "total"),
+            r#"SELECT sum("athenna_aggregate") AS "aggregate" FROM (SELECT "id", "total" AS "t", "total" AS "athenna_aggregate" FROM "orders" WHERE "status" = ? ORDER BY "id" ASC FOR UPDATE) AS "rows""#
+        );
+        assert_eq!(
+            aggregate(&pending.clone().limit(5), Function::Max, "total"),
+            r#"SELECT max("athenna_aggregate") AS "aggregate" FROM (SELECT "id", "total" AS "t", "total" AS "athenna_aggregate" FROM "orders" WHERE "status" = ? ORDER BY "id" ASC LIMIT ? FOR UPDATE) AS "rows""#
+        );
+
+        let distinct = Aggregate {
+            function: Function::Count,
+            distinct: true,
+        };
+
+        assert_eq!(
+            compile::aggregate(&pending.query, "count_distinct", distinct, "user_id")
+                .map(|sql| sql.text)
+                .unwrap_or_default(),
+            r#"SELECT count(DISTINCT "athenna_aggregate") AS "aggregate" FROM (SELECT "id", "total" AS "t", "user_id" AS "athenna_aggregate" FROM "orders" WHERE "status" = ? ORDER BY "id" ASC FOR UPDATE) AS "rows""#
+        );
+    }
+
+    #[test]
+    fn an_aggregate_of_a_lock_names_the_lock_in_its_errors() {
+        let locked = table("orders").for_update();
+
+        assert!(
+            aggregate(&locked, Function::Max, "orders.*")
+                .contains("`aggregate()` with a lock reads one column")
+        );
+        assert!(
+            aggregate(&locked.clone().limit(5), Function::Max, "*")
+                .contains("with `limit()`, `offset()` or a lock reads one column")
+        );
+        assert!(
+            aggregate(&table("orders").limit(5), Function::Max, "*")
+                .contains("with `limit()` or `offset()` reads one column")
+        );
+        assert!(
+            aggregate(
+                &locked.clone().having(col("*").count().gt(1)),
+                Function::Sum,
+                "total"
+            )
+            .contains("reads every row: remove the lock")
+        );
+        assert!(
+            aggregate(
+                &table("orders").having(col("*").count().gt(1)).limit(5),
+                Function::Sum,
+                "total"
+            )
+            .contains("reads every row: remove `limit()` and `offset()`")
+        );
+        assert!(
+            aggregate(
+                &locked.having(col("*").count().gt(1)).limit(5),
+                Function::Sum,
+                "total"
+            )
+            .contains("reads every row: remove `limit()`, `offset()` and the lock")
+        );
+    }
+
+    #[test]
+    fn a_write_refuses_a_lock() {
+        let locked = || table("jobs").filter(col("id").eq(7)).skip_locked();
+        let sets = [("name".to_string(), Expr::Value(Value::Text("Ana".into())))];
+        let rows = [crate::query::write::tests_row(json!({ "name": "Ana" }))];
+        let refused = [
+            text(locked().update(json!({ "a": 1 })).to_sql()),
+            text(locked().create(json!({ "a": 1 })).to_sql()),
+            text(locked().merge_json("meta", json!({ "a": 1 })).to_sql()),
+            compile::delete(&locked().query).map_or_else(|error| error.to_string(), |sql| sql.text),
+            compile::increment(&locked().query, "increment", "views", Value::Int(1), false)
+                .map_or_else(|error| error.to_string(), |sql| sql.text),
+            compile::update(&locked().query, "create_or_update", &sets, Rows::First)
+                .map_or_else(|error| error.to_string(), |sql| sql.text),
+            compile::insert(
+                &locked().query,
+                "upsert",
+                &rows,
+                &[],
+                &Conflict::Ignore,
+                false,
+            )
+            .map_or_else(|error| error.to_string(), |sql| sql.text),
+            compile::writable(&table("jobs").for_share().query, "create_or_first")
+                .map_or_else(|error| error.to_string(), str::to_string),
+        ];
+
+        for error in refused {
+            let changes = error.contains("locks the rows it changes already")
+                && error.contains("a subquery that locks");
+            let inserts = error.contains("takes no lock: remove `for_update()`");
+
+            assert!(changes || inserts, "{error}");
+            assert_eq!(
+                inserts,
+                [
+                    "`create()`",
+                    "`upsert()`",
+                    "`create_or_first()`",
+                    "`create_or_update()`"
+                ]
+                .iter()
+                .any(|method| error.contains(method)),
+                "{error}"
+            );
+        }
+    }
+
+    fn text(statement: Result<Statement, DatabaseError>) -> String {
+        match statement {
+            Ok(statement) => statement.sql().to_string(),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_lock_goes_to_the_primary_and_shows_in_debug() {
+        let locked = [
+            table("jobs").for_update(),
+            table("jobs").for_no_key_update(),
+            table("jobs").for_share().skip_locked(),
+            table("jobs").no_wait(),
+        ];
+
+        for query in locked {
+            let text = compile::select(&query.query)
+                .map(|sql| sql.text)
+                .unwrap_or_default();
+
+            assert!(!text.is_empty() && !crate::sql::is_read(&text), "{text}");
+            assert!(format!("{query:?}").contains(" FOR "), "{query:?}");
+        }
+
+        let count = aggregate(&table("jobs").for_share(), Function::Count, "*");
+        let subquery =
+            sql(&table("users")
+                .filter(col("id").is_in(table("jobs").select(["user_id"]).for_share())));
+
+        assert!(!crate::sql::is_read(&count), "{count}");
+        assert!(!crate::sql::is_read(&subquery), "{subquery}");
+    }
+}

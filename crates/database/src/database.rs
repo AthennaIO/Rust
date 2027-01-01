@@ -11,8 +11,8 @@ use crate::sticky;
 use crate::testing::{self, Test};
 use crate::transaction::{self, InTransaction, Scope, Transaction, TransactionOptions};
 use crate::{
-    Capabilities, ConnectionConfig, DatabaseError, DriverFactory, Helper, QueryBuilder, Raw,
-    RawSql, Record, Statement,
+    Capabilities, ConnectionConfig, DatabaseError, DriverFactory, Helper, InLock, QueryBuilder,
+    Raw, RawSql, Record, Statement,
 };
 
 /// One connection of `database.connections`, from [`Database::connection()`]: its queries,
@@ -273,6 +273,32 @@ impl Connection {
     /// ```
     pub async fn start_transaction(&self) -> Result<Transaction, DatabaseError> {
         Transaction::begin(self.clone(), TransactionOptions::default()).await
+    }
+
+    /// Run the function while holding the lock of this name in the database of this
+    /// connection. See [`Database::lock()`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::{Database, DatabaseError};
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let reports = Database::connection("reports")?;
+    ///
+    /// reports
+    ///     .lock("reports:daily", async || reports.raw("REFRESH MATERIALIZED VIEW daily").execute().await)
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn lock<'a, T, E, F, Fut>(&self, key: impl Into<String>, function: F) -> InLock<'a, F>
+    where
+        F: FnOnce() -> Fut + Send + 'a,
+        Fut: Future<Output = Result<T, E>> + Send + 'a,
+        E: From<DatabaseError>,
+    {
+        InLock::new(Ok(self.clone()), key.into(), function)
     }
 
     /// Run the function after the commit of the transaction of this connection around
@@ -681,7 +707,7 @@ impl Connection {
     }
 
     /// An error of the driver with the name of the driver where it has none.
-    fn named(&self, error: DatabaseError) -> DatabaseError {
+    pub(crate) fn named(&self, error: DatabaseError) -> DatabaseError {
         match error {
             DatabaseError::NotSupported { driver, method } if driver.is_empty() => {
                 DatabaseError::NotSupported {
@@ -986,6 +1012,82 @@ impl Database {
     /// ```
     pub async fn start_transaction() -> Result<Transaction, DatabaseError> {
         Self::default_connection()?.start_transaction().await
+    }
+
+    /// Run the function while holding the lock of this name: one holder at a time, among
+    /// every process and server of the database, so two requests that check and then
+    /// create, as two bookings of the same time, run one after the other. The lock ends
+    /// when the function ends, with an `Err` too, and when its connection closes.
+    ///
+    /// The function runs outside the transaction of the lock: its queries go as anywhere
+    /// else, and its writes stay when it fails after them. For all or nothing, open the
+    /// transaction inside the lock: a lock inside a transaction ends before the commit, so
+    /// the next holder would not see the writes. With replicas, the function reads with
+    /// `use_write_connection()`: a replica may not have the writes of the holder before yet.
+    ///
+    /// Each lock held takes a connection of the pool of its own, for its transaction: the
+    /// pool needs more connections than the names held at the same time, for the queries
+    /// of their functions. The tasks of a process that want the same name wait in a queue in
+    /// memory, in the order they came, without a connection. The one that waits in the
+    /// database waits a second at a time, so a task that stops waiting, as a request whose
+    /// client left, gives its connection back within a second. The processes take the lock
+    /// in no promised order, and each second of a wait writes an error of lock timeout in the
+    /// log of the server.
+    ///
+    /// The lock turns off the `statement_timeout`, the `idle_in_transaction_session_timeout`
+    /// and the `transaction_timeout` of its transaction, which would end it while the
+    /// function runs. The `idle_transaction_timeout` of PgBouncer still ends it, and so does
+    /// a connection that is lost: the function goes on, without the lock, and a warning in
+    /// the log says so when it ends.
+    ///
+    /// A lock of the same name inside the function waits for itself, and two functions that
+    /// take two names in opposite orders wait for each other: `.timeout()` ends the wait.
+    /// The name is in the error of the timeout, so never build it from a secret. In a test,
+    /// the name is of the test's process, as the rows of its transaction.
+    ///
+    /// # Errors
+    ///
+    /// [`DatabaseError::LockTimeout`] when `.timeout()` ends first, the error of the
+    /// function, or the error of the database, as the pool that has no connection free
+    /// within its `acquire_timeout`.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::time::Duration;
+    ///
+    /// use athenna_database::prelude::*;
+    /// use serde_json::json;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let booking = Database::lock("bookings:7", async || {
+    ///     let taken = Database::table("bookings")
+    ///         .filter(col("professional_id").eq(7) & col("starts_at").eq("2027-01-04T10:00:00Z"))
+    ///         .use_write_connection()
+    ///         .exists()
+    ///         .await?;
+    ///
+    ///     if taken {
+    ///         return Ok(None);
+    ///     }
+    ///
+    ///     Database::table("bookings")
+    ///         .create(json!({ "professional_id": 7, "starts_at": "2027-01-04T10:00:00Z" }))
+    ///         .await
+    ///         .map(Some)
+    /// })
+    /// .timeout(Duration::from_secs(5))
+    /// .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn lock<'a, T, E, F, Fut>(key: impl Into<String>, function: F) -> InLock<'a, F>
+    where
+        F: FnOnce() -> Fut + Send + 'a,
+        Fut: Future<Output = Result<T, E>> + Send + 'a,
+        E: From<DatabaseError>,
+    {
+        InLock::new(Self::default_connection(), key.into(), function)
     }
 
     /// Run the function after the commit of the transaction around this task, as sending

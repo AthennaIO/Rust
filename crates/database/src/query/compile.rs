@@ -5,7 +5,9 @@
 use super::condition::{Aggregate, Cond, Expr, FullText, Function, Op, RawExpr, SearchMode};
 use super::name::{JsonKey, JsonPath};
 use super::write::Row;
-use super::{Group, Join, Nulls, Order, OrderBy, Query, Selection, Source, name};
+use super::{
+    Group, Join, Lock, Nulls, Order, OrderBy, Query, Selection, Source, Strength, Wait, name,
+};
 use crate::error::ordinal;
 use crate::{DatabaseError, Value};
 
@@ -148,6 +150,32 @@ fn select_into(sql: &mut Sql, query: &Query) -> Result<(), DatabaseError> {
         sql.value(Value::UInt(offset));
     }
 
+    if let Some(lock) = &query.lock {
+        locking(sql, lock)?;
+    }
+
+    Ok(())
+}
+
+/// ` FOR UPDATE OF "o" SKIP LOCKED`: after the limit, as PostgreSQL asks.
+fn locking(sql: &mut Sql, lock: &Lock) -> Result<(), DatabaseError> {
+    sql.push(match lock.strength {
+        Strength::Update => " FOR UPDATE",
+        Strength::NoKeyUpdate => " FOR NO KEY UPDATE",
+        Strength::Share => " FOR SHARE",
+    });
+
+    for (index, table) in lock.tables.iter().enumerate() {
+        sql.push(if index == 0 { " OF " } else { ", " });
+        sql.push(&name::alias(table)?);
+    }
+
+    sql.push(match lock.wait {
+        Wait::Block => "",
+        Wait::Fail => " NOWAIT",
+        Wait::Skip => " SKIP LOCKED",
+    });
+
     Ok(())
 }
 
@@ -256,7 +284,8 @@ const AGGREGATED: &str = "athenna_aggregate";
 /// `select()` and the order go, as they change nothing. With them, the aggregate reads the
 /// rows of the query as `find_many()` reads them, from a subquery, so an order or a group by
 /// an alias of `select()` keeps its meaning; `count()` of a query with `group_by()` or
-/// `having()` counts its groups.
+/// `having()` counts its groups. PostgreSQL locks rows, never an aggregate, so a query that
+/// locks reads its rows from a subquery too, which locks them in the order of the query.
 pub(crate) fn aggregate(
     query: &Query,
     method: &str,
@@ -282,10 +311,20 @@ pub(crate) fn aggregate(
     }
 
     let limited = query.limit.is_some() || query.offset.is_some();
+    let locked = query.lock.is_some();
     // `having()` without `group_by()` makes one group of every row.
-    let wrapped = limited || (count_rows && (grouped || !query.having.is_empty()));
+    let wrapped = limited || locked || (count_rows && (grouped || !query.having.is_empty()));
     let mut query = query.clone();
     let mut sql = Sql::default();
+    // What reads the rows from a subquery, for the errors.
+    let (with, without) = match (limited, locked) {
+        (true, false) => ("`limit()` or `offset()`", "`limit()` and `offset()`"),
+        (false, _) => ("a lock", "the lock"),
+        (true, true) => (
+            "`limit()`, `offset()` or a lock",
+            "`limit()`, `offset()` and the lock",
+        ),
+    };
 
     if !wrapped {
         query.orders.clear();
@@ -302,8 +341,11 @@ pub(crate) fn aggregate(
     }
 
     if count_rows {
-        // The order changes no count, and without columns each row is a `1`.
-        query.orders.clear();
+        // The order changes no count, but it chooses the rows that a lock takes, and in
+        // which order. Without columns, each row is a `1`.
+        if !locked {
+            query.orders.clear();
+        }
 
         if query.columns.is_empty() {
             query.columns = vec![Selection::Raw(RawExpr::from("1"))];
@@ -313,7 +355,7 @@ pub(crate) fn aggregate(
         if !query.having.is_empty() {
             return Err(DatabaseError::InvalidSql {
                 reason: format!(
-                    "`{method}()` of a query with `having()` reads every row: remove `limit()` and `offset()`"
+                    "`{method}()` of a query with `having()` reads every row: remove {without}"
                 ),
             });
         }
@@ -322,7 +364,7 @@ pub(crate) fn aggregate(
         if column == "*" || column.ends_with(".*") {
             return Err(DatabaseError::InvalidSql {
                 reason: format!(
-                    "`{method}()` with `limit()` or `offset()` reads one column: name it instead of `{column}`"
+                    "`{method}()` with {with} reads one column: name it instead of `{column}`"
                 ),
             });
         }
@@ -651,6 +693,20 @@ pub(crate) fn writable<'a>(query: &'a Query, method: &str) -> Result<&'a str, Da
                 "`{method}()` takes no `limit()` or `offset()`: filter by a subquery, as `col(\"id\").is_in(..)`"
             ),
         });
+    }
+
+    // A lock that skips rows, or does not wait, would be lost: the write waits for them.
+    if query.lock.is_some() {
+        let reason = match method.starts_with("create") || method == "upsert" {
+            true => format!(
+                "`{method}()` takes no lock: remove `for_update()` and the other lock methods of the query"
+            ),
+            false => format!(
+                "`{method}()` locks the rows it changes already: to skip locked rows, or not to wait for them, filter by a subquery that locks, as `col(\"id\").eq(..)`"
+            ),
+        };
+
+        return Err(DatabaseError::InvalidSql { reason });
     }
 
     match &query.source {

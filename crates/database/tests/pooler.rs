@@ -130,3 +130,21 @@ async fn a_database_is_created_and_dropped() {
     Database::drop_database(&database).await.unwrap();
     assert!(!Database::has_database(&database).await.unwrap());
 }
+
+#[tokio::test]
+async fn a_named_lock_ends_with_its_transaction_behind_pgbouncer() {
+    behind_pgbouncer(ConnectionConfig::postgres().statement_timeout(Duration::from_millis(100)));
+
+    let key = common::unique();
+    // The function queries nothing: the lock holds the one connection of PostgreSQL.
+    let first = Database::lock(&key, async || Ok::<_, DatabaseError>(1))
+        .timeout(Duration::from_secs(1))
+        .await
+        .unwrap();
+    let second = Database::lock(&key, async || Ok::<_, DatabaseError>(2))
+        .timeout(Duration::ZERO)
+        .await
+        .unwrap();
+
+    assert_eq!((first, second), (1, 2));
+}
