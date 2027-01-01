@@ -284,6 +284,11 @@ page!(
     Throttle,
     "../../throttle/guide/throttle.md"
 );
+page!(
+    all(feature = "websocket", feature = "test", feature = "common"),
+    WebSocketClient,
+    "../../websocket/guide/websocket.md"
+);
 
 // Security
 page!(

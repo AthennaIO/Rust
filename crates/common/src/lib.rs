@@ -74,6 +74,9 @@ mod enums;
 mod error;
 mod exception;
 mod exec;
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub mod fakes;
 mod file;
 mod filters;
 mod folder;
@@ -228,11 +231,15 @@ pub mod __private {
         }
     }
 
-    /// Turn off every fake of this crate. `Mock::restore_all()` of `athenna-test` calls it.
+    #[cfg(feature = "testing")]
+    pub use crate::fakes;
+
+    /// Turn off every fake, also the ones of the other packages. `Mock::restore_all()` of `athenna-test` calls it.
     #[cfg(feature = "testing")]
     #[doc(hidden)]
     pub fn restore_fakes() {
         #[cfg(feature = "http-client")]
         crate::http_client::restore_fake();
+        crate::fakes::restore();
     }
 }

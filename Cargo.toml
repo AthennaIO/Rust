@@ -68,6 +68,7 @@ athenna-vite = { path = "crates/vite", version = "0.1.0" }
 athenna-mail = { path = "crates/mail", version = "0.1.0" }
 athenna-resource = { path = "crates/resource", version = "0.1.0" }
 athenna-sentry = { path = "crates/sentry", version = "0.1.0" }
+athenna-websocket = { path = "crates/websocket", version = "0.1.0" }
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
 # `stream!` and `try_stream!` of `athenna_common::stream`, as Laravel for Rust re-exports them.
@@ -130,6 +131,9 @@ redis = { version = "1", default-features = false, features = ["tokio-comp", "co
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # rustls is written in Rust, so the HTTP client needs no OpenSSL on the machine.
 reqwest = { version = "0.13", default-features = false, features = ["brotli", "cookies", "deflate", "gzip", "http2", "multipart", "rustls", "stream"] }
+# The TLS of the client of websocket, with the certificates of the system, as in reqwest.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive"] }
 # The PostgreSQL driver of database: its pools, its protocol and its TLS, with the rustls of
 # common. Athenna writes the SQL and converts the values to and from their bytes itself, so
@@ -152,6 +156,9 @@ syn = { version = "2", features = ["full"] }
 toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 thiserror = "2"
 tokio = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+# The protocol of websocket. Athenna opens the TCP and the TLS itself.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "tracing-log"] }

@@ -15,6 +15,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::{ClientRequest, HttpClient};
+use crate::fakes::url_matches;
 
 static FAKE: RwLock<Option<Fake>> = RwLock::new(None);
 
@@ -653,7 +654,7 @@ pub(super) fn answer(request: &ClientRequest) -> Option<Faked> {
         fake.sent.push(request.clone());
         fake.rules
             .iter()
-            .find(|(pattern, _)| matches(pattern, &request.url))
+            .find(|(pattern, _)| url_matches(pattern, &request.url))
             .map(|(_, answer)| answer.clone())?
     };
 
@@ -677,23 +678,6 @@ fn resolve(answer: FakeAnswer, request: &ClientRequest) -> Faked {
     }
 }
 
-/// The pattern is anywhere in the URL, and `*` takes any text.
-/// As in Laravel for Rust, the pattern matches anywhere in the URL, and a `*` takes any
-/// text: each part between the `*` is found in order.
-fn matches(pattern: &str, url: &str) -> bool {
-    let mut rest = url;
-
-    // The first place of each part leaves the most text for the next ones.
-    for part in pattern.split('*').filter(|part| !part.is_empty()) {
-        match rest.find(part) {
-            Some(start) => rest = &rest[start + part.len()..],
-            None => return false,
-        }
-    }
-
-    true
-}
-
 fn read() -> std::sync::RwLockReadGuard<'static, Option<Fake>> {
     FAKE.read().unwrap_or_else(PoisonError::into_inner)
 }
@@ -704,7 +688,7 @@ fn write() -> std::sync::RwLockWriteGuard<'static, Option<Fake>> {
 
 #[cfg(test)]
 mod tests {
-    use super::matches;
+    use super::url_matches as matches;
 
     #[test]
     fn a_pattern_matches_anywhere_and_the_star_takes_any_text() {

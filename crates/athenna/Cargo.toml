@@ -21,7 +21,7 @@ default = ["core"]
 # `view` enables `athenna-http/view`. The `?` means "only if it is enabled too".
 #
 # Every package at once, but `test`, which only `[dev-dependencies]` should have.
-full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "aws-lambda", "core", "database", "postgres", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry"]
+full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "aws-lambda", "core", "database", "postgres", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry", "websocket"]
 common = ["dep:athenna-common"]
 # Helpers of `common` that need a larger library.
 csv = ["common", "athenna-common?/csv"]
@@ -32,7 +32,7 @@ ioc = ["dep:athenna-ioc"]
 crypt = ["dep:athenna-crypt"]
 # `#[athenna::test]`, the asserts and the mocks: `Type::mock()` and `HttpClient::fake()`.
 # Turn it on only in `[dev-dependencies]`, so a normal build has no mock.
-test = ["dep:athenna-test", "athenna-artisan?/testing", "athenna-http?/testing", "athenna-database?/testing"]
+test = ["dep:athenna-test", "athenna-artisan?/testing", "athenna-http?/testing", "athenna-database?/testing", "athenna-websocket?/testing"]
 logger = ["dep:athenna-logger"]
 # The drivers of `logger` that post to a webhook.
 slack = ["logger", "athenna-logger?/slack"]
@@ -66,6 +66,7 @@ vite = ["dep:athenna-vite"]
 mail = ["dep:athenna-mail"]
 resource = ["dep:athenna-resource"]
 sentry = ["dep:athenna-sentry"]
+websocket = ["dep:athenna-websocket", "common"]
 
 [dependencies]
 athenna-common = { workspace = true, optional = true }
@@ -92,6 +93,7 @@ athenna-vite = { workspace = true, optional = true }
 athenna-mail = { workspace = true, optional = true }
 athenna-resource = { workspace = true, optional = true }
 athenna-sentry = { workspace = true, optional = true }
+athenna-websocket = { workspace = true, optional = true }
 
 [dev-dependencies]
 # For the examples of the guide that wait for something.

@@ -103,6 +103,9 @@ pub use athenna_view as view;
 #[cfg(feature = "vite")]
 #[doc(inline)]
 pub use athenna_vite as vite;
+#[cfg(feature = "websocket")]
+#[doc(inline)]
+pub use athenna_websocket as websocket;
 
 /// Everything a project needs from the enabled packages, in one import.
 // The packages are still empty, so their preludes export nothing yet.
@@ -156,4 +159,6 @@ pub mod prelude {
     pub use athenna_view::prelude::*;
     #[cfg(feature = "vite")]
     pub use athenna_vite::prelude::*;
+    #[cfg(feature = "websocket")]
+    pub use athenna_websocket::prelude::*;
 }

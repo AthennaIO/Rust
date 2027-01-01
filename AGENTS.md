@@ -525,11 +525,34 @@ athenna agents           # writes the rules and the skills for coding agents
 athenna review           # reviews the change and the comments of its pull request, with your agent
 ```
 
+### websocket (in progress)
+
+```rust
+use athenna::prelude::*;
+
+// The client of a service, as the live voice of an AI. The server and the channels come next.
+let mut socket = WebSocket::connect("wss://api.example.com/live")
+    .header("Authorization", format!("Bearer {key}"))
+    .await?;
+let sender = socket.sender(); // a copy that only sends, for another task
+
+sender.send(json!({ "type": "start" })).await?; // `send_bytes()` for audio
+
+while let Some(message) = socket.receive().await? {
+    let event: Event = message.json()?;
+}
+
+// In a test, with the feature `test` of the dev-dependency.
+let fake = WebSocket::fake().with("api.example.com/*", [json!({ "type": "ready" })]);
+
+fake.assert_sent_count(1);
+```
+
 ## Guide
 
 The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. Each one starts with a summary under its title, `> **TL;DR** ...`: two or three sentences that already answer the common case. An agent reads it in `llms.txt` before it opens the page, so change it when the page changes. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna-framework --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.
 
 - Write like the Laravel docs: "You may…", short sections, a colon before each example, tables for lists of methods.
 - The first example of a page shows `use athenna::prelude::*;`, the next ones hide it with `# `.
-- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
+- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `WebSocket::fake(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
 - Only neutral names in examples: Ana, Lima, example.com.

@@ -49,3 +49,4 @@ After `core`, the first application runs. Its memory and CPU are measured, and w
 23. [resource](resource.md): Shape the data that leaves the application.
 24. [sentry](sentry.md): Report errors to Sentry.
 25. [cli](cli.md): The `athenna` command, installed in the computer. It creates projects and files.
+26. [websocket](websocket.md): Connect to WebSockets, serve them and send messages to channels.
