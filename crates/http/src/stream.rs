@@ -147,7 +147,9 @@ impl<T: Send + 'static> Channel<T> {
         let producer = (self.producer)(Arc::clone(&start.report));
 
         tokio::spawn(
-            crate::urls::scope(start.origin.clone(), producer).instrument(start.span.clone()),
+            crate::request::Scope::Origin(start.origin.clone())
+                .run(producer)
+                .instrument(start.span.clone()),
         );
 
         self.receiver

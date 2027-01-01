@@ -264,9 +264,9 @@ impl RequestParts {
     /// One part of the request, as it came.
     pub(crate) fn raw(&self, part: Part) -> &Value {
         match part {
-            Part::Params => &self.params,
-            Part::Query => &self.query,
-            Part::Body => &self.body,
+            Part::Params => self.params.json(),
+            Part::Query => self.query(),
+            Part::Body => self.body(),
             Part::Headers => self.headers.json(),
         }
     }

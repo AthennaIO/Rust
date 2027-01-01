@@ -27,6 +27,7 @@ use crate::cookie::Cookie;
 use crate::dispatch::After;
 use crate::exceptions::NotFoundException;
 use crate::helmet::{CspNonce, Helmet};
+use crate::request::RequestParts;
 use crate::session::Session;
 
 /// The body of the answer of the server.
@@ -76,12 +77,9 @@ struct State {
     helmet: Option<Helmet>,
     /// The nonces of the `Content-Security-Policy`, once asked for.
     nonce: Option<CspNonce>,
-    /// The session of the request, whose token of CSRF the views receive.
-    session: Option<Session>,
-    /// The protocol and the host of the request, as `https://example.com`.
-    origin: Option<Arc<str>>,
-    /// The `Referer` of the request, for `redirect_back()`.
-    referer: Option<HeaderValue>,
+    /// The request: its session, whose token of CSRF the views receive, and its host and its
+    /// `Referer`, for `redirect_back()`.
+    request: Option<Arc<RequestParts>>,
 }
 
 pub(crate) enum Body {
@@ -122,9 +120,7 @@ impl Response {
                 answers: None,
                 helmet: None,
                 nonce: None,
-                session: None,
-                origin: None,
-                referer: None,
+                request: None,
             })),
             started: Instant::now(),
         }
@@ -757,15 +753,11 @@ impl Response {
         let mut data = serde_json::to_value(data).map_err(|error| {
             Exception::new(format!("The data of the view is not valid: {error}"))
         })?;
-        let token = self
-            .lock()
-            .session
-            .as_ref()
-            .and_then(|session| session.token().ok());
+        let token = self.session().and_then(|session| session.token().ok());
 
         if let (Value::Object(data), Some(token)) = (&mut data, token) {
             let field = format!(r#"<input type="hidden" name="_token" value="{token}">"#);
-            let session = self.lock().session.clone().unwrap_or_default();
+            let session = self.session().unwrap_or_default();
             let flashed = |key| {
                 session
                     .get::<Value>(key)
@@ -789,34 +781,28 @@ impl Response {
 
     /// Give the answer what it needs of its request: the session, for the views, and the
     /// origin and the `Referer`, for `redirect_back()`.
-    pub(crate) fn use_request(
-        &self,
-        session: Session,
-        origin: Arc<str>,
-        referer: Option<HeaderValue>,
-    ) {
-        let mut state = self.lock();
+    pub(crate) fn use_request(&self, request: Arc<RequestParts>) {
+        self.lock().request = Some(request);
+    }
 
-        state.session = Some(session);
-        state.origin = Some(origin);
-        state.referer = referer;
+    /// The session of the request.
+    fn session(&self) -> Option<Session> {
+        self.lock()
+            .request
+            .as_ref()
+            .map(|parts| parts.session.clone())
     }
 
     /// The page that the user came from: the `Referer`, or else the last page that the
     /// session saw, when they are pages of the application, or else `/`.
     pub(crate) fn back_url(&self) -> String {
-        let (origin, referer, session) = {
-            let state = self.lock();
-
-            (
-                state.origin.clone(),
-                state
-                    .referer
-                    .as_ref()
-                    .map(|url| String::from_utf8_lossy(url.as_bytes()).into_owned()),
-                state.session.clone(),
-            )
-        };
+        let request = self.lock().request.clone();
+        let origin = request.as_ref().map(|parts| Arc::clone(parts.origin()));
+        let referer = request
+            .as_ref()
+            .and_then(|parts| parts.headers.map.get(http::header::REFERER))
+            .map(|url| String::from_utf8_lossy(url.as_bytes()).into_owned());
+        let session = request.map(|parts| parts.session.clone());
         let ours = |url: &String| {
             origin.as_deref().is_some_and(|origin| {
                 url.strip_prefix(origin)
@@ -857,7 +843,7 @@ impl Response {
     /// }
     /// ```
     pub fn redirect_back(&self) -> Result<Response> {
-        let session = self.lock().session.clone();
+        let session = self.session();
 
         if let Some(session) = session {
             session.went_back();

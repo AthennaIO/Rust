@@ -5,6 +5,7 @@ pub(crate) mod path;
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use crate::middleware::{
     Kind, Known, Use,
 };
 use crate::rate_limit::RateLimit;
+use crate::request::Params;
 use path::{Found, Miss, Pattern, Tree};
 
 static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
@@ -230,6 +232,15 @@ impl Definition {
             }
             false => self.url(),
         }
+    }
+}
+
+impl Registry {
+    /// The routes changed, so the table is built again.
+    fn changed(&mut self) {
+        self.version += 1;
+        // While the registry is locked, so who reads the new number waits for the change.
+        VERSION.fetch_add(1, Ordering::AcqRel);
     }
 }
 
@@ -1462,7 +1473,7 @@ impl RouteGroup {
             }
         }
 
-        registry.version += 1;
+        registry.changed();
     }
 }
 
@@ -1983,7 +1994,7 @@ fn add(definition: Definition) -> Route {
     let id = registry.routes.len();
 
     registry.routes.push(definition);
-    registry.version += 1;
+    registry.changed();
 
     for group in open {
         if let Some(routes) = registry.groups.get_mut(group) {
@@ -2001,7 +2012,7 @@ fn change(id: usize, change: impl FnOnce(&mut Definition)) {
         change(route);
     }
 
-    registry.version += 1;
+    registry.changed();
 }
 
 /// A route, as the OpenAPI document reads it.
@@ -2034,13 +2045,13 @@ pub(crate) fn documented() -> (u64, Vec<Documented>) {
 
 /// Build the table again in the next request, as after `Server::middleware()`.
 pub(crate) fn changed() {
-    registry().version += 1;
+    registry().changed();
 }
 
 /// The routes, ready to answer.
 pub(crate) struct Table {
     trees: Vec<(Method, Tree)>,
-    routes: Vec<Compiled>,
+    routes: Vec<Arc<Compiled>>,
     /// The parts of the prefix of each fallback, as `admin` and `:team`, and its route.
     fallbacks: Vec<(Vec<String>, usize)>,
     /// The ones of every request.
@@ -2064,17 +2075,13 @@ pub(crate) struct Compiled {
     pub(crate) rate_limited: bool,
     /// The limits of the route, of its groups too.
     pub(crate) rate_limits: Vec<Arc<RateLimit>>,
-    names: Vec<String>,
+    names: Arc<[String]>,
 }
 
 /// The route of a request and its parameters.
 pub(crate) struct Matched<'a> {
-    pub(crate) route: &'a Compiled,
-    /// Where the route is in the table, for `Table::route()`.
-    pub(crate) index: usize,
-    pub(crate) params: Value,
-    /// The size of the longest parameter.
-    pub(crate) longest: usize,
+    pub(crate) route: &'a Arc<Compiled>,
+    pub(crate) params: Params,
 }
 
 impl Table {
@@ -2095,20 +2102,10 @@ impl Table {
             values,
         } = tree.find(path)?;
         let route = self.routes.get(index).ok_or(Miss::NotFound)?;
-        let longest = values.iter().map(String::len).max().unwrap_or(0);
-        let params = route
-            .names
-            .iter()
-            .cloned()
-            .zip(values.into_iter().map(Value::from))
-            .collect::<serde_json::Map<_, _>>()
-            .into();
 
         Ok(Matched {
             route,
-            index,
-            params,
-            longest,
+            params: Params::new(Arc::clone(&route.names), values),
         })
     }
 
@@ -2135,7 +2132,8 @@ impl Table {
             .fallbacks
             .iter()
             .filter_map(|(scope, index)| {
-                let mut params = serde_json::Map::new();
+                let mut names = Vec::new();
+                let mut values = Vec::new();
 
                 if scope.len() > parts.len() {
                     return None;
@@ -2144,34 +2142,32 @@ impl Table {
                 for (each, part) in scope.iter().zip(&parts) {
                     match each.strip_prefix(':') {
                         Some(name) => {
-                            params.insert(name.to_string(), Value::from(*part));
+                            names.push(name.to_string());
+                            values.push((*part).to_string());
                         }
                         None if each == part => {}
                         None => return None,
                     }
                 }
 
-                Some(((scope.len(), scope.len() - params.len()), *index, params))
+                Some((
+                    (scope.len(), scope.len() - names.len()),
+                    *index,
+                    names,
+                    values,
+                ))
             })
             .max_by_key(|(rank, ..)| *rank);
-        let Some((_, index, params)) = found else {
+        let Some((_, index, names, values)) = found else {
             return Ok(None);
         };
         let Some(route) = self.routes.get(index) else {
             return Ok(None);
         };
-        let longest = params
-            .values()
-            .filter_map(Value::as_str)
-            .map(str::len)
-            .max()
-            .unwrap_or(0);
 
         Ok(Some(Matched {
             route,
-            index,
-            params: Value::Object(params),
-            longest,
+            params: Params::new(names.into(), values),
         }))
     }
 
@@ -2181,16 +2177,48 @@ impl Table {
             .iter()
             .rev()
             .find(|route| route.name.as_deref() == Some(name))
+            .map(AsRef::as_ref)
     }
+}
 
-    /// A route that `find()` gave.
-    pub(crate) fn route(&self, index: usize) -> Option<&Compiled> {
-        self.routes.get(index)
-    }
+/// Changes each time the routes do, so a thread knows that its table is an old one.
+static VERSION: AtomicU64 = AtomicU64::new(1);
+
+/// What the table of a thread was built from: the version of the routes and of the config.
+type Built = (u64, u64);
+
+thread_local! {
+    /// Each request reads the table, so each thread keeps it, and takes no lock while
+    /// nothing changes.
+    static KEPT: RefCell<Option<(Built, Arc<Table>)>> = const { RefCell::new(None) };
 }
 
 /// The table of the current routes, built again when they changed.
 pub(crate) fn table() -> Result<Arc<Table>> {
+    // Read before the table, so a change in the middle is seen by the next request.
+    let now = (
+        VERSION.load(Ordering::Acquire),
+        athenna_config::__private::version(),
+    );
+    let kept = KEPT.with_borrow(|kept| {
+        kept.as_ref()
+            .filter(|(built, _)| *built == now)
+            .map(|(_, table)| Arc::clone(table))
+    });
+
+    if let Some(table) = kept {
+        return Ok(table);
+    }
+
+    let table = current()?;
+
+    KEPT.set(Some((now, Arc::clone(&table))));
+
+    Ok(table)
+}
+
+/// The table that every thread shares.
+fn current() -> Result<Arc<Table>> {
     let docs = docs();
     let registry = registry();
     let mut cached = TABLE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2264,7 +2292,7 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
             if let Err(other) = trees[position].1.insert(&pattern, index) {
                 let other = routes
                     .get(other)
-                    .map_or(url.as_str(), |route: &Compiled| &route.url);
+                    .map_or(url.as_str(), |route: &Arc<Compiled>| &route.url);
 
                 taken.push((method.to_string(), other));
             }
@@ -2305,7 +2333,7 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
             .filter_map(|used| globals.terminator(used).map_err(&mut missing).ok())
             .collect();
 
-        routes.push(Compiled {
+        routes.push(Arc::new(Compiled {
             // The span and the logs show a fixed label, never the path of the request.
             url: definition.shown_url(),
             name: definition.name.clone(),
@@ -2319,8 +2347,8 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
             helmet: definition.helmet.clone(),
             rate_limited: definition.rate_limited(),
             rate_limits: definition.rate_limits_in_order(),
-            names: pattern.names,
-        });
+            names: pattern.names.into(),
+        }));
     }
 
     // A route of the project at the same path wins.
@@ -2345,7 +2373,7 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
         }
 
         if answers {
-            routes.push(Compiled {
+            routes.push(Arc::new(Compiled {
                 url,
                 name: None,
                 endpoint: handler.endpoint,
@@ -2358,8 +2386,8 @@ fn build(registry: &Registry, docs: Option<&str>) -> Result<Table> {
                 helmet: None,
                 rate_limited: false,
                 rate_limits: Vec::new(),
-                names: pattern.names,
-            });
+                names: pattern.names.into(),
+            }));
         }
     }
 

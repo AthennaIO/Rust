@@ -1,7 +1,5 @@
 //! The URLs of the named routes, signed or not, and the check of a signed one.
 
-use std::future::Future;
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use athenna_common::{Exception, Result, Value};
@@ -48,22 +46,11 @@ const QUERY: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
-tokio::task_local! {
-    /// The protocol and the host of the request that runs now, as `https://example.com`.
-    static ORIGIN: Arc<str>;
-}
-
-/// Run a part of a request knowing its protocol and host.
-pub(crate) fn scope<F: Future>(origin: Arc<str>, future: F) -> impl Future<Output = F::Output> {
-    ORIGIN.scope(origin, future)
-}
-
 /// The protocol and the host of the URLs: the ones of the request that runs now, or
 /// `APP_URL` outside a request, as in a command.
 fn origin() -> String {
-    ORIGIN
-        .try_with(ToString::to_string)
-        .unwrap_or_else(|_| Config::get::<App>().url.trim_end_matches('/').to_string())
+    crate::request::Scope::origin()
+        .unwrap_or_else(|| Config::get::<App>().url.trim_end_matches('/').to_string())
 }
 
 /// The URL of the route with the name, as `https://example.com/users/7?tab=posts`.

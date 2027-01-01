@@ -1,9 +1,10 @@
 //! The request that a method receives.
 
 use std::fmt::{self, Debug, Formatter};
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use athenna_common::{Exception, Json, Result, Value};
 use bytes::Bytes;
@@ -15,6 +16,7 @@ use crate::exceptions::{NotFoundException, UnprocessableEntityException};
 use crate::filters::{FiltersParser, RequestFiltersOptions};
 use crate::rate_limit::RateLimit;
 use crate::response::headers_to_json;
+use crate::router::Compiled;
 use crate::schema::{Part, RouteSchema, Untyped, Validated};
 use crate::session::Session;
 use crate::upload::{UploadedFile, Uploads};
@@ -29,28 +31,27 @@ pub struct RequestParts {
     /// The host and the port, from the `Host` header, or the address of the server.
     pub(crate) host: String,
     pub(crate) secure: bool,
-    /// The protocol and the host, as `https://example.com`.
-    pub(crate) origin: Arc<str>,
+    /// The protocol and the host, as `https://example.com`, once asked for.
+    pub(crate) origin: OnceLock<Arc<str>>,
     /// The address of the client, after the trusted proxies.
     pub(crate) client: Option<IpAddr>,
     /// The address of the connection.
     pub(crate) remote: Option<SocketAddr>,
     pub(crate) local: Option<SocketAddr>,
     pub(crate) headers: Headers,
-    pub(crate) params: Value,
-    pub(crate) query: Value,
-    pub(crate) body: Value,
-    pub(crate) raw_body: Bytes,
-    pub(crate) route_name: Option<String>,
-    pub(crate) route_url: String,
+    pub(crate) params: Params,
+    /// The query as JSON, once asked for.
+    pub(crate) query: OnceLock<Box<Value>>,
+    /// The body, once read: after the limits of the route, which have the request before.
+    pub(crate) received: OnceLock<Received>,
+    /// The route that answers, or nothing, as in a 404.
+    pub(crate) route: Option<Arc<Compiled>>,
     /// The parts that the `RouteSchema` of the route validated, once it read them.
-    pub(crate) validated: OnceLock<Validated>,
-    /// The files of a form. The last copy deletes them.
-    pub(crate) uploads: Arc<Uploads>,
+    pub(crate) validated: OnceLock<Box<Validated>>,
     /// The body of a route with `.stream_body()`.
-    pub(crate) streamed: Arc<Streamed>,
+    pub(crate) streamed: OnceLock<Arc<Streamed>>,
     /// The limits of the route that counted the request before its body.
-    pub(crate) counted: Vec<Arc<RateLimit>>,
+    pub(crate) counted: OnceLock<Vec<Arc<RateLimit>>>,
     /// The session of the request, for `old()`.
     pub(crate) session: Session,
     /// The fields of the body of the `RouteSchema` that never go back to a form, as its
@@ -60,10 +61,9 @@ pub struct RequestParts {
 
 /// The headers of a request. Most requests read one or two of them, so the JSON with all
 /// is only made for who asks for it.
-#[derive(Clone)]
 pub(crate) struct Headers {
     pub(crate) map: HeaderMap,
-    json: OnceLock<Value>,
+    json: OnceLock<Box<Value>>,
 }
 
 impl Headers {
@@ -76,7 +76,8 @@ impl Headers {
 
     /// All the headers as JSON, by their names in lower case.
     pub(crate) fn json(&self) -> &Value {
-        self.json.get_or_init(|| headers_to_json(&self.map))
+        self.json
+            .get_or_init(|| Box::new(headers_to_json(&self.map)))
     }
 
     /// The value of a header that came once, with only the characters that need no change.
@@ -93,38 +94,143 @@ impl Headers {
     }
 }
 
-impl RequestParts {
-    /// A copy, without what the `RouteSchema` validated. The files stay until the last
-    /// copy drops.
-    pub(crate) fn duplicate(&self) -> Self {
+tokio::task_local! {
+    /// The request that runs now, for the URLs and for the files of its body.
+    static CURRENT: Scope;
+}
+
+/// What the code of a request knows without its context.
+pub(crate) enum Scope {
+    Request(Arc<RequestParts>),
+    /// A stream, which only needs the protocol and the host, so the files of the form do not
+    /// wait for its end.
+    Origin(Arc<str>),
+}
+
+impl Scope {
+    /// Run a part of a request knowing it.
+    pub(crate) fn run<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        CURRENT.scope(self, future)
+    }
+
+    /// The protocol and the host of the request that runs now, if there is one.
+    pub(crate) fn origin() -> Option<String> {
+        CURRENT
+            .try_with(|scope| match scope {
+                Self::Request(parts) => parts.origin().to_string(),
+                Self::Origin(origin) => origin.to_string(),
+            })
+            .ok()
+    }
+
+    /// The files of the request that runs now.
+    #[cfg(feature = "validator")]
+    pub(crate) fn files() -> Option<Arc<Uploads>> {
+        CURRENT
+            .try_with(|scope| match scope {
+                Self::Request(parts) => parts.files().cloned(),
+                Self::Origin(_) => None,
+            })
+            .ok()
+            .flatten()
+    }
+}
+
+/// The parameters of a path, by the names of its route. The JSON with all is only made for
+/// who asks for it.
+pub(crate) struct Params {
+    names: Arc<[String]>,
+    values: Vec<String>,
+    json: OnceLock<Box<Value>>,
+}
+
+impl Params {
+    pub(crate) fn new(names: Arc<[String]>, values: Vec<String>) -> Self {
         Self {
-            id: self.id.clone(),
-            method: self.method.clone(),
-            uri: self.uri.clone(),
-            version: self.version,
-            host: self.host.clone(),
-            secure: self.secure,
-            origin: Arc::clone(&self.origin),
-            client: self.client,
-            remote: self.remote,
-            local: self.local,
-            headers: self.headers.clone(),
-            params: self.params.clone(),
-            query: self.query.clone(),
-            body: self.body.clone(),
-            raw_body: self.raw_body.clone(),
-            route_name: self.route_name.clone(),
-            route_url: self.route_url.clone(),
-            validated: OnceLock::new(),
-            uploads: Arc::clone(&self.uploads),
-            streamed: Arc::clone(&self.streamed),
-            counted: self.counted.clone(),
-            session: self.session.clone(),
-            write_only: self
-                .write_only
-                .get()
-                .map_or_else(OnceLock::new, |fields| OnceLock::from(*fields)),
+            names,
+            values,
+            json: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn json(&self) -> &Value {
+        self.json.get_or_init(|| {
+            let fields = self
+                .names
+                .iter()
+                .cloned()
+                .zip(self.values.iter().cloned().map(Value::from))
+                .collect();
+
+            Box::new(Value::Object(fields))
+        })
+    }
+
+    fn one(&self, name: &str) -> Option<&str> {
+        let index = self.names.iter().rposition(|each| each == name)?;
+
+        self.values.get(index).map(String::as_str)
+    }
+
+    /// The size of the longest one.
+    pub(crate) fn longest(&self) -> usize {
+        self.values.iter().map(String::len).max().unwrap_or(0)
+    }
+}
+
+/// The body of a request, read into memory.
+pub(crate) struct Received {
+    pub(crate) body: Value,
+    pub(crate) raw: Bytes,
+    /// The files of a form. The last copy deletes them.
+    pub(crate) uploads: Option<Arc<Uploads>>,
+}
+
+/// The body of a request that has none, or that did not read it yet.
+static NO_BODY: LazyLock<Value> = LazyLock::new(|| Value::Object(serde_json::Map::new()));
+
+impl RequestParts {
+    /// The protocol and the host, as `https://example.com`.
+    pub(crate) fn origin(&self) -> &Arc<str> {
+        self.origin.get_or_init(|| {
+            let protocol = if self.secure { "https" } else { "http" };
+
+            format!("{protocol}://{}", self.host).into()
+        })
+    }
+
+    pub(crate) fn query(&self) -> &Value {
+        self.query.get_or_init(|| {
+            Box::new(crate::dispatch::fields(
+                self.uri.query().unwrap_or_default().as_bytes(),
+            ))
+        })
+    }
+
+    pub(crate) fn body(&self) -> &Value {
+        self.received
+            .get()
+            .map_or(&*NO_BODY, |received| &received.body)
+    }
+
+    /// The path of the route, as `/orders/:id`. Without a route, the path of the request.
+    pub(crate) fn route_url(&self) -> &str {
+        self.route
+            .as_ref()
+            .map_or_else(|| self.uri.path(), |route| &route.url)
+    }
+
+    pub(crate) fn files(&self) -> Option<&Arc<Uploads>> {
+        self.received.get()?.uploads.as_ref()
+    }
+
+    fn streamed(&self) -> &Arc<Streamed> {
+        self.streamed.get_or_init(Streamed::unused)
+    }
+
+    /// Who called `.stream_body()` in the route, which most routes do not.
+    fn has_stream(&self) -> Option<&Arc<Streamed>> {
+        self.streamed.get()
     }
 }
 
@@ -372,7 +478,7 @@ impl<S: RouteSchema> Request<S> {
 
     /// The protocol and the host of the request, as `https://example.com`.
     pub(crate) fn origin(&self) -> Arc<str> {
-        Arc::clone(&self.parts.origin)
+        Arc::clone(self.parts.origin())
     }
 
     /// The protocol of the request: `http` or `https`.
@@ -422,7 +528,7 @@ impl<S: RouteSchema> Request<S> {
     /// Route::get("/orders/:id", show).name("orders.show");
     /// ```
     pub fn route_name(&self) -> Option<&str> {
-        self.parts.route_name.as_deref()
+        self.parts.route.as_ref()?.name.as_deref()
     }
 
     /// The path of the request, without the query, as `/orders/7`.
@@ -471,7 +577,7 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn route_url(&self) -> &str {
-        &self.parts.route_url
+        self.parts.route_url()
     }
 
     /// The path of the route with the protocol and the host, as
@@ -627,15 +733,18 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn param<T: FromStr>(&self, name: &str) -> Result<T> {
-        let Some(value) = self
-            .parts
-            .part(Part::Params)
-            .get(name)
-            .and_then(Value::as_str)
-        else {
+        let value = if self.parts.has_validated(Part::Params) {
+            self.parts
+                .part(Part::Params)
+                .get(name)
+                .and_then(Value::as_str)
+        } else {
+            self.parts.params.one(name)
+        };
+        let Some(value) = value else {
             return Err(Exception::new(format!(
                 "The route {} has no parameter `{name}`.",
-                self.parts.route_url
+                self.parts.route_url()
             )));
         };
 
@@ -882,7 +991,10 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn raw_body(&self) -> &[u8] {
-        &self.parts.raw_body
+        self.parts
+            .received
+            .get()
+            .map_or(&[], |received| &received.raw)
     }
 
     /// Tell if the body is a form with files, `multipart/form-data`.
@@ -922,7 +1034,7 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn file(&self, name: &str) -> Option<UploadedFile> {
-        self.parts.uploads.of(name).next().cloned()
+        self.parts.files()?.of(name).next().cloned()
     }
 
     /// Every file of a field of the form, and inside it, in the order the user chose
@@ -942,7 +1054,10 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn files(&self, name: &str) -> Vec<UploadedFile> {
-        self.parts.uploads.of(name).cloned().collect()
+        self.parts
+            .files()
+            .map(|files| files.of(name).cloned().collect())
+            .unwrap_or_default()
     }
 
     /// Every file of the form, of every field, in the order they arrived. `field()` says
@@ -966,7 +1081,10 @@ impl<S: RouteSchema> Request<S> {
     /// }
     /// ```
     pub fn all_files(&self) -> Vec<UploadedFile> {
-        self.parts.uploads.files.clone()
+        self.parts
+            .files()
+            .map(|uploads| uploads.files.clone())
+            .unwrap_or_default()
     }
 
     /// The body, in pieces as it arrives, in a route with `.stream_body()`, as for a big
@@ -998,30 +1116,29 @@ impl<S: RouteSchema> Request<S> {
     /// .timeout(None);
     /// ```
     pub fn stream(&self) -> Result<BodyStream> {
-        self.parts.streamed.take()
+        self.parts.streamed().take()
     }
 
     /// Let the body of a route with `.stream_body()` go, when its method did not take it.
     pub(crate) fn release_stream(&self) {
-        self.parts.streamed.release();
+        if let Some(streamed) = self.parts.has_stream() {
+            streamed.release();
+        }
     }
 
     /// Tell if the limit counted the request before its body.
     pub(crate) fn counted(&self, limit: &RateLimit) -> bool {
         self.parts
             .counted
-            .iter()
+            .get()
+            .into_iter()
+            .flatten()
             .any(|counted| std::ptr::eq(Arc::as_ptr(counted), limit))
     }
 
     /// The error that stopped the body of a route with `.stream_body()`.
     pub(crate) fn stopped_stream(&self) -> Option<Exception> {
-        self.parts.streamed.stopped()
-    }
-
-    /// The files of the request, for the tasks that run its code.
-    pub(crate) fn uploads(&self) -> Arc<Uploads> {
-        Arc::clone(&self.parts.uploads)
+        self.parts.has_stream()?.stopped()
     }
 
     /// Read the filters of a list from the query: `page`, `limit`, `search`, `select`,

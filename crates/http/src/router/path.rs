@@ -3,9 +3,6 @@
 //! A fixed part comes before a parameter, and a parameter before `*`. When a way ends
 //! without a route, the search goes back and tries the next one.
 
-use std::borrow::Cow;
-use std::collections::HashMap;
-
 use percent_encoding::percent_decode_str;
 
 /// One part of a path, between two `/`.
@@ -113,10 +110,14 @@ impl Pattern {
     }
 }
 
+/// How many parts a path may have without a list of them.
+const SHORT: usize = 8;
+
 /// The routes of one method, as a tree of the parts of their paths.
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
-    fixed: HashMap<String, Tree>,
+    /// In the order of their texts, to search in halves: it costs less than a hash.
+    fixed: Vec<(String, Tree)>,
     param: Option<Box<Tree>>,
     wildcard: Option<usize>,
     route: Option<usize>,
@@ -152,7 +153,17 @@ impl Tree {
 
         for piece in &pattern.pieces {
             node = match piece {
-                Piece::Fixed(text) => node.fixed.entry(text.clone()).or_default(),
+                Piece::Fixed(text) => {
+                    let at = match node.fixed.binary_search_by(|(each, _)| each.cmp(text)) {
+                        Ok(at) => at,
+                        Err(at) => {
+                            node.fixed.insert(at, (text.clone(), Tree::default()));
+                            at
+                        }
+                    };
+
+                    &mut node.fixed[at].1
+                }
                 Piece::Param => node.param.get_or_insert_with(Box::default),
                 Piece::Wildcard => {
                     return match node.wildcard {
@@ -177,26 +188,47 @@ impl Tree {
 
     /// Find the route of a path, as `/orders/7`, without the query.
     pub(crate) fn find(&self, path: &str) -> Result<Found, Miss> {
-        let segments = decoded(path)?;
+        // Most paths are short and have nothing to decode, so they need no list.
+        if !path.contains('%') {
+            let mut short = [""; SHORT];
+            let mut parts = path.strip_prefix('/').unwrap_or(path).split('/');
+            let count = short
+                .iter_mut()
+                .zip(&mut parts)
+                .map(|(place, part)| *place = part)
+                .count();
 
+            if parts.next().is_none() {
+                return self.route_of(&short[..count]);
+            }
+        }
+
+        self.route_of(&decoded(path)?)
+    }
+
+    fn route_of<T: AsRef<str>>(&self, segments: &[T]) -> Result<Found, Miss> {
         let mut captures = Vec::new();
         let route = self
-            .search(&segments, 0, &mut captures)
+            .search(segments, 0, &mut captures)
             .ok_or(Miss::NotFound)?;
         let values = captures
             .into_iter()
             .map(|capture| match capture {
-                Capture::One(at) => segments[at].to_string(),
-                Capture::Rest(at) => segments[at..].join("/"),
+                Capture::One(at) => segments[at].as_ref().to_string(),
+                Capture::Rest(at) => {
+                    let rest: Vec<&str> = segments[at..].iter().map(AsRef::as_ref).collect();
+
+                    rest.join("/")
+                }
             })
             .collect();
 
         Ok(Found { route, values })
     }
 
-    fn search(
+    fn search<T: AsRef<str>>(
         &self,
-        segments: &[Cow<'_, str>],
+        segments: &[T],
         at: usize,
         captures: &mut Vec<Capture>,
     ) -> Option<usize> {
@@ -206,8 +238,9 @@ impl Tree {
 
         if let Some(found) = self
             .fixed
-            .get(segment.as_ref())
-            .and_then(|child| child.search(segments, at + 1, captures))
+            .binary_search_by(|(text, _)| text.as_str().cmp(segment.as_ref()))
+            .ok()
+            .and_then(|found| self.fixed[found].1.search(segments, at + 1, captures))
         {
             return Some(found);
         }

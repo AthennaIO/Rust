@@ -137,7 +137,7 @@ impl<'a> Reader<'a> {
         match self.failure {
             None => {
                 // A request is read once, so the slot is empty.
-                let _ = self.request.validated.set(self.validated);
+                let _ = self.request.validated.set(Box::new(self.validated));
 
                 Ok(())
             }

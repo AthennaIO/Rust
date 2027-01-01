@@ -4,8 +4,8 @@
 use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
 
 use athenna_common::{Exception, Result, Value, json};
 use bytes::Bytes;
@@ -21,11 +21,6 @@ const SNIFFED_BYTES: usize = 8 * 1024;
 /// The key of the object that stands for a file in the body.
 pub(crate) const MARKER: &str = "$upload";
 
-tokio::task_local! {
-    /// The files of the request that runs now, for the validation of its body.
-    static CURRENT: Arc<Uploads>;
-}
-
 /// The files of a request. Dropping the last copy deletes their temporary files, also
 /// when the request stops in the middle of its body.
 #[derive(Debug, Default)]
@@ -34,14 +29,7 @@ pub(crate) struct Uploads {
     temporary: Vec<TempPath>,
 }
 
-/// What a request without files has: one for all of them.
-static NONE: LazyLock<Arc<Uploads>> = LazyLock::new(Arc::default);
-
 impl Uploads {
-    pub(crate) fn none() -> Arc<Self> {
-        Arc::clone(&NONE)
-    }
-
     /// The files of a field, or inside it: `photos` has `photos[]`, `photos[0]` and
     /// `photos[1]`.
     pub(crate) fn of<'a>(&'a self, field: &'a str) -> impl Iterator<Item = &'a UploadedFile> {
@@ -56,27 +44,14 @@ impl Uploads {
     }
 }
 
-/// Run a future of a request, so the validation of its body finds its files.
-pub(crate) fn scope<F: Future>(
-    uploads: Arc<Uploads>,
-    future: F,
-) -> impl Future<Output = F::Output> {
-    CURRENT.scope(uploads, future)
-}
-
 /// The file of the request that runs now, by the id in its body.
 #[cfg(feature = "validator")]
 fn current(id: &str) -> Option<UploadedFile> {
-    CURRENT
-        .try_with(|uploads| {
-            uploads
-                .files
-                .iter()
-                .find(|file| file.inner.id == id)
-                .cloned()
-        })
-        .ok()
-        .flatten()
+    crate::request::Scope::files()?
+        .files
+        .iter()
+        .find(|file| file.inner.id == id)
+        .cloned()
 }
 
 /// A file received in a form, `multipart/form-data`, from `ctx.request.file()` or a
