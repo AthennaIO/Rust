@@ -61,11 +61,11 @@ pub struct Session {
 
 #[derive(Default)]
 struct Inner {
-    started: Option<Started>,
+    started: Option<Box<Started>>,
     /// What a test gave with `.with_session()`, put in the session when it starts.
-    seed: Option<Value>,
+    seed: Option<Box<Value>>,
     /// The session after it was saved, for the asserts of a test.
-    saved: Option<Value>,
+    saved: Option<Box<Value>>,
     /// The request went back to the page before, so it is not a page to go back to.
     went_back: bool,
     /// The session was saved before the answer went out, so a change would be lost.
@@ -634,14 +634,15 @@ impl Session {
     pub(crate) fn seeded(seed: Option<Value>) -> Self {
         let session = Self::default();
 
-        session.lock().seed = seed;
+        session.lock().seed = seed.map(Box::new);
+
         session
     }
 
     /// The values of the session after it was saved, for the asserts of a test.
     #[cfg(feature = "testing")]
     pub(crate) fn saved(&self) -> Option<Value> {
-        self.lock().saved.clone()
+        self.lock().saved.as_deref().cloned()
     }
 }
 
@@ -684,10 +685,10 @@ impl Middleware for StartSession {
         {
             let mut inner = ctx.session.lock();
 
-            inner.started = Some(started);
+            inner.started = Some(Box::new(started));
 
             if let Some(seed) = inner.seed.take()
-                && let (Value::Object(seed), Some(started)) = (seed, inner.started.as_mut())
+                && let (Value::Object(seed), Some(started)) = (*seed, inner.started.as_mut())
             {
                 for (key, value) in seed {
                     Json::set(&mut started.payload.data, &key, value);
@@ -853,7 +854,7 @@ async fn save(
         mut payload,
         stored,
         left,
-    } = started;
+    } = *started;
 
     // The values flashed a request ago go away, and the new ones last one more.
     for key in std::mem::take(&mut payload.flash.old) {
@@ -923,7 +924,7 @@ async fn save(
     };
     ctx.response
         .cookie(cookie_of(config, name, value, lifetime));
-    ctx.session.lock().saved = Some(payload.data);
+    ctx.session.lock().saved = Some(Box::new(payload.data));
 
     Ok(())
 }

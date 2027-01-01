@@ -217,6 +217,8 @@ pub struct ErrorContext {
 /// ```
 #[derive(Clone, Default)]
 pub struct Data {
+    // Never shared with the session: a value may keep the request, and the request keeps its
+    // session, so neither would be freed.
     entries: Arc<Mutex<Vec<Entry>>>,
 }
 

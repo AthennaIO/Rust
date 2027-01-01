@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use athenna_common::{Exception, Result, Value};
 use athenna_config::Config;
+use futures_util::FutureExt;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto;
@@ -554,8 +555,8 @@ async fn accept(listener: TcpListener, mut stopped: watch::Receiver<bool>, limit
                     local: stream.local_addr().ok(),
                     secure: false,
                 };
-                let service = service_fn(move |request| async move {
-                    Ok::<_, Infallible>(dispatch(request, connection).await)
+                let service = service_fn(move |request| {
+                    dispatch(request, connection).map(Ok::<_, Infallible>)
                 });
                 let served = builder
                     .serve_connection(TokioIo::new(stream), service)

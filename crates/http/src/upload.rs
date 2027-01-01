@@ -2,6 +2,7 @@
 //! own, deleted at the end of its request.
 
 use std::fmt;
+#[cfg(feature = "storage")]
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

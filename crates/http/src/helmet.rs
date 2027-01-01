@@ -1,6 +1,6 @@
 //! The headers of security of each answer, in `http.helmet`, and the ones of a route.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use athenna_config::Section;
@@ -575,6 +575,17 @@ thread_local! {
     static READY: RefCell<Option<Ready>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    /// The map of the last answer, empty, for the next one to fill. It only comes from an
+    /// answer with few headers, as most.
+    static SPARE: Cell<HeaderMap> = Cell::new(HeaderMap::new());
+}
+
+/// An empty map, with the room of another answer when there is one.
+pub(crate) fn spare() -> HeaderMap {
+    SPARE.take()
+}
+
 /// Write the headers of `http.helmet`, for an answer whose route changes none of them.
 pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig>) {
     READY.with_borrow_mut(|ready| {
@@ -601,14 +612,20 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
         let Some(ready) = ready else {
             return;
         };
-        let own = std::mem::take(headers);
+        let mut own = std::mem::take(headers);
 
         *headers = match &ready.last {
             Some(last) if ready.is_last(&own) => {
                 let mut all = last.clone();
 
-                for (place, (_, value)) in all.values_mut().skip(ready.values.len()).zip(own) {
+                for (place, (_, value)) in
+                    all.values_mut().skip(ready.values.len()).zip(own.drain())
+                {
                     *place = value;
+                }
+
+                if own.capacity() <= 16 {
+                    SPARE.set(own);
                 }
 
                 all

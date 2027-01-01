@@ -156,7 +156,7 @@ impl Response {
             state: Arc::new(Mutex::new(State {
                 status: StatusCode::OK,
                 status_set: false,
-                headers: HeaderMap::new(),
+                headers: crate::helmet::spare(),
                 problem: None,
                 body: Body::Empty,
                 data: Shown::Value(Value::Null),

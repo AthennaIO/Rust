@@ -112,10 +112,12 @@ struct Prepared {
 ///
 /// Everything after the body runs to its end, so the method, its interceptors, its
 /// terminators and its log finish even when the client goes away.
-pub(crate) async fn dispatch<B>(
+///
+/// What comes before the first wait runs here, so the future has room for nothing of it.
+pub(crate) fn dispatch<B>(
     request: http::Request<B>,
     connection: Connection,
-) -> http::Response<HttpBody>
+) -> impl Future<Output = http::Response<HttpBody>> + Send
 where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
@@ -131,23 +133,19 @@ where
         connection,
     );
     let cors = CorsRequest::read(&config.cors, &head.method, &head.uri, &head.headers);
+    let begun = begin(&config, head, connection, origin, cors.is_preflight());
+    let parts = &begun.ctx.request.parts;
+    let id = parts.id.clone();
     let span = tracing::info_span!(
         "request",
-        id = origin.id.as_str(),
-        method = head.method.as_str(),
-        path = head.uri.path(),
-        route = tracing::field::Empty,
+        id = id.as_str(),
+        method = parts.method.as_str(),
+        path = parts.uri.path(),
+        route = parts.route.as_ref().map(|route| route.url.as_str()),
     );
-    let id = origin.id.clone();
-    let preflight = cors.is_preflight();
-    let inside = span.clone();
 
     // One entrance in the span for the whole request, as each one costs a little.
     let answer = async move {
-        let begun = begin(&config, head, connection, origin, preflight, &inside);
-
-        drop(inside);
-
         let prepared = prepare(&config, begun, body).await;
         let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
 
@@ -158,17 +156,19 @@ where
         Whole(Some(Box::pin(AssertUnwindSafe(work).catch_unwind()))).await
     };
 
-    let mut response = answer.instrument(span).await.unwrap_or_else(|_| {
-        let mut response = plain_internal();
-        let config = Config::get::<HttpConfig>();
+    answer.instrument(span).map(move |answer| {
+        let mut response = answer.unwrap_or_else(|_| {
+            let mut response = plain_internal();
+            let config = Config::get::<HttpConfig>();
 
-        helmet::write(response.headers_mut(), &config.helmet, None, None);
-        write_id(response.headers_mut(), &config, id.as_str());
+            helmet::write(response.headers_mut(), &config.helmet, None, None);
+            write_id(response.headers_mut(), &config, id.as_str());
+            response
+        });
+
+        cors.write(response.headers_mut());
         response
-    });
-
-    cors.write(response.headers_mut());
-    response
+    })
 }
 
 /// A future that always runs to its end: dropped before it, as when the client goes away,
@@ -287,7 +287,6 @@ fn begin(
     connection: Connection,
     origin: Origin,
     preflight: bool,
-    span: &Span,
 ) -> Begun {
     #[cfg(feature = "testing")]
     let session = Session::seeded(
@@ -335,7 +334,7 @@ fn begin(
                 let found = match table.find(&parts.method, parts.uri.path()) {
                     Err(Miss::NotFound) => Lookup::Missing,
                     Err(Miss::BadUrl) => Lookup::Failed(bad_url(parts.uri.path())),
-                    Ok(matched) => found_route(config, &mut parts, matched, span),
+                    Ok(matched) => found_route(config, &mut parts, matched),
                 };
 
                 (Some(table), found)
@@ -383,7 +382,11 @@ async fn without_route(config: &HttpConfig, ctx: &mut Context, table: Option<&Ta
 
     match found {
         Ok(Some(matched)) => match Arc::get_mut(&mut ctx.request.parts) {
-            Some(parts) => found_route(config, parts, matched, &Span::current()),
+            Some(parts) => {
+                Span::current().record("route", matched.route.url.as_str());
+
+                found_route(config, parts, matched)
+            }
             // Nobody has the request before its route.
             None => Lookup::Failed(Exception::new("The request was shared before its route.")),
         },
@@ -572,17 +575,11 @@ fn too_long() -> Exception {
 }
 
 /// The route of a request, with its parameters in the parts.
-fn found_route(
-    config: &HttpConfig,
-    parts: &mut RequestParts,
-    matched: Matched<'_>,
-    span: &Span,
-) -> Lookup {
+fn found_route(config: &HttpConfig, parts: &mut RequestParts, matched: Matched<'_>) -> Lookup {
     if matched.params.longest() > config.max_param_length {
         return Lookup::Failed(too_long());
     }
 
-    span.record("route", matched.route.url.as_str());
     parts.params = matched.params;
     parts.route = Some(Arc::clone(matched.route));
 
