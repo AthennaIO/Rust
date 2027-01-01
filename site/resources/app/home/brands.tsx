@@ -31,7 +31,7 @@ const BRANDS: Brand[] = [
   { name: 'LinkApi', logo: 'linkapi' },
   { name: 'dente.ai', text: 'dente.ai', font: 'inter' },
   { name: 'Blocksands', logo: 'blocksands', text: 'BlockSands' },
-  { name: 'Boi Ouro', logo: 'boi-ouro', text: 'Boi Ouro', font: 'fred' },
+  { name: 'Boi Ouro', logo: 'boi-ouro' },
   { name: 'Smart Consulting', logo: 'smart-consulting' },
   { name: 'Wedonews', logo: 'wedonews' },
   { name: 'BraPay', logo: 'brapay' },
