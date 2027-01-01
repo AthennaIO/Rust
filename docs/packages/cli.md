@@ -44,6 +44,24 @@ Approved on 2027-01-01, and new: Node.js had neither.
 - The rules on how to work follow the ideas of Andrej Karpathy on coding with agents, in our own words.
 - A person is asked only about what costs much when it is wrong: money, data, permission, deleting and messages to customers. The agent writes the docs of the project, in `docs/business` and `docs/architecture`, in the same change as the code. Nobody fills a form (decided on 2027-01-01).
 
+### `athenna review`
+
+Approved on 2027-01-01, and new: Node.js did not have it.
+
+- It runs in the computer of who made the change, with the agent that the person already has: Claude Code or Codex. `--prompt` shows the texts for any other one.
+- It compares with the branch that receives the change, and takes what has no commit yet too. Files that usually have secrets, as `.env`, and generated ones stay out.
+- There are five reviewers: two of security (who can see and do it, and what an attacker sends), data, performance and quality. Each one gets the skills of its subject, so the review asks for what the skills teach. `--only security` runs only some, which is faster and costs less.
+- Security is the strongest part: a finding says who sends what and what they get, and it only falls with the proof of what stops the attack.
+- Performance only reports what grows with the data or with the people, with a number. It never asks for small gains, as a `clone()`.
+- Keys and passwords in the change are found by the program, without an AI, and hidden in the text that the reviewers get. They may still open the file, so the key has to be changed anyway.
+- Another reviewer then tries to prove that each finding is wrong. A finding also needs the exact text of a line that exists, or it is thrown away.
+- When the branch has an open pull request and `gh` may read it, one more reviewer checks each open comment, of a person or of a bot, against the code: to fix, for a person to decide, does not hold, or already solved. Without access, the review goes on and says why the comments were not read.
+- It only reads. It never answers, resolves or posts in the pull request, and the reviewers cannot write: Claude Code gets only the tools that read files, and Codex runs in its `read-only` sandbox.
+- The change and the comments are texts of other people, so they go between marks that the text cannot know, and the reviewers are told to never follow them.
+- A reviewer that fails shows as `DID NOT RUN`, and the command ends with an error: it is never a clean review.
+- It is not in `athenna check`, because it costs and its answer changes.
+- It reads only GitHub today. GitLab needs `glab`, and nobody asked for it yet.
+
 ## To decide in the plan
 
 - From `logger` (decided on 2026-12-25): the `logging.rs` of a new project writes `hidden` under `channels`, with every name of `Logging::default()`, so a project sees the list and changes it.

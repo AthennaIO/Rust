@@ -17,6 +17,7 @@ pub(super) const SKILLS: &[(&str, &str)] = &[
     skill!("athenna-project-docs/SKILL.md"),
     skill!("athenna-record-access/SKILL.md"),
     skill!("athenna-responses/SKILL.md"),
+    skill!("athenna-review/SKILL.md"),
     skill!("athenna-system-design/SKILL.md"),
     skill!("athenna-system-design/background-work.md"),
     skill!("athenna-system-design/cache.md"),
@@ -33,3 +34,17 @@ pub(super) const SKILLS: &[(&str, &str)] = &[
     skill!("athenna-testing/SKILL.md"),
     skill!("athenna-validation/SKILL.md"),
 ];
+
+/// The text of one file, without the header that only the agents read.
+pub(crate) fn skill(path: &str) -> &'static str {
+    let found = SKILLS.iter().find(|(name, _)| *name == path);
+    let text = found.map_or("", |(_, text)| text);
+
+    match text
+        .strip_prefix("---\n")
+        .and_then(|text| text.split_once("\n---\n"))
+    {
+        Some((_, text)) => text,
+        None => text,
+    }
+}

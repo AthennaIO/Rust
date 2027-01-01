@@ -15,6 +15,7 @@ use athenna_common::prelude::*;
 
 use crate::lint::Project;
 use files::{Change, Files};
+pub(crate) use skills::skill;
 
 /// Write the rules and the skills of Athenna for coding agents. Run it again after an update.
 ///

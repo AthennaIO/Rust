@@ -1,0 +1,336 @@
+//! `athenna review`: a review of the change, in the computer of who made it, with the agent
+//! that the person already has.
+//!
+//! Each reviewer looks at one subject and only reads. Then another one tries to prove that
+//! each finding is wrong, and only what is left is shown. When the branch has an open pull
+//! request, one more checks the comments of the team and of the bots against the code.
+
+mod change;
+mod finding;
+mod focus;
+mod pull;
+mod report;
+mod reviewer;
+mod secret;
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+
+use athenna_artisan::prelude::*;
+use athenna_common::prelude::*;
+use serde_json::Value;
+use tokio::task::JoinSet;
+
+use crate::lint::Project;
+use change::Change;
+use finding::{Finding, Level};
+use focus::{Context, Focus};
+use pull::{Comment, Pull};
+use report::Review;
+use reviewer::{Answer, Reviewer};
+
+/// The most comments that one reviewer checks well.
+const COMMENTS: usize = 60;
+
+/// Review what changed, with the coding agent of this computer. It changes nothing.
+///
+/// It reads the open comments of the pull request of the branch too, and never answers them.
+#[command("review")]
+pub struct ReviewCommand {
+    /// Compare with this branch or commit, and not with the one that receives the change.
+    #[opt]
+    base: Option<String>,
+
+    /// Read the comments of the pull request with this number.
+    #[opt]
+    pr: Option<u64>,
+
+    /// Only these subjects, with commas: `security`, `data`, `performance`, `quality` or
+    /// `comments`.
+    #[opt]
+    only: Option<String>,
+
+    /// The agent: `claude` or `codex`. Without it, the first one installed.
+    #[opt]
+    with: Option<String>,
+
+    /// The model of the agent. Without it, the one that the agent uses.
+    #[opt]
+    model: Option<String>,
+
+    /// Write the result as JSON.
+    #[opt]
+    json: bool,
+
+    /// Show the texts for the reviewers, to use with another agent. It costs nothing.
+    #[opt]
+    prompt: bool,
+}
+
+impl Command for ReviewCommand {
+    async fn handle(&mut self) -> Result<()> {
+        let root = Project::find(&std::env::current_dir()?)?.root;
+        let pull = pull::read(&root, self.pr);
+        let change = self.change(&root, pull.as_ref().ok())?;
+        let mut review = Review::new(&change, &pull);
+        let has_comments = pull.as_ref().is_ok_and(|pull| !pull.comments.is_empty());
+
+        if change.files.is_empty() && !has_comments {
+            self.logger
+                .success(format!("Nothing changed since {}.", change.base));
+
+            return Ok(());
+        }
+
+        if let Ok(pull) = &pull
+            && change::git(&root, &["rev-parse", "HEAD"])?.trim() != pull.head
+        {
+            review.warnings.push(
+                "Your commits are not the ones of the pull request: push or pull them, or the \
+                 comments may be about other code."
+                    .to_string(),
+            );
+        }
+
+        let context = Context {
+            root: &root,
+            change: &change,
+            pull: pull.as_ref().ok(),
+        };
+        let comments = pull.as_ref().map_or(&[][..], |pull| &pull.comments[..]);
+
+        review.skip_comments(comments.len().saturating_sub(COMMENTS));
+
+        let comments = &comments[..comments.len().min(COMMENTS)];
+        let mut asks = asks(&context, comments);
+
+        if let Some(only) = &self.only {
+            keep_only(&mut asks, only)?;
+            review
+                .warnings
+                .push(format!("Only this was reviewed: {only}"));
+        }
+
+        if self.prompt {
+            for ask in asks {
+                println!("===== {} =====\n{}", ask.name, ask.prompt);
+            }
+
+            return Ok(());
+        }
+
+        let reviewer = Reviewer::find(self.with.as_deref(), self.model.clone(), &root).await?;
+
+        if !self.json {
+            self.logger.info(format!(
+                "{}. {} reviewers of {} are reading, which takes some minutes.",
+                review.about(),
+                asks.len(),
+                reviewer.agent.name()
+            ));
+        }
+
+        run(&reviewer, asks, &context, comments, &mut review).await;
+        review.add_secrets(&change);
+        self.show(&review)
+    }
+}
+
+impl ReviewCommand {
+    fn change(&self, root: &Path, pull: Option<&Pull>) -> Result<Change> {
+        if let Some(base) = &self.base {
+            return Change::read(root, Some(base));
+        }
+
+        // The branch of the pull request may be only in the server, or only here.
+        for base in pull
+            .iter()
+            .flat_map(|pull| [format!("origin/{}", pull.base), pull.base.clone()])
+        {
+            if let Ok(change) = Change::read(root, Some(&base)) {
+                return Ok(change);
+            }
+        }
+
+        Change::read(root, None)
+    }
+
+    fn show(&self, review: &Review) -> Result<()> {
+        if self.json {
+            println!("{}", serde_json::to_string_pretty(review)?);
+        } else {
+            println!("{}", review.text());
+        }
+
+        if review.failed.is_empty() {
+            return Ok(());
+        }
+
+        let message = "The review is not complete: a part of it did not run.";
+
+        Err(Exception::new(message).code("E_SIMPLE_CLI"))
+    }
+}
+
+/// One question for one reviewer.
+struct Ask {
+    name: &'static str,
+    /// The name that `--only` takes.
+    group: &'static str,
+    prompt: String,
+    schema: Value,
+}
+
+const PULL: &str = "comments";
+
+fn asks(context: &Context, comments: &[Comment]) -> Vec<Ask> {
+    let mut asks = Vec::new();
+
+    if !context.change.files.is_empty() {
+        asks.extend(Focus::of(context.change).into_iter().map(|focus| Ask {
+            name: focus.name(),
+            group: focus.group(),
+            prompt: focus.prompt(context),
+            schema: focus::findings_schema(),
+        }));
+    }
+
+    if !comments.is_empty() {
+        asks.push(Ask {
+            name: PULL,
+            group: PULL,
+            prompt: focus::comments_prompt(comments, context),
+            schema: focus::comments_schema(),
+        });
+    }
+
+    asks
+}
+
+fn keep_only(asks: &mut Vec<Ask>, only: &str) -> Result<()> {
+    const GROUPS: [&str; 5] = ["security", "data", "performance", "quality", PULL];
+    let names: Vec<&str> = only.split(',').map(str::trim).collect();
+
+    if let Some(name) = names.iter().find(|name| !GROUPS.contains(name)) {
+        let message = format!("There is no subject `{name}`. Use {}.", GROUPS.join(", "));
+
+        return Err(Exception::new(message).code("E_SIMPLE_CLI"));
+    }
+
+    asks.retain(|ask| names.contains(&ask.group));
+
+    if asks.is_empty() {
+        let message = format!("This change has nothing to review about {only}.");
+
+        return Err(Exception::new(message).code("E_SIMPLE_CLI"));
+    }
+
+    Ok(())
+}
+
+/// Run the reviewers at the same time, and then the one that checks what they found.
+async fn run(
+    reviewer: &Reviewer,
+    asks: Vec<Ask>,
+    context: &Context<'_>,
+    comments: &[Comment],
+    review: &mut Review,
+) {
+    let mut running = JoinSet::new();
+
+    for ask in asks {
+        let reviewer = reviewer.clone();
+
+        running.spawn(async move { (ask.name, reviewer.ask(&ask.prompt, &ask.schema).await) });
+    }
+
+    while let Some(done) = running.join_next().await {
+        match done {
+            Ok((name, answer)) => review.receive(name, answer, context.root, comments),
+            Err(error) => review.failed.push(format!("a reviewer stopped: {error}")),
+        }
+    }
+
+    if review.findings.is_empty() {
+        return;
+    }
+
+    finding::sort(&mut review.findings);
+
+    let prompt = focus::verify_prompt(&review.findings, context);
+    let answer = reviewer.ask(&prompt, &focus::verify_schema()).await;
+
+    review.confirm(answer);
+}
+
+impl Review {
+    fn receive(
+        &mut self,
+        name: &str,
+        answer: Result<Answer, String>,
+        root: &Path,
+        comments: &[Comment],
+    ) {
+        let result = answer.and_then(|answer| {
+            self.dollars += answer.dollars;
+
+            if name == PULL {
+                let (replies, forgotten) = finding::replies(comments, &answer.value)?;
+
+                self.replies = replies;
+                self.skip_comments(forgotten.len());
+            } else {
+                let (found, lost) = finding::read(root, &answer.value)?;
+
+                self.findings.extend(found);
+                self.without_line += lost;
+            }
+
+            Ok(())
+        });
+
+        if let Err(error) = result {
+            self.failed.push(format!("{name}: {error}"));
+        }
+    }
+
+    /// A key in the code needs no opinion, so it does not go to the last reviewer.
+    fn add_secrets(&mut self, change: &Change) {
+        for (file, line) in &change.secrets {
+            self.findings.push(Finding {
+                file: file.clone(),
+                line: *line,
+                code: String::new(),
+                level: Level::Important,
+                problem: "This looks like a real key or password in the code.".to_string(),
+                effect: "Whoever reads the repository, now or later, can use it. Git keeps it \
+                         even after the line is deleted."
+                    .to_string(),
+                fix: "Create a new one in the service and turn this one off. Read it from the \
+                      environment, in `src/config`."
+                    .to_string(),
+            });
+        }
+
+        finding::sort(&mut self.findings);
+    }
+
+    fn confirm(&mut self, answer: Result<Answer, String>) {
+        let confirmed = answer.and_then(|answer| {
+            self.dollars += answer.dollars;
+
+            finding::confirm(self.findings.clone(), &answer.value)
+        });
+
+        match confirmed {
+            Ok((findings, left_out)) => {
+                self.findings = findings;
+                self.left_out = left_out;
+            }
+            Err(error) => self.failed.push(format!(
+                "the check of the findings, so some may be wrong: {error}"
+            )),
+        }
+    }
+}

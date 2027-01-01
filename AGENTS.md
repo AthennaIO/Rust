@@ -522,6 +522,7 @@ athenna lint --baseline  # accept what exists today; later the numbers only go d
 athenna check            # format, lint, clippy and tests, showing only what failed
 athenna guide            # the guide of the version in use: a page, a section or a search
 athenna agents           # writes the rules and the skills for coding agents
+athenna review           # reviews the change and the comments of its pull request, with your agent
 ```
 
 ## Guide

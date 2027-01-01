@@ -27,10 +27,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 syn = { workspace = true, features = ["visit"] }
-tokio = { workspace = true, features = ["macros", "process", "rt"] }
-
-[dev-dependencies]
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
 
 [lints]
 workspace = true

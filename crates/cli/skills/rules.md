@@ -39,4 +39,5 @@ Read the skill before the task, in `.agents/skills/<name>/SKILL.md`:
 - `athenna-record-access`: a route reads or changes something that belongs to somebody.
 - `athenna-responses`: what a route answers, and with which status.
 - `athenna-testing`: what to test, and how.
+- `athenna-review`: somebody asks for a review, or a pull request has comments.
 - `athenna-system-design`: something is slow, runs twice, gets lost or has to grow.
