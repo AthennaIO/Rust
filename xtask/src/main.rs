@@ -56,6 +56,7 @@ fn main() -> ExitCode {
 
 fn check() -> Result {
     cargo("fmt --all --check")?;
+    cargo("run --quiet -p athenna-cli -- lint")?;
     cargo("clippy --workspace --all-targets --all-features --quiet -- -D warnings")?;
     crates()?;
     redis()?;

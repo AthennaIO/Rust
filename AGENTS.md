@@ -501,6 +501,16 @@ async fn sends_the_invoices() {
 }
 ```
 
+### cli (in progress)
+
+For a project that uses Athenna. In this repository, `cargo xtask check` runs the lint too, and `cargo run -p athenna-cli -- lint` runs it alone.
+
+```shell
+athenna lint             # long files and functions, useless comments, two languages, slop
+athenna lint --baseline  # accept what exists today; later the numbers only go down
+athenna check            # format, lint, clippy and tests, showing only what failed
+```
+
 ## Guide
 
 The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.md` lists them. Each one starts with a summary under its title, `> **TL;DR** ...`: two or three sentences that already answer the common case. An agent reads it in `llms.txt` before it opens the page, so change it when the page changes. `crates/athenna/src/guide.rs` includes each page, so `cargo test --doc -p athenna-framework --all-features` runs its examples. `cargo xtask guide` checks the menu, the includes and the links.

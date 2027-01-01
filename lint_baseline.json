@@ -1,0 +1,403 @@
+{
+  "crates/artisan-macros/src/command.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1,
+    "too_many_arguments": 1
+  },
+  "crates/artisan/src/artisan.rs": {
+    "ignored_error": 3
+  },
+  "crates/artisan/src/helpers/column.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/artisan/src/helpers/figlet.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/artisan/src/key.rs": {
+    "ignored_error": 1
+  },
+  "crates/artisan/src/output.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/artisan/src/prompt/mod.rs": {
+    "file_too_long": 1,
+    "ignored_error": 1
+  },
+  "crates/artisan/src/read.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/artisan/src/route.rs": {
+    "file_too_long": 1
+  },
+  "crates/artisan/src/split.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/artisan/src/testing.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/artisan/tests/logger.rs": {
+    "test_without_assert": 1
+  },
+  "crates/artisan/tests/prompt_input.rs": {
+    "test_without_assert": 1
+  },
+  "crates/cache/src/config.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/cache/tests/provider.rs": {
+    "test_without_assert": 2
+  },
+  "crates/common-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/common/src/file.rs": {
+    "file_too_long": 1
+  },
+  "crates/common/src/folder.rs": {
+    "file_too_long": 1
+  },
+  "crates/common/src/http_client.rs": {
+    "file_too_long": 1
+  },
+  "crates/common/src/http_client/send.rs": {
+    "file_too_long": 1,
+    "ignored_error": 3
+  },
+  "crates/common/src/random.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/common/src/words/lodash.rs": {
+    "file_too_long": 1
+  },
+  "crates/config-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/config/src/store.rs": {
+    "file_too_long": 1
+  },
+  "crates/core-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/core/src/boot.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/core/src/signal.rs": {
+    "repeated_function": 1
+  },
+  "crates/core/src/testing.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/database/src/database.rs": {
+    "comment_too_long": 1,
+    "file_too_long": 1
+  },
+  "crates/database/src/driver.rs": {
+    "allow_without_reason": 1,
+    "file_too_long": 1
+  },
+  "crates/database/src/drivers/postgres/mod.rs": {
+    "file_too_long": 1
+  },
+  "crates/database/src/drivers/postgres/testing.rs": {
+    "ignored_error": 1
+  },
+  "crates/database/src/drivers/postgres/types.rs": {
+    "file_too_long": 1
+  },
+  "crates/database/src/query/compile.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1,
+    "too_many_arguments": 1
+  },
+  "crates/database/src/query/condition.rs": {
+    "comment_too_long": 1,
+    "file_too_long": 1
+  },
+  "crates/database/src/query/mod.rs": {
+    "file_too_long": 1
+  },
+  "crates/database/src/query/paginate.rs": {
+    "comment_too_long": 1,
+    "file_too_long": 1
+  },
+  "crates/database/src/query/write.rs": {
+    "file_too_long": 1
+  },
+  "crates/database/src/sql.rs": {
+    "comment_too_long": 1
+  },
+  "crates/database/src/sticky.rs": {
+    "ignored_error": 1
+  },
+  "crates/database/src/transaction.rs": {
+    "file_too_long": 1,
+    "ignored_error": 4,
+    "nested_too_deep": 1
+  },
+  "crates/database/src/value.rs": {
+    "file_too_long": 1,
+    "repeated_function": 1
+  },
+  "crates/database/tests/json.rs": {
+    "mixed_language": 1
+  },
+  "crates/database/tests/testing.rs": {
+    "test_without_assert": 1
+  },
+  "crates/http-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/http/src/answers.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/http/src/body.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/dispatch.rs": {
+    "file_too_long": 1,
+    "ignored_error": 7
+  },
+  "crates/http/src/helmet.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/lambda.rs": {
+    "ignored_error": 1
+  },
+  "crates/http/src/middleware.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/openapi/mod.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/http/src/rate_limit.rs": {
+    "allow_without_reason": 4,
+    "file_too_long": 1
+  },
+  "crates/http/src/request.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/response.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/router/mod.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/server.rs": {
+    "ignored_error": 2
+  },
+  "crates/http/src/session/mod.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/session/stores.rs": {
+    "ignored_error": 2
+  },
+  "crates/http/src/static_files.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/http/src/stream.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/testing.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/upload.rs": {
+    "file_too_long": 1
+  },
+  "crates/http/src/urls.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/ioc-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/ioc-macros/src/mock.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/ioc-macros/src/service.rs": {
+    "nested_too_deep": 1,
+    "repeated_function": 1
+  },
+  "crates/ioc/src/mock.rs": {
+    "file_too_long": 1,
+    "ignored_error": 1
+  },
+  "crates/ioc/tests/mock.rs": {
+    "test_without_assert": 1
+  },
+  "crates/ioc/tests/mock_returns.rs": {
+    "test_without_assert": 1
+  },
+  "crates/logger/src/driver.rs": {
+    "ignored_error": 1
+  },
+  "crates/logger/src/layer.rs": {
+    "ignored_error": 1
+  },
+  "crates/logger/src/message.rs": {
+    "too_many_arguments": 1
+  },
+  "crates/logger/src/webhook.rs": {
+    "ignored_error": 2
+  },
+  "crates/logger/src/writer.rs": {
+    "ignored_error": 6,
+    "nested_too_deep": 1
+  },
+  "crates/logger/tests/file.rs": {
+    "test_without_assert": 1
+  },
+  "crates/logger/tests/otel.rs": {
+    "test_without_assert": 1
+  },
+  "crates/storage/src/disk.rs": {
+    "file_too_long": 1
+  },
+  "crates/storage/src/drivers/fs.rs": {
+    "file_too_long": 1,
+    "ignored_error": 1
+  },
+  "crates/storage/src/drivers/s3.rs": {
+    "file_too_long": 1,
+    "ignored_error": 1
+  },
+  "crates/storage/tests/provider.rs": {
+    "test_without_assert": 1
+  },
+  "crates/test-macros/src/krate.rs": {
+    "repeated_function": 2
+  },
+  "crates/test-macros/src/lib.rs": {
+    "comment_too_long": 1
+  },
+  "crates/test-macros/src/library.rs": {
+    "repeated_function": 2
+  },
+  "crates/test-macros/src/test.rs": {
+    "too_many_arguments": 1
+  },
+  "crates/test/src/assert.rs": {
+    "repeated_function": 1
+  },
+  "crates/test/src/lib.rs": {
+    "ignored_error": 1
+  },
+  "crates/test/tests/test_macro.rs": {
+    "test_without_assert": 1
+  },
+  "crates/throttle/src/throttle.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/throttle/tests/timeout.rs": {
+    "test_without_assert": 2
+  },
+  "crates/validator-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
+  "crates/validator-macros/src/model.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/validator-macros/src/rules.rs": {
+    "file_too_long": 1
+  },
+  "crates/validator-macros/src/validate.rs": {
+    "file_too_long": 1,
+    "too_many_arguments": 1
+  },
+  "crates/validator/src/rules.rs": {
+    "allow_without_reason": 1,
+    "file_too_long": 1
+  },
+  "crates/validator/src/schema.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/validator/tests/slice.rs": {
+    "test_without_assert": 1
+  },
+  "crates/view/src/engine/attributes/table.rs": {
+    "file_too_long": 1
+  },
+  "crates/view/src/engine/case.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/view/src/engine/edge.rs": {
+    "file_too_long": 1
+  },
+  "crates/view/src/engine/eval.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/view/src/engine/globals.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1,
+    "too_many_arguments": 1
+  },
+  "crates/view/src/engine/inspect.rs": {
+    "too_many_arguments": 1
+  },
+  "crates/view/src/engine/methods.rs": {
+    "allow_without_reason": 4,
+    "file_too_long": 1,
+    "function_too_long": 1,
+    "nested_too_deep": 3
+  },
+  "crates/view/src/engine/number.rs": {
+    "allow_without_reason": 3
+  },
+  "crates/view/src/engine/parser.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/view/src/engine/props.rs": {
+    "nested_too_deep": 2
+  },
+  "crates/view/src/engine/truncate.rs": {
+    "nested_too_deep": 1
+  },
+  "crates/view/src/engine/value.rs": {
+    "allow_without_reason": 1,
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/view/src/lexer/tests/common/mod.rs": {
+    "too_many_arguments": 1
+  },
+  "crates/view/src/safe.rs": {
+    "file_too_long": 1,
+    "nested_too_deep": 1
+  },
+  "crates/view/src/tag.rs": {
+    "allow_without_reason": 1
+  },
+  "crates/view/src/template/mod.rs": {
+    "file_too_long": 1
+  },
+  "crates/view/src/template/render.rs": {
+    "file_too_long": 1,
+    "too_many_arguments": 2
+  },
+  "crates/view/src/view.rs": {
+    "comment_too_long": 1
+  },
+  "crates/view/src/views.rs": {
+    "file_too_long": 1,
+    "ignored_error": 1
+  },
+  "crates/view/tests/view.rs": {
+    "nested_too_deep": 1,
+    "test_without_assert": 1
+  },
+  "crates/vite/src/program.rs": {
+    "ignored_error": 4,
+    "too_many_arguments": 1
+  },
+  "crates/vite/src/tags.rs": {
+    "nested_too_deep": 1
+  },
+  "site/src/markdown.rs": {
+    "nested_too_deep": 1
+  }
+}
