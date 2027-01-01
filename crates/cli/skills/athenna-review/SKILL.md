@@ -1,6 +1,6 @@
 ---
 name: athenna-review
-description: Use when somebody asks for a review of a change, a branch or a pull request, asks to handle the comments of a pull request, or before you deliver a large change or one about money, data or permission.
+description: Use when somebody asks for a review of a change, a branch, a pull request or a route that already exists, asks to handle the comments of a pull request, or before you deliver a large change or one about money, data or permission.
 ---
 
 # Review a change
@@ -15,6 +15,15 @@ athenna review --json    # the same, to read with a program
 ```
 
 It takes some minutes and uses the plan of the person, so run it once, at the end, and not after each edit. It only reads.
+
+To read a route as it is today, and not a change:
+
+```shell
+athenna inspect GET /orders/:id                  # its steps, and what is wrong in them
+athenna inspect POST /orders --only security     # only this subject
+```
+
+An old problem that it finds is not part of your task. Tell the person, and fix it only when they ask.
 
 ## What to do with each part
 

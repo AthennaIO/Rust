@@ -13,7 +13,7 @@ use super::report::Review;
 use super::reviewer::{Agent, Reviewer};
 use super::secret;
 
-fn write(root: &Path, path: &str, text: &str) {
+pub(super) fn write(root: &Path, path: &str, text: &str) {
     let path = root.join(path);
 
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -21,7 +21,7 @@ fn write(root: &Path, path: &str, text: &str) {
 }
 
 /// A project with one commit in `main` and a branch.
-fn project() -> TempDir {
+pub(super) fn project() -> TempDir {
     let folder = TempDir::new().unwrap();
     let root = folder.path();
 
@@ -234,6 +234,7 @@ fn the_texts_have_the_rules_and_keep_the_data_apart() {
         root: folder.path(),
         change: &change,
         pull: None,
+        route: None,
     };
 
     assert_eq!(Focus::of(&change).len(), 5);
@@ -256,7 +257,7 @@ fn the_texts_have_the_rules_and_keep_the_data_apart() {
 }
 
 #[cfg(unix)]
-fn fake(folder: &TempDir, agent: Agent, script: &str) -> Reviewer {
+pub(super) fn fake(folder: &TempDir, agent: Agent, script: &str) -> Reviewer {
     use std::os::unix::fs::PermissionsExt;
 
     let program = folder.path().join("agent");
@@ -402,6 +403,7 @@ fn only_runs_what_the_person_asks() {
         root: folder.path(),
         change: &change,
         pull: None,
+        route: None,
     };
     let comment = super::pull::Comment {
         author: "ana".to_string(),
@@ -415,7 +417,7 @@ fn only_runs_what_the_person_asks() {
     let with = |comments: &[super::pull::Comment], names: &str| {
         let mut asks = super::asks(&context, comments);
 
-        super::keep_only(&mut asks, names).map(|()| asks.len())
+        super::keep_only(&mut asks, names, &super::SUBJECTS).map(|()| asks.len())
     };
     let only = |names: &str| with(&[], names);
 

@@ -90,7 +90,13 @@ pub(super) fn read(root: &Path, answer: &Value) -> Result<(Vec<Finding>, usize),
 
 /// Put the finding in the line that has its code. An agent often misses by some lines.
 fn place(root: &Path, mut finding: Finding) -> Option<Finding> {
-    let path = Path::new(&finding.file);
+    (finding.file, finding.line) = locate(root, &finding.file, finding.line, &finding.code)?;
+    Some(finding)
+}
+
+/// The path from the root and the line that has the code, the closest to the one given.
+pub(super) fn locate(root: &Path, file: &str, near: usize, code: &str) -> Option<(String, usize)> {
+    let path = Path::new(file);
     let path = path.strip_prefix(root).unwrap_or(path).to_path_buf();
 
     if !path
@@ -101,21 +107,15 @@ fn place(root: &Path, mut finding: Finding) -> Option<Finding> {
     }
 
     let text = std::fs::read_to_string(root.join(&path)).ok()?;
-    let code = finding
-        .code
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())?;
+    let code = code.lines().map(str::trim).find(|line| !line.is_empty())?;
     let line = text
         .lines()
         .enumerate()
         .filter(|(_, line)| line.trim() == code)
         .map(|(index, _)| index + 1)
-        .min_by_key(|line| line.abs_diff(finding.line))?;
+        .min_by_key(|line| line.abs_diff(near))?;
 
-    finding.file = path.display().to_string();
-    finding.line = line;
-    Some(finding)
+    Some((path.display().to_string(), line))
 }
 
 /// Separate what the last reviewer confirmed from what it refused. A finding without an

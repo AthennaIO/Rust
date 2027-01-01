@@ -62,6 +62,16 @@ Approved on 2027-01-01, and new: Node.js did not have it.
 - It is not in `athenna check`, because it costs and its answer changes.
 - It reads only GitHub today. GitLab needs `glab`, and nobody asked for it yet.
 
+### `athenna inspect`
+
+Approved on 2027-01-01, and new: Node.js did not have it.
+
+- `athenna inspect GET /orders/:id` reads one route as it is today, from the door to the answer. `athenna review` sees only what changed, so an old problem needs this one.
+- A first agent finds the route and its steps: groups, middlewares, controller, services, queries and what runs later. Each step is shown, and needs the exact text of a line that exists.
+- Then the five reviewers of `athenna review` read these files, and the last one tries to prove that each finding is wrong. `--only`, `--with`, `--model` and `--json` are the same.
+- A route that is not found is an error with the ones that look like it, and never a route without problems.
+- It reads the code and does not run the project, so it works when the project does not compile. The steps are what an agent understood, and `route:list` has the exact list of the routes.
+
 ## To decide in the plan
 
 - From `logger` (decided on 2026-12-25): the `logging.rs` of a new project writes `hidden` under `channels`, with every name of `Logging::default()`, so a project sees the list and changes it.

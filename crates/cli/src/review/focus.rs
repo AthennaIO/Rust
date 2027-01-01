@@ -7,11 +7,14 @@ use sha2::{Digest, Sha256};
 
 use super::change::Change;
 use super::finding::Finding;
+use super::inspect::Route;
 use super::pull::{Comment, Pull};
 use crate::agents::skill;
 
 const RULES: &str = include_str!("../../review/rules.md");
 const COMMENTS: &str = include_str!("../../review/comments.md");
+const ROUTE: &str = include_str!("../../review/route.md");
+const INSPECT: &str = include_str!("../../review/inspect.md");
 const VERIFY: &str = include_str!("../../review/verify.md");
 /// How much of the `AGENTS.md` of the project a reviewer gets.
 const PROJECT: usize = 20_000;
@@ -118,6 +121,8 @@ pub(super) struct Context<'a> {
     pub(super) root: &'a Path,
     pub(super) change: &'a Change,
     pub(super) pull: Option<&'a Pull>,
+    /// The route to read as it is today. Then the change has its whole files.
+    pub(super) route: Option<&'a Route>,
 }
 
 impl Context<'_> {
@@ -125,6 +130,10 @@ impl Context<'_> {
         let rules = std::fs::read_to_string(self.root.join("AGENTS.md")).unwrap_or_default();
         let rules: String = rules.chars().take(PROJECT).collect();
         let mut text = String::new();
+
+        if self.route.is_some() {
+            text.push_str(INSPECT);
+        }
 
         if !rules.is_empty() {
             text.push_str(&block("rules of the project", &rules));
@@ -134,6 +143,13 @@ impl Context<'_> {
             let about = format!("{}\n\n{}", pull.title, pull.body);
 
             text.push_str(&block("description of the pull request", &about));
+        }
+
+        if let Some(route) = self.route {
+            text.push_str(&block("steps of the route", &json!(route).to_string()));
+            text.push_str(&block("files of the route", &self.change.text));
+
+            return text;
         }
 
         if !self.change.notes.is_empty() {
@@ -197,6 +213,25 @@ pub(super) fn verify_prompt(findings: &[Finding], context: &Context) -> String {
         block("findings", &json!(list).to_string()),
         context.text()
     )
+}
+
+pub(super) fn route_prompt(name: &str) -> String {
+    format!("{ROUTE}{}", block("route to find", name))
+}
+
+pub(super) fn route_schema() -> Value {
+    let steps = object(json!({
+        "file": { "type": "string" },
+        "line": { "type": "integer" },
+        "code": { "type": "string" },
+        "what": { "type": "string" },
+    }));
+
+    object(json!({
+        "found": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "steps": { "type": "array", "items": steps },
+    }))
 }
 
 /// An object of JSON Schema where every field is required, as Codex asks.

@@ -56,6 +56,23 @@ impl Change {
             parts.extend(new_file(root, path));
         }
 
+        Ok(Self::of_parts(base, parts))
+    }
+
+    /// These files as they are now, whole.
+    pub(super) fn whole<'a>(root: &Path, paths: impl Iterator<Item = &'a str>) -> Self {
+        let mut parts: Vec<Part> = Vec::new();
+
+        for path in paths {
+            if !parts.iter().any(|part| part.path == path) {
+                parts.extend(new_file(root, path));
+            }
+        }
+
+        Self::of_parts(String::new(), parts)
+    }
+
+    fn of_parts(base: String, mut parts: Vec<Part>) -> Self {
         let notes = notes(&parts);
         let secrets = parts.iter_mut().flat_map(Part::hide_secrets).collect();
 
@@ -75,19 +92,19 @@ impl Change {
 
         if !left.is_empty() {
             text.push_str(&format!(
-                "\nThese files changed too, and are too large to show. Open them: {}\n",
+                "\nThese files are part of it too, and are too large to show. Open them: {}\n",
                 left.join(", ")
             ));
         }
 
-        Ok(Self {
+        Self {
             base,
             files: parts.iter().map(|part| part.path.clone()).collect(),
             lines,
             text,
             notes,
             secrets,
-        })
+        }
     }
 
     pub(super) fn is_large(&self) -> bool {

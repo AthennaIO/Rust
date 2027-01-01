@@ -523,6 +523,7 @@ athenna check            # format, lint, clippy and tests, showing only what fai
 athenna guide            # the guide of the version in use: a page, a section or a search
 athenna agents           # writes the rules and the skills for coding agents
 athenna review           # reviews the change and the comments of its pull request, with your agent
+athenna inspect GET /orders/:id  # reads one route from the door to the answer, with your agent
 ```
 
 ### websocket (in progress)

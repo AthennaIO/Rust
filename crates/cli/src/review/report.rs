@@ -4,10 +4,15 @@ use serde::Serialize;
 
 use super::change::Change;
 use super::finding::{Finding, LeftOut, Level, Reply, Verdict};
+use super::inspect::Route;
 use super::pull::Pull;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(super) struct Review {
+    /// The route that was read, when it was not a change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) route: Option<Route>,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub(super) base: String,
     pub(super) files: usize,
     pub(super) lines: usize,
@@ -47,13 +52,15 @@ impl Review {
             lines: change.lines,
             pull_request: pull.as_ref().ok().map(|pull| pull.url.clone()),
             warnings,
-            findings: Vec::new(),
-            replies: Vec::new(),
-            skipped_comments: 0,
-            left_out: Vec::new(),
-            without_line: 0,
-            failed: Vec::new(),
-            dollars: 0.0,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn of_route(change: &Change) -> Self {
+        Self {
+            files: change.files.len(),
+            lines: change.lines,
+            ..Self::default()
         }
     }
 
@@ -75,6 +82,20 @@ impl Review {
 
     pub(super) fn text(&self) -> String {
         let mut text = String::new();
+
+        if let Some(route) = &self.route {
+            text.push_str(&format!("\n{}\n", route.name));
+
+            for (index, step) in route.steps.iter().enumerate() {
+                text.push_str(&format!(
+                    "  {}. {}:{}  {}\n",
+                    index + 1,
+                    step.file,
+                    step.line,
+                    step.what
+                ));
+            }
+        }
 
         for (level, title) in [(Level::Important, "IMPORTANT"), (Level::Small, "SMALL")] {
             for finding in self

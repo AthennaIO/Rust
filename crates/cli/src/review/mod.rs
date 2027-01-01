@@ -8,6 +8,7 @@
 mod change;
 mod finding;
 mod focus;
+mod inspect;
 mod pull;
 mod report;
 mod reviewer;
@@ -26,6 +27,7 @@ use crate::lint::Project;
 use change::Change;
 use finding::{Finding, Level};
 use focus::{Context, Focus};
+pub use inspect::InspectCommand;
 use pull::{Comment, Pull};
 use report::Review;
 use reviewer::{Answer, Reviewer};
@@ -97,6 +99,7 @@ impl Command for ReviewCommand {
             root: &root,
             change: &change,
             pull: pull.as_ref().ok(),
+            route: None,
         };
         let comments = pull.as_ref().map_or(&[][..], |pull| &pull.comments[..]);
 
@@ -106,7 +109,7 @@ impl Command for ReviewCommand {
         let mut asks = asks(&context, comments);
 
         if let Some(only) = &self.only {
-            keep_only(&mut asks, only)?;
+            keep_only(&mut asks, only, &SUBJECTS)?;
             review
                 .warnings
                 .push(format!("Only this was reviewed: {only}"));
@@ -133,7 +136,7 @@ impl Command for ReviewCommand {
 
         run(&reviewer, asks, &context, comments, &mut review).await;
         review.add_secrets(&change);
-        self.show(&review)
+        review.show(self.json)
     }
 }
 
@@ -155,22 +158,6 @@ impl ReviewCommand {
 
         Change::read(root, None)
     }
-
-    fn show(&self, review: &Review) -> Result<()> {
-        if self.json {
-            println!("{}", serde_json::to_string_pretty(review)?);
-        } else {
-            println!("{}", review.text());
-        }
-
-        if review.failed.is_empty() {
-            return Ok(());
-        }
-
-        let message = "The review is not complete: a part of it did not run.";
-
-        Err(Exception::new(message).code("E_SIMPLE_CLI"))
-    }
 }
 
 /// One question for one reviewer.
@@ -183,6 +170,8 @@ struct Ask {
 }
 
 const PULL: &str = "comments";
+/// What `--only` takes. The comments are the last one, because only a pull request has them.
+const SUBJECTS: [&str; 5] = ["security", "data", "performance", "quality", PULL];
 
 fn asks(context: &Context, comments: &[Comment]) -> Vec<Ask> {
     let mut asks = Vec::new();
@@ -208,15 +197,22 @@ fn asks(context: &Context, comments: &[Comment]) -> Vec<Ask> {
     asks
 }
 
-fn keep_only(asks: &mut Vec<Ask>, only: &str) -> Result<()> {
-    const GROUPS: [&str; 5] = ["security", "data", "performance", "quality", PULL];
+/// The names of `--only`, or an error when one is not in the list.
+fn subjects<'a>(only: &'a str, list: &[&str]) -> Result<Vec<&'a str>> {
     let names: Vec<&str> = only.split(',').map(str::trim).collect();
 
-    if let Some(name) = names.iter().find(|name| !GROUPS.contains(name)) {
-        let message = format!("There is no subject `{name}`. Use {}.", GROUPS.join(", "));
+    match names.iter().find(|name| !list.contains(name)) {
+        Some(name) => {
+            let message = format!("There is no subject `{name}`. Use {}.", list.join(", "));
 
-        return Err(Exception::new(message).code("E_SIMPLE_CLI"));
+            Err(Exception::new(message).code("E_SIMPLE_CLI"))
+        }
+        None => Ok(names),
     }
+}
+
+fn keep_only(asks: &mut Vec<Ask>, only: &str, list: &[&str]) -> Result<()> {
+    let names = subjects(only, list)?;
 
     asks.retain(|ask| names.contains(&ask.group));
 
@@ -265,6 +261,23 @@ async fn run(
 }
 
 impl Review {
+    /// Print it. A part that did not run is an error, and never a clean review.
+    fn show(&self, json: bool) -> Result<()> {
+        if json {
+            println!("{}", serde_json::to_string_pretty(self)?);
+        } else {
+            println!("{}", self.text());
+        }
+
+        if self.failed.is_empty() {
+            return Ok(());
+        }
+
+        let message = "The review is not complete: a part of it did not run.";
+
+        Err(Exception::new(message).code("E_SIMPLE_CLI"))
+    }
+
     fn receive(
         &mut self,
         name: &str,

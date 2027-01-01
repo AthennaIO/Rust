@@ -68,7 +68,9 @@ impl Reviewer {
 
         let message = match name {
             Some("claude" | "codex") => "The agent of `--with` is not installed.",
-            Some(_) => "`--with` takes `claude` or `codex`. For another agent, use `--prompt`.",
+            Some(_) => {
+                "`--with` takes `claude` or `codex`. For another agent, run `athenna review --prompt`."
+            }
             None => {
                 "The review needs Claude Code or Codex. For another agent, run `athenna review --prompt` and give it the text."
             }

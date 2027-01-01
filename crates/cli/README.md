@@ -2,7 +2,7 @@
 
 > The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
 
-Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna agents` and `athenna review`.
+Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna agents`, `athenna review` and `athenna inspect`.
 
 ## Use
 
@@ -18,6 +18,7 @@ athenna guide http/routing#named-routes # only one section
 athenna guide --search "lock"           # the sections that have a word
 athenna agents           # the rules and the skills for coding agents; run it after an update
 athenna review           # reviews the change and the comments of its pull request, with your agent
+athenna inspect GET /orders/:id  # reads one route from the door to the answer, with your agent
 ```
 
 The limits are in `Cargo.toml`, and these are the defaults:
