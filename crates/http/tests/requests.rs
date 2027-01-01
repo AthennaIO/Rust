@@ -131,6 +131,13 @@ async fn the_body_is_json_a_form_or_a_text() {
         .assert_body_contains(json!({ "body": "hello", "raw": 5 }));
     request
         .post("/echo")
+        .header("Content-Type", "Application/Problem+JSON; charset=utf-8")
+        .payload(r#"{ "name": "Ana" }"#)
+        .await
+        .assert_status_code(200)
+        .assert_body_contains(json!({ "body": { "name": "Ana" } }));
+    request
+        .post("/echo")
         .header("Content-Type", "application/json")
         .await
         .assert_body_contains(json!({ "body": {} }));

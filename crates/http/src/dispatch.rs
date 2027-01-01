@@ -2,6 +2,7 @@
 //! the answer and its terminators.
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::error::Error;
 use std::future::{Future, poll_fn};
@@ -1391,12 +1392,13 @@ fn parse(headers: &HeaderMap, raw: &[u8]) -> Result<Value> {
         .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let essence = content_type
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
+    let essence = content_type.split(';').next().unwrap_or_default().trim();
+    // Almost every client writes it in lower case, so there is nothing to copy.
+    let essence = if essence.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(essence.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(essence)
+    };
 
     if essence == "application/json" || essence.ends_with("+json") {
         return serde_json::from_slice(raw)
@@ -1413,11 +1415,7 @@ fn parse(headers: &HeaderMap, raw: &[u8]) -> Result<Value> {
             .map_err(|_| BadRequestException::new("The body is not valid UTF-8 text."));
     }
 
-    let shown = if essence.is_empty() {
-        "none"
-    } else {
-        essence.as_str()
-    };
+    let shown = if essence.is_empty() { "none" } else { &essence };
 
     Err(
         HttpException::new(format!("The content type `{shown}` is not supported."))
