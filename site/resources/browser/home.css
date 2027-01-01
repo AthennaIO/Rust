@@ -90,7 +90,7 @@ a.btn:hover svg {
   margin: 8px 0 0;
   max-width: none;
   font: 400 13px/1.7 var(--font-code);
-  font-stretch: 75%;
+  font-variant-ligatures: none;
   color: var(--fg2);
 }
 .note i {
@@ -280,7 +280,7 @@ a.btn:hover svg {
     700 21px/1 'Sora',
     var(--font-text);
   letter-spacing: -0.03em;
-  color: #5d5668;
+  color: var(--brand);
   white-space: nowrap;
   transition:
     color 0.3s,
@@ -341,6 +341,30 @@ html:not(.moves) .used li {
   height: 34px;
   object-fit: contain;
   filter: grayscale(1);
+}
+.used li > img {
+  transition:
+    filter 0.3s,
+    transform 0.5s var(--spring);
+}
+.used li:hover img {
+  filter: none;
+}
+/* The parts of a logo with their own color */
+.used .tint {
+  fill: currentColor;
+  stop-color: currentColor;
+  transition:
+    fill 0.3s,
+    stop-color 0.3s;
+}
+.used li:hover .tint {
+  fill: var(--c);
+  stop-color: var(--c);
+}
+[data-theme='dark'] .used li:hover .tint {
+  fill: var(--d, var(--c));
+  stop-color: var(--d, var(--c));
 }
 .used svg {
   display: block;
@@ -514,7 +538,7 @@ html:not(.moves) .used li {
   margin-top: 14px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--card);
+  background: var(--code-bg);
   overflow: hidden;
 }
 .shows > div {
@@ -643,8 +667,6 @@ html:not(.moves) .used li {
 }
 /* agents */
 .agents {
-  background: var(--card);
-  border-block: 1px solid var(--line);
   overflow: clip;
   padding-bottom: 0;
 }
@@ -652,10 +674,19 @@ html:not(.moves) .used li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   gap: clamp(32px, 5vw, 84px);
-  align-items: start;
+  margin-top: 52px;
 }
+/* The list and the session have the same height */
 .gives {
-  margin-top: 36px;
+  display: grid;
+  align-content: space-between;
+}
+.gives li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.gives li:last-child {
+  padding-bottom: 0;
 }
 .gives li {
   padding: 20px 0;
@@ -691,6 +722,8 @@ html:not(.moves) .used li {
   text-underline-offset: 4px;
 }
 .chat {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line2);
   border-radius: 16px;
   background: var(--bg);
@@ -712,8 +745,9 @@ html:not(.moves) .used li {
   padding: 20px;
   display: grid;
   gap: 14px;
+  flex: 1;
   min-height: 404px;
-  align-content: start;
+  align-content: space-between;
 }
 .chat li {
   transition:
@@ -838,7 +872,7 @@ html:not(.moves) .used li {
   border-radius: 8px;
   background: var(--bg);
   font: 400 13.5px/1 var(--font-code);
-  font-stretch: 75%;
+  font-variant-ligatures: none;
   color: var(--fg2);
   white-space: nowrap;
   transition:
@@ -849,7 +883,7 @@ html:not(.moves) .used li {
 .bit.bad {
   background: var(--bad);
   border-color: var(--bad);
-  color: #fff;
+  color: var(--bg);
 }
 .bit.good {
   background: var(--ok-bg);
@@ -866,7 +900,7 @@ html:not(.moves) .used li {
   border-radius: 10px;
   background: var(--bg);
   font: 400 13.5px/1.6 var(--font-code);
-  font-stretch: 75%;
+  font-variant-ligatures: none;
   color: var(--fg2);
   opacity: 0;
   transform: translateY(8px);
@@ -1143,7 +1177,7 @@ html:not(.moves) .used li {
 /* The scenes of the kinds of application. They only move while they are on the screen. */
 .scene {
   font: 500 11px/1 var(--font-code);
-  font-stretch: 75%;
+  font-variant-ligatures: none;
 }
 .scene * {
   transform-box: fill-box;
@@ -1583,5 +1617,99 @@ html:not(.moves) .used li {
   }
   .cells {
     max-width: 460px;
+  }
+}
+/* the icons of the menu */
+.nav > a > .glyph,
+.nav > [data-find] > svg {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
+.nav > [data-find] > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.nav > a {
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .nav > [data-find] kbd {
+    display: none;
+  }
+}
+/* the dots that wake up, in `sky.js` */
+.dots {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Minerva sleeps at the end */
+.zzz {
+  position: absolute;
+  left: 85%;
+  top: 9%;
+  z-index: 1;
+  color: var(--acc-texto);
+  font: 800 30px/1 var(--font-display);
+  font-stretch: 125%;
+}
+.zzz i {
+  position: absolute;
+  font-style: normal;
+}
+.zzz i:nth-child(2) {
+  left: 1em;
+  top: -1.1em;
+  font-size: 1.35em;
+}
+.zzz i:nth-child(3) {
+  left: 1.7em;
+  top: -1.9em;
+  font-size: 1.8em;
+}
+.moves .zzz i {
+  left: 0;
+  top: 0;
+  font-size: 1em;
+  opacity: 0;
+  animation: zzz 4.8s linear infinite;
+}
+.moves .zzz i:nth-child(2) {
+  animation-delay: 1.6s;
+}
+.moves .zzz i:nth-child(3) {
+  animation-delay: 3.2s;
+}
+@keyframes zzz {
+  from {
+    opacity: 0;
+    transform: translate(-0.5em, 0.7em) rotate(-14deg) scale(0.5);
+  }
+  18% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate(0.5em, -0.6em) rotate(10deg) scale(0.95);
+  }
+  68% {
+    opacity: 0.9;
+    transform: translate(0.7em, -2em) rotate(-8deg) scale(1.45);
+  }
+  to {
+    opacity: 0;
+    transform: translate(1.7em, -3.5em) rotate(12deg) scale(1.95);
+  }
+}
+@media (max-width: 760px) {
+  .zzz {
+    left: 79%;
+    top: 7%;
+    font-size: 17px;
   }
 }

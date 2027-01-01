@@ -1,17 +1,34 @@
 // The guide as HTML. Its Markdown is also read by GitHub and by rustdoc, which runs the
 // examples, so what is only for them is taken out here.
-import { createCssVariablesTheme, createHighlighter } from 'shiki'
+import { createHighlighter } from 'shiki'
+import dracula from 'shiki/themes/dracula.mjs'
 
 const LANGUAGES = ['rust', 'html', 'ini', 'js', 'json', 'shell', 'toml', 'tsx', 'text']
 const KINDS = ['note', 'tip', 'warning', 'caution', 'tldr']
 
-// The colors are variables of the CSS, so one HTML has the two themes.
-const theme = createCssVariablesTheme({
-  name: 'guide',
-  variablePrefix: '--c-',
-  variableDefaults: {},
-  fontStyle: false
-})
+// Dracula, with its colors as variables of the CSS: one HTML has it and its light version.
+const COLORS = {
+  '#f8f8f2': 'var(--code-fg)',
+  '#6272a4': 'var(--code-comment)',
+  '#8be9fd': 'var(--code-cyan)',
+  '#8be9fe': 'var(--code-cyan)',
+  '#50fa7b': 'var(--code-green)',
+  '#ffb86c': 'var(--code-orange)',
+  '#ff79c6': 'var(--code-pink)',
+  '#bd93f9': 'var(--code-purple)',
+  '#ff5555': 'var(--code-red)',
+  '#f1fa8c': 'var(--code-yellow)',
+  '#e9f284': 'var(--code-yellow)'
+}
+
+// Without its italics, which are harder to read.
+const theme = {
+  ...dracula,
+  tokenColors: dracula.tokenColors.map(({ settings: { fontStyle: _, ...settings }, ...rule }) => ({
+    ...rule,
+    settings
+  }))
+}
 
 const highlighter = await createHighlighter({ themes: [theme], langs: LANGUAGES })
 
@@ -96,7 +113,11 @@ const slug = text =>
 const highlight = node => {
   const code = node.children[0]
   const lang = code.properties.className?.[0]?.replace('language-', '') ?? 'text'
-  const root = highlighter.codeToHast(textOf(code).trimEnd(), { lang, theme: 'guide' })
+  const root = highlighter.codeToHast(textOf(code).trimEnd(), {
+    lang,
+    theme: 'dracula',
+    colorReplacements: COLORS
+  })
   const pre = root.children[0]
 
   node.properties = { className: pre.properties.class, translate: 'no', lang }

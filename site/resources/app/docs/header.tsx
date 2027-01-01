@@ -1,8 +1,8 @@
-import { Moon, Sun } from 'lucide-react'
-import { GitHub, Glyph } from '../shared/glyph'
+import { GitHub } from '../shared/glyph'
 import { Icon } from '../shared/icon'
 import { NODE_DOCS, REPOSITORY } from '../shared/links'
 import { Owl } from '../shared/owl'
+import { ThemeButton } from '../shared/theme'
 
 function Versions({ version }: { version: string }) {
   return (
@@ -51,13 +51,7 @@ export function Header({ version }: { version?: string }) {
         <kbd className="wide k">⌘K</kbd>
       </button>
       <span className="space" />
-      <button type="button" className="wide turn-theme">
-        <span className="sky">
-          <Glyph of={Moon} />
-          <Glyph of={Sun} />
-        </span>
-        <span className="name">Dark</span>
-      </button>
+      <ThemeButton />
       <a className="wide" href={REPOSITORY}>
         <GitHub />
         GitHub

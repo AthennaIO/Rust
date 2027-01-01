@@ -1,3 +1,4 @@
+import { BookOpen, Bot } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { iconOf } from '../docs/icons'
 import { GitHub, Glyph } from '../shared/glyph'
@@ -6,6 +7,7 @@ import { DISCORD, REPOSITORY, START } from '../shared/links'
 import { Owl, OwlColors } from '../shared/owl'
 import { Search } from '../shared/search'
 import { Sponsors } from '../shared/sponsors'
+import { ThemeButton } from '../shared/theme'
 import { Agents } from './agents'
 import { Brands } from './brands'
 import { Examples } from './examples'
@@ -126,17 +128,22 @@ function Header() {
       </a>
       <span className="space" />
       <a className="wide" href={START}>
+        <Glyph of={BookOpen} />
         Docs
       </a>
       <a className="wide" href="#agents">
+        <Glyph of={Bot} />
         For agents
       </a>
+      <ThemeButton />
       <a className="wide" href={REPOSITORY}>
         <GitHub />
         GitHub
       </a>
       <button type="button" data-find="">
-        Search<kbd className="wide k">⌘K</kbd>
+        <Icon name="search" />
+        Search
+        <kbd className="wide k">⌘K</kbd>
       </button>
     </header>
   )
@@ -310,6 +317,11 @@ export function Home(numbers: HomeProps) {
             <Actions />
           </div>
           <div className="nest">
+            <span className="zzz" aria-hidden="true">
+              <i>z</i>
+              <i>z</i>
+              <i>z</i>
+            </span>
             <Owl />
           </div>
         </section>

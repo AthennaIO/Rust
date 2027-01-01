@@ -81,17 +81,17 @@ function Watch() {
 export function Agents({ pages, examples }: { pages: number; examples: number }) {
   return (
     <section className="sec agents" id="agents">
-      <div className="in duo">
-        <div>
-          <h2>
-            Your agent will not
-            <br />
-            have to guess
-          </h2>
-          <p className="lead">
-            Agents write good code when the framework is predictable and the answer is easy to find.
-            Athenna is built around both.
-          </p>
+      <div className="in">
+        <h2>
+          Your agent will not
+          <br />
+          have to guess
+        </h2>
+        <p className="lead">
+          Agents write good code when the framework is predictable and the answer is easy to find.
+          Athenna is built around both.
+        </p>
+        <div className="duo">
           <ul className="gives">
             <li>
               <Glyph of={BookOpenText} />
@@ -125,8 +125,8 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
               </p>
             </li>
           </ul>
+          <Session />
         </div>
-        <Session />
       </div>
       <Watch />
     </section>

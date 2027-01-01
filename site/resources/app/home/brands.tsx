@@ -6,8 +6,16 @@ const LOGOS = import.meta.glob<string>('../brands/*.svg', {
   query: '?raw'
 })
 
-type Brand = { name: string; logo?: string; image?: string; text?: string; font?: string }
+type Brand = {
+  name: string
+  logo?: string
+  image?: string
+  text?: string
+  font?: string
+}
 
+// In `brands/`, the class `tint` is on what has color in the official logo: it shows under the
+// pointer. The others are of one color, or wait for their official one.
 const BRANDS: Brand[] = [
   { name: 'OneTik', image: 'onetik.webp', text: 'OneTik' },
   { name: 'Cloudflare', logo: 'cloudflare' },

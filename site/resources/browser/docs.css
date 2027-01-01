@@ -620,11 +620,6 @@ article .tell div > :last-child {
     font-size: 23px;
   }
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
 .missing {
   display: flow-root;
   overflow: clip;
@@ -798,26 +793,6 @@ article .tell div > :last-child {
   display: inline;
   margin-right: 8px;
   vertical-align: -3px;
-}
-/* The moon goes down and the sun comes up */
-.sky {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  margin-right: 8px;
-  overflow: clip;
-}
-.sky .glyph {
-  position: absolute;
-  inset: 0;
-  transition: transform 0.6s var(--spring);
-}
-.sky .lucide-sun,
-[data-theme='dark'] .sky .lucide-moon {
-  transform: translateY(26px) rotate(-60deg);
-}
-[data-theme='dark'] .sky .lucide-sun {
-  transform: none;
 }
 /* the summary */
 .tldr {

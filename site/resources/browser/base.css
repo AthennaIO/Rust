@@ -1,6 +1,6 @@
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/figtree';
-@import '@fontsource-variable/martian-mono/wdth.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 @import '@fontsource/sora/700.css';
 @import '@fontsource/inter/600.css';
 :root {
@@ -22,6 +22,9 @@
   --acc-texto: #6a32d4;
   --acc-tint: #efe8fc;
   --sec: #a24b00;
+  --brand: #5d5668;
+  --spark: #e0559f;
+  --ember: #e8892b;
   --dot: #d8cce9;
   --glow: rgb(140 88 240 / 0.17);
   --glow-low: rgb(240 150 60 / 0.1);
@@ -40,24 +43,41 @@
   --fg3: #9b90ab;
   --ok: #6fd49b;
   --bad: #ff8a96;
+  --bad-bg: #3a1c2a;
+  --ok-bg: #173026;
   --acc: #a37bf5;
   --acc-hi: #b793fa;
   --acc-fg: #17111f;
   --acc-texto: #bb9cfb;
   --acc-tint: #2f2347;
   --sec: #f3b06a;
+  --brand: #b9afc8;
+  --spark: #f08be0;
+  --ember: #ffb45e;
   --dot: #3d304f;
   --glow: rgb(140 70 235 / 0.3);
   --glow-low: rgb(240 130 50 / 0.12);
   color-scheme: dark;
 }
 :root {
+  /* The code: the colors of Dracula on a purple of ours, dark in the two themes of the page. The
+     comment is lighter than the original, which has a contrast of 3. */
+  --code-bg: #1e1630;
+  --code-fg: #f8f8f2;
+  --code-comment: #8c9bce;
+  --code-cyan: #8be9fd;
+  --code-green: #50fa7b;
+  --code-orange: #ffb86c;
+  --code-pink: #ff79c6;
+  --code-purple: #bd93f9;
+  --code-red: #ff5555;
+  --code-yellow: #f1fa8c;
   --owl-ink: #0d0b18;
   --owl-ink-2: #2a2438;
   --owl-light: #fff6e9;
   --owl-shade: #2c0f4e;
   --owl-lit: #e2b3ff;
-  --font-code: 'Martian Mono Variable', ui-monospace, Menlo, monospace;
+  --font-code: 'JetBrains Mono Variable', ui-monospace, Menlo, monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --spring: linear(
     0,
@@ -74,20 +94,6 @@
   );
   --bar: 64px;
   --wide: 1520px;
-}
-:root,
-[data-theme] {
-  --c-foreground: var(--fg2);
-  --c-token-keyword: var(--acc-texto);
-  --c-token-string: var(--ok);
-  --c-token-string-expression: var(--ok);
-  --c-token-constant: var(--sec);
-  --c-token-function: var(--fg);
-  --c-token-parameter: var(--fg2);
-  --c-token-punctuation: var(--fg3);
-  --c-token-comment: var(--fg3);
-  --c-token-link: var(--sec);
-  --c-background: transparent;
 }
 * {
   box-sizing: border-box;
@@ -124,9 +130,9 @@ body::after {
     radial-gradient(46% 340px at 50% 0, var(--glow), transparent),
     radial-gradient(34% 200px at 50% 100%, var(--glow-low), transparent);
   transform-origin: 50% 0;
-  animation: breathe 9s ease-in-out infinite alternate;
+  animation: glow 9s ease-in-out infinite alternate;
 }
-@keyframes breathe {
+@keyframes glow {
   from {
     opacity: 0.65;
     transform: translateX(-5%);
@@ -175,8 +181,9 @@ code,
 pre,
 kbd {
   font-family: var(--font-code);
-  font-stretch: 75%;
   font-weight: 400;
+  /* `->` and `#[` stay as they are typed */
+  font-variant-ligatures: none;
 }
 .skip {
   position: absolute;
@@ -189,7 +196,7 @@ kbd {
   background: var(--bg);
   padding: 8px;
 }
-/* The page shows through it, and its line only comes when the page scrolls */
+/* Its line only comes when the page scrolls */
 .nav {
   --side: 28px;
   position: sticky;
@@ -201,8 +208,7 @@ kbd {
   gap: 4px;
   padding: 0 max(var(--side), calc((100vw - var(--wide)) / 2 + var(--side)));
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(16px) saturate(1.4);
+  background: var(--bg);
 }
 @supports (animation-timeline: scroll()) {
   .nav {
@@ -214,7 +220,6 @@ kbd {
 @keyframes lift {
   from {
     border-color: transparent;
-    background: transparent;
   }
 }
 .nav > a,
@@ -287,11 +292,22 @@ kbd {
     transform: scale(1.008, 1.018);
   }
 }
+/* The code is dark in the light page too, so what is inside it takes the colors of the code */
+.code,
+.shows pre {
+  --fg: var(--code-fg);
+  --fg2: var(--code-fg);
+  --fg3: #a99cc0;
+  --line: #35294b;
+  --ok: var(--code-green);
+  --acc: var(--code-purple);
+  color-scheme: dark;
+}
 .code {
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--card);
+  background: var(--code-bg);
   margin: 0;
 }
 .code figcaption {
@@ -320,12 +336,11 @@ pre {
   overflow-x: auto;
   font-size: 13px;
   line-height: 1.75;
-  color: var(--fg2);
+  color: var(--code-fg);
   tab-size: 4;
 }
 pre code {
   font: inherit;
-  font-stretch: 75%;
 }
 .lbl {
   display: inline-block;
@@ -679,4 +694,38 @@ kbd.down {
 /* The words of a button that changes its width stay in one line */
 .lbl {
   white-space: nowrap;
+}
+/* the theme */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* The moon goes down and the sun comes up */
+.sky {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  overflow: clip;
+}
+.sky .glyph {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.6s var(--spring);
+}
+.sky .lucide-sun,
+[data-theme='dark'] .sky .lucide-moon {
+  transform: translateY(26px) rotate(-60deg);
+}
+[data-theme='dark'] .sky .lucide-sun {
+  transform: none;
+}
+@media (max-width: 760px) {
+  .sky {
+    margin-right: 0;
+  }
+  .turn-theme .name {
+    display: none;
+  }
 }

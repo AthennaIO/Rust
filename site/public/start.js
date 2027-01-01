@@ -5,7 +5,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 }
 
 try {
-  if (localStorage.theme === 'dark' && location.pathname.startsWith('/docs')) {
+  if (localStorage.theme === 'dark') {
     document.documentElement.dataset.theme = 'dark'
   }
 } catch {

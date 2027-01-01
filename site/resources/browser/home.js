@@ -3,6 +3,8 @@ import { follow } from './header.js'
 import { SPRING, label, move } from './motion.js'
 import { makeOwl } from './owl.js'
 import './search.js'
+import './sky.js'
+import './theme.js'
 
 const PROMPT =
   'You are going to work with Athenna, a Rust framework for APIs, sites, command line tools and serverless functions.\nRead https://rust.athenna.io/llms.txt first: it is the index of the guide. Then read the .md pages of the subjects you need before you write code, and follow their conventions.\nCheck your work with `cargo check` and with the tests, and use what the compiler says to fix it.'
@@ -37,8 +39,7 @@ $$('[data-prompt]').forEach(b => {
     clearTimeout(b.t)
     b.t = setTimeout(() => label(b, was), 2600)
     if (!ok) return
-    const owl = b.closest('.end') ? night : heroOwl
-    if (!still) owl.winkAt = performance.now() + 260
+    if (!still && !b.closest('.end')) heroOwl.winkAt = performance.now() + 260
     note?.remove()
     const n = (note = document.createElement('div'))
     n.className = 'note'
@@ -145,6 +146,8 @@ if (!still) {
     const c = l.cloneNode(true)
     c.setAttribute('aria-hidden', 'true')
     c.removeAttribute('aria-label')
+    // Its gradients and clips need their own names, or they would follow the first copy
+    c.innerHTML = c.innerHTML.replace(/( id="|url\(#)/g, '$1copy-')
     ul.append(c)
   })
 }
@@ -380,14 +383,8 @@ if (!still)
       requestAnimationFrame(step)
     }
   }).observe(watch)
-// At the end she falls asleep
+// At the end she sleeps, and nothing wakes her
 const night = makeOwl($('.nest .owl'))
-if (still) night.draw(1)
-else
-  new IntersectionObserver(
-    ([e]) => {
-      clearTimeout(night.t)
-      night.t = setTimeout(() => (night.sleep = e.isIntersecting), e.isIntersecting ? 900 : 0)
-    },
-    { threshold: 0.4 }
-  ).observe($('.nest .owl'))
+night.sleep = true
+night.drowsy = night.c = 1
+night.draw(1)
