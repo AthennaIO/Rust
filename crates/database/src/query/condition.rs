@@ -16,13 +16,16 @@ use crate::{RawSql, Value};
 /// carries SQL.
 ///
 /// A name with `->` reads inside a JSON column: `col("meta->plan")`, `col("meta->tags->0")`
-/// for the first item of an array. Its keys go as a value, never in the SQL. A number, a
-/// `bool` or JSON compares with the JSON value, so `20` is not the text `"20"`; a text
-/// compares with the text of the value, as `like()` does. PostgreSQL orders JSON by its
-/// type first, so `lt(18)` matches a text, and `gt(18)` a `bool`. A missing key and a JSON
-/// `null` are `NULL`: they match `is_null()` and no comparison. `*` asks whether one item
-/// of an array matches, as `col("meta->roles->*->name").eq("admin")`, with `eq()`, `ne()`,
-/// `lt()`, `le()`, `gt()` or `ge()` and a value.
+/// for the first item of an array. When each key of the path is ASCII letters, digits, `_`
+/// and `-`, the keys go in the SQL; otherwise they all go as a value. A number, a `bool`, a
+/// list or an object compares with the JSON value, so `20` is not the text `"20"`, and
+/// `lt()`, `le()`, `gt()`, `ge()` and `between()` compare values of its type only:
+/// `lt(18)` matches the numbers below 18, never a text or a `bool`, and `!lt(18)` neither.
+/// A text compares with the text of the value, as `like()` does, so `lt("18")` matches the
+/// number 100. A missing key and a JSON `null` are `NULL`: they match `is_null()`
+/// and no comparison. `*` asks whether one item of an array matches, as
+/// `col("meta->roles->*->name").eq("admin")`, with `eq()`, `ne()`, `lt()`, `le()`, `gt()`
+/// or `ge()` and a value.
 ///
 /// # Examples
 ///

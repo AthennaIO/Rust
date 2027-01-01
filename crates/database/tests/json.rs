@@ -96,10 +96,16 @@ async fn a_number_compares_as_json_and_a_text_as_text() {
     // A text is the text of the value, of a number too.
     assert_eq!(ids(&ages, age().eq("20")).await, [1, 2]);
     assert_eq!(ids(&ages, age().is_in(["20", "abc"])).await, [1, 2, 4]);
-    // PostgreSQL orders JSON by its type first: a text is below every number, and a
-    // `bool` above, as in Laravel for Rust.
-    assert_eq!(ids(&ages, age().lt(18)).await, [2, 3, 4]);
-    assert_eq!(ids(&ages, age().gt(18)).await, [1, 7, 8]);
+    // An order compares values of the same type only: neither a text nor a `bool` is
+    // below or above a number, and a missing key neither.
+    assert_eq!(ids(&ages, age().lt(18)).await, [3]);
+    assert_eq!(ids(&ages, age().gt(18)).await, [1, 7]);
+    assert_eq!(ids(&ages, !age().lt(18)).await, [1, 7]);
+    assert_eq!(ids(&ages, age().not_between(16, 200)).await, [3]);
+    assert_eq!(ids(&ages, age().ge(true)).await, [8]);
+    assert_eq!(ids(&ages, age().lt(true)).await, Vec::<i32>::new());
+    // A text compares with the text of each value.
+    assert_eq!(ids(&ages, age().lt("18")).await, [3, 7]);
     // A missing key and a JSON `null` are `NULL`.
     assert_eq!(ids(&ages, age().is_null()).await, [5, 6]);
     assert_eq!(ids(&ages, age().eq(None::<i64>)).await, [5, 6]);
@@ -143,7 +149,7 @@ async fn a_list_or_a_range_of_mixed_values_compares_as_text() {
 
 #[tokio::test]
 async fn a_key_may_have_quotes_backslashes_commas_and_lines() {
-    let key = "a \"b\" \\ c,d\ne";
+    let key = "a \"b\" \\ c,d\ne'f}g{h";
     let events = events(json!([
         { "id": 1, "meta": { key: 1, "list": [{ key: "x" }] } },
         { "id": 2, "meta": { key: 2, "list": [{ key: "y" }] } },
@@ -151,6 +157,7 @@ async fn a_key_may_have_quotes_backslashes_commas_and_lines() {
     .await;
 
     assert_eq!(ids(&events, col(format!("meta->{key}")).eq(2)).await, [2]);
+    assert_eq!(ids(&events, col(format!("meta->{key}")).gt(1)).await, [2]);
     assert_eq!(ids(&events, col(format!("meta->{key}")).eq("1")).await, [1]);
     assert_eq!(
         ids(&events, col(format!("meta->list->*->{key}")).eq("y")).await,
@@ -277,14 +284,61 @@ async fn a_path_orders_reads_and_plucks_its_text() {
 }
 
 #[tokio::test]
-async fn a_path_groups_by_its_alias() {
+async fn a_path_groups_by_its_text_or_by_its_alias() {
     let events = events(json!([
-        { "id": 1, "meta": { "kind": "a" } },
-        { "id": 2, "meta": { "kind": "a" } },
-        { "id": 3, "meta": { "kind": "b" } },
-        { "id": 4 },
+        { "id": 1, "meta": { "kind": "a", "a--b": ["x"] } },
+        { "id": 2, "meta": { "kind": "a", "a--b": ["x"] } },
+        { "id": 3, "meta": { "kind": "b", "a--b": ["y"] } },
+        { "id": 4, "meta": { "kind": "a" } },
+        { "id": 5 },
     ]))
     .await;
+    // The same path in `SELECT`, `GROUP BY` and `ORDER BY`, among values.
+    let paths = || {
+        Database::table(events.as_str())
+            .select([
+                col("meta->kind").alias("kind"),
+                col("meta->a--b->0").alias("first"),
+                col("*").count().alias("total"),
+            ])
+            .filter(col("id").lt(5))
+            .group_by(["meta->kind", "meta->a--b->0"])
+    };
+    let rows = paths()
+        .order_by("meta->kind")
+        .order_by("meta->a--b->0")
+        .find_many()
+        .await
+        .unwrap();
+    let groups: Vec<(String, Option<String>, i64)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.get("kind").unwrap(),
+                row.get("first").unwrap(),
+                row.get("total").unwrap(),
+            )
+        })
+        .collect();
+    let of_a: Vec<Option<String>> = paths()
+        .having(col("meta->kind").eq("a"))
+        .order_by("meta->a--b->0")
+        .pluck_many("first")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        groups,
+        [
+            ("a".into(), Some("x".into()), 2),
+            ("a".into(), None, 1),
+            ("b".into(), Some("y".into()), 1),
+        ]
+    );
+    assert_eq!(of_a, [Some("x".into()), None]);
+    assert_eq!(paths().count().await.unwrap(), 3);
+
+    // An alias that is not a column of the table groups too.
     let kinds = || {
         Database::table(events.as_str())
             .select([
@@ -311,10 +365,28 @@ async fn a_path_groups_by_its_alias() {
 
     assert_eq!(
         totals,
-        [(Some("b".into()), 1), (Some("a".into()), 2), (None, 1)]
+        [(Some("b".into()), 1), (Some("a".into()), 3), (None, 1)]
     );
     assert_eq!(repeated, ["a"]);
     assert_eq!(kinds().count().await.unwrap(), 3);
+
+    common::drop(&events).await;
+}
+
+#[tokio::test]
+async fn an_order_of_every_item_compares_values_of_the_same_type_too() {
+    let events = events(json!([
+        { "id": 1, "meta": { "ages": [20, "abc"] } },
+        { "id": 2, "meta": { "ages": ["10"] } },
+        { "id": 3, "meta": { "ages": [true] } },
+        { "id": 4, "meta": { "ages": [15, 30] } },
+    ]))
+    .await;
+    let ages = || col("meta->ages->*");
+
+    assert_eq!(ids(&events, ages().lt(18)).await, [4]);
+    assert_eq!(ids(&events, ages().gt(18)).await, [1, 4]);
+    assert_eq!(ids(&events, ages().ge(true)).await, [3]);
 
     common::drop(&events).await;
 }

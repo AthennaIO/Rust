@@ -493,8 +493,12 @@ impl QueryBuilder {
 
     /// One row for each group of rows with the same values in the columns: `GROUP BY`.
     /// The other columns of `select()` are aggregates, as `col("total").sum()`. Calls add
-    /// up. A JSON path is refused: select it with an alias that is not a column of the
-    /// table, and group by the alias.
+    /// up. A JSON path groups by the text of its value, as `group_by(["meta->plan"])`, when
+    /// its keys are ASCII letters, digits, `_` and `-`; for another key, select the path
+    /// with an alias that is not a column of the table, and group by the alias. In
+    /// `having()`, a grouped path compares with a text, as `col("meta->plan").eq("pro")`:
+    /// with a number it reads the JSON, which is not what it grouped, and PostgreSQL
+    /// refuses it.
     ///
     /// # Examples
     ///
@@ -507,7 +511,7 @@ impl QueryBuilder {
     ///     .group_by(["user_id"]);
     /// let by_plan = Database::table("users")
     ///     .select([col("meta->plan").alias("plan"), col("*").count().alias("users")])
-    ///     .group_by(["plan"]);
+    ///     .group_by(["meta->plan"]);
     /// ```
     pub fn group_by<I>(mut self, columns: I) -> Self
     where

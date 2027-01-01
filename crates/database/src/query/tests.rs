@@ -1141,36 +1141,80 @@ mod json {
             .select([col("meta->kind").alias("kind")])
             .filter(col("meta->title").contains("hello"))
             .filter(col("meta->a->0").is_null())
+            .group_by(["meta->kind", "meta->title"])
             .order_by("meta->title");
 
         assert_eq!(
             sql(&query),
-            r#"SELECT "meta" #>> $1 AS "kind" FROM "events" WHERE "meta" #>> $2 ILIKE $3 AND "meta" #>> $4 IS NULL ORDER BY "meta" #>> $5 ASC"#
+            r#"SELECT "meta" #>> '{"kind"}' AS "kind" FROM "events" WHERE "meta" #>> '{"title"}' ILIKE $1 AND "meta" #>> '{"a","0"}' IS NULL GROUP BY "meta" #>> '{"kind"}', "meta" #>> '{"title"}' ORDER BY "meta" #>> '{"title"}' ASC"#
+        );
+        assert_eq!(values(&query), [Value::Text("%hello%".into())]);
+    }
+
+    #[test]
+    fn a_path_with_a_key_that_is_not_plain_sends_its_keys_as_a_value() {
+        // Each key is quoted: a bare `null` would be a `NULL` of the array.
+        assert_eq!(
+            filtered(col("meta->null->a--b->Z_9").is_null()),
+            r#"SELECT * FROM "events" WHERE "meta" #>> '{"null","a--b","Z_9"}' IS NULL"#
+        );
+
+        // One key with another character: the whole path goes as a value.
+        for key in [
+            "first name",
+            "it's",
+            "a}b",
+            "a\"b",
+            "a\\b",
+            "a,b",
+            "créditos",
+            "a\u{0}",
+        ] {
+            let query = table("events").filter(col(format!("meta->plan->{key}")).eq("x"));
+
+            assert_eq!(
+                sql(&query),
+                r#"SELECT * FROM "events" WHERE "meta" #>> $1 = $2"#,
+                "{key}"
+            );
+            assert_eq!(values(&query)[0], list(&["plan", key]));
+        }
+
+        let json = table("events").filter(col("meta->first name").gt(1));
+
+        assert_eq!(
+            sql(&json),
+            r#"SELECT * FROM "events" WHERE CASE WHEN jsonb_typeof("meta"::jsonb #> $1) = 'number' THEN "meta"::jsonb #> $2 END > $3"#
         );
         assert_eq!(
-            values(&query),
-            [
-                list(&["kind"]),
-                list(&["title"]),
-                Value::Text("%hello%".into()),
-                list(&["a", "0"]),
-                list(&["title"]),
-            ]
+            values(&json),
+            [list(&["first name"]), list(&["first name"]), Value::Int(1)]
         );
     }
 
     #[test]
-    fn a_path_is_refused_in_group_by_and_as_a_text_of_select() {
+    fn a_path_groups_by_its_text_and_is_refused_as_a_text_of_select() {
         let grouped = table("events")
             .select([col("*").count()])
             .group_by(["kind", "meta->kind"]);
+        let not_plain = table("events")
+            .select([col("*").count()])
+            .group_by(["meta->first name"]);
+        let every = table("events")
+            .select([col("*").count()])
+            .group_by(["meta->*->kind"]);
         let selected = table("events").select(["id", "meta->kind as kind"]);
 
-        assert!(
-            sql(&grouped).contains("group by the alias"),
-            "{}",
-            sql(&grouped)
+        assert_eq!(
+            sql(&grouped),
+            r#"SELECT count(*) FROM "events" GROUP BY "kind", "meta" #>> '{"kind"}'"#
         );
+        assert!(
+            sql(&not_plain).contains("group by the alias"),
+            "{}",
+            sql(&not_plain)
+        );
+        assert!(sql(&every).contains("with `*`"), "{}", sql(&every));
         assert!(
             sql(&selected).contains(r#"col("meta->kind")"#),
             "{}",
@@ -1180,46 +1224,96 @@ mod json {
 
     #[test]
     fn a_number_a_bool_or_json_compares_as_json_and_a_text_as_text() {
-        let json_read = r#"nullif("meta"::jsonb #> $1, 'null'::jsonb)"#;
+        let read = |key: &str| format!(r#"nullif("meta"::jsonb #> '{{"{key}"}}', 'null'::jsonb)"#);
+        let typed = |kind: &str| {
+            format!(
+                r#"CASE WHEN jsonb_typeof("meta"::jsonb #> '{{"age"}}') = '{kind}' THEN "meta"::jsonb #> '{{"age"}}' END"#
+            )
+        };
         let cases = [
-            (col("meta->age").eq(20), format!("{json_read} = $2")),
-            (col("meta->ok").ne(true), format!("{json_read} <> $2")),
-            (col("meta->age").gt(18.5), format!("{json_read} > $2")),
+            (col("meta->age").eq(20), format!("{} = $1", read("age"))),
+            (col("meta->ok").ne(true), format!("{} <> $1", read("ok"))),
             (
                 col("meta->tags").eq(json!({ "a": 1 })),
-                format!("{json_read} = $2"),
+                format!("{} = $1", read("tags")),
             ),
             (
                 col("meta->age").is_in([18, 20]),
-                format!("{json_read} = ANY($2)"),
+                format!("{} = ANY($1)", read("age")),
+            ),
+            // An order compares values of the same type only.
+            (
+                col("meta->age").gt(18.5),
+                format!("{} > $1", typed("number")),
+            ),
+            (col("meta->age").lt(18), format!("{} < $1", typed("number"))),
+            (
+                col("meta->age").le(u64::MAX),
+                format!("{} <= $1", typed("number")),
             ),
             (
-                col("meta->age").between(18, 30),
-                format!("{json_read} BETWEEN $2 AND $3"),
+                col("meta->age").ge(true),
+                format!("{} >= $1", typed("boolean")),
+            ),
+            (
+                col("meta->age").lt(json!(7)),
+                format!("{} < $1", typed("number")),
+            ),
+            (
+                col("meta->age").gt(json!([1])),
+                format!("{} > $1", typed("array")),
+            ),
+            (
+                col("meta->age").gt(vec![1]),
+                format!("{} > $1", typed("array")),
+            ),
+            (
+                col("meta->age").gt(json!({ "a": 1 })),
+                format!("{} > $1", typed("object")),
+            ),
+            (
+                !col("meta->age").lt(18),
+                format!("NOT ({} < $1)", typed("number")),
+            ),
+            (
+                col("meta->age").between(18, 30.5),
+                format!("{} BETWEEN $1 AND $2", typed("number")),
+            ),
+            (
+                col("meta->age").not_between(false, true),
+                format!("{} NOT BETWEEN $1 AND $2", typed("boolean")),
             ),
             (
                 col("meta->age").eq("20"),
-                r#""meta" #>> $1 = $2"#.to_string(),
+                r#""meta" #>> '{"age"}' = $1"#.to_string(),
+            ),
+            (
+                col("meta->age").lt("20"),
+                r#""meta" #>> '{"age"}' < $1"#.to_string(),
             ),
             (
                 col("meta->name").is_in(["Ana", "Lima"]),
-                r#""meta" #>> $1 = ANY($2)"#.to_string(),
+                r#""meta" #>> '{"name"}' = ANY($1)"#.to_string(),
             ),
             (
                 col("meta->age").is_in(json!([1, "a"])),
-                r#""meta" #>> $1 = ANY($2)"#.to_string(),
+                r#""meta" #>> '{"age"}' = ANY($1)"#.to_string(),
             ),
             (
                 col("meta->name").between("a", "m"),
-                r#""meta" #>> $1 BETWEEN $2 AND $3"#.to_string(),
+                r#""meta" #>> '{"name"}' BETWEEN $1 AND $2"#.to_string(),
+            ),
+            (
+                col("meta->age").between(1, "9"),
+                r#""meta" #>> '{"age"}' BETWEEN $1 AND $2"#.to_string(),
             ),
             (
                 col("meta->age").eq(None::<i64>),
-                r#""meta" #>> $1 IS NULL"#.to_string(),
+                r#""meta" #>> '{"age"}' IS NULL"#.to_string(),
             ),
             (
-                col("meta->a").eq(col("meta->b")),
-                r#""meta" #>> $1 = "meta" #>> $2"#.to_string(),
+                col("meta->a").lt(col("meta->b")),
+                r#""meta" #>> '{"a"}' < "meta" #>> '{"b"}'"#.to_string(),
             ),
         ];
 
@@ -1230,10 +1324,21 @@ mod json {
             );
         }
 
+        for refused in [
+            col("meta->age").between(1, true),
+            col("meta->age").between(1.5, false),
+            col("meta->age").not_between(json!({ "a": 1 }), 9),
+            col("meta->age").between(json!([1]), json!({ "a": 1 })),
+        ] {
+            let refused = filtered(refused);
+
+            assert!(refused.contains("two ends of the same type"), "{refused}");
+        }
+
         let query = table("events").filter(col("events.meta->age").eq(20));
 
-        assert_eq!(values(&query), [list(&["age"]), Value::Int(20)]);
-        assert!(sql(&query).contains(r#""events"."meta"::jsonb"#));
+        assert_eq!(values(&query), [Value::Int(20)]);
+        assert!(sql(&query).contains(r#""events"."meta"::jsonb #> '{"age"}'"#));
     }
 
     #[test]
@@ -1288,7 +1393,7 @@ mod json {
     fn a_path_counts_but_neither_sums_nor_averages() {
         assert_eq!(
             sql(&table("events").select([col("meta->n").count()])),
-            r#"SELECT count("meta" #>> $1) FROM "events""#
+            r#"SELECT count("meta" #>> '{"n"}') FROM "events""#
         );
 
         for refused in [col("meta->n").sum(), col("meta->n").avg()] {
@@ -1332,12 +1437,9 @@ mod json {
 
         assert_eq!(
             sql(&query),
-            r#"SELECT * FROM "articles" WHERE (to_tsvector('english', coalesce("title", '')) || to_tsvector('english', coalesce("meta" #>> $1, ''))) @@ plainto_tsquery('english', $2)"#
+            r#"SELECT * FROM "articles" WHERE (to_tsvector('english', coalesce("title", '')) || to_tsvector('english', coalesce("meta" #>> '{"body"}', ''))) @@ plainto_tsquery('english', $1)"#
         );
-        assert_eq!(
-            values(&query),
-            [list(&["body"]), Value::Text("query builder".into())]
-        );
+        assert_eq!(values(&query), [Value::Text("query builder".into())]);
 
         let modes = [
             (
@@ -1430,6 +1532,19 @@ mod json {
     }
 
     #[test]
+    fn the_sql_of_a_path_and_of_unaccent_is_a_read() {
+        let query = table("users")
+            .filter(col("meta->into->for").eq("key") & col("meta->nextval").lt(1))
+            .search(["name", "meta->title"], "cafe")
+            .unaccent();
+        let read = sql(&query);
+
+        assert!(read.contains(r"E'\\'"), "{read}");
+        assert!(crate::sql::is_read(&read), "{read}");
+        assert!(!crate::sql::is_read(&format!("{read} FOR UPDATE")));
+    }
+
+    #[test]
     fn search_is_one_group_of_contains_and_an_empty_text_adds_nothing() {
         let query = table("users")
             .filter(col("active").eq(true))
@@ -1437,7 +1552,7 @@ mod json {
 
         assert_eq!(
             sql(&query),
-            r#"SELECT * FROM "users" WHERE "active" = $1 AND ("name" ILIKE $2 OR "meta" #>> $3 ILIKE $4)"#
+            r#"SELECT * FROM "users" WHERE "active" = $1 AND ("name" ILIKE $2 OR "meta" #>> '{"title"}' ILIKE $3)"#
         );
         assert_eq!(values(&query)[1], Value::Text(r"%50\%\_off%".into()));
         assert_eq!(
@@ -1525,9 +1640,9 @@ mod json {
         assert_eq!(
             filtered((col("a").like("J%") | col("meta->b").ends_with("y")).unaccent()),
             format!(
-                r#"SELECT * FROM "events" WHERE (unaccent("a") LIKE ({} || '%') OR unaccent("meta" #>> $2) ILIKE ('%' || {}))"#,
+                r#"SELECT * FROM "events" WHERE (unaccent("a") LIKE ({} || '%') OR unaccent("meta" #>> '{{"b"}}') ILIKE ('%' || {}))"#,
                 escaped.replace("$N", "$1"),
-                escaped.replace("$N", "$3")
+                escaped.replace("$N", "$2")
             )
         );
         // A wildcard inside the text: the pattern goes as it is.

@@ -1,5 +1,6 @@
 //! The SQL of PostgreSQL for a [`Query`]. Each value is a `?`, which the driver numbers,
-//! and each name passes through [`name`], so nothing of a value or a name is SQL.
+//! and each name passes through [`name`], as the keys of a JSON path that go in the SQL, so
+//! nothing of a value is SQL, and a name is only a name.
 
 use super::condition::{Aggregate, Cond, Expr, FullText, Function, Op, RawExpr, SearchMode};
 use super::name::{JsonKey, JsonPath};
@@ -35,7 +36,7 @@ impl Sql {
     }
 
     /// A column that the query reads: a name, or a JSON path read as text,
-    /// `"meta" #>> ?`, whose keys go as one `text[]` value.
+    /// `"meta" #>> '{"plan"}'`.
     fn read(&mut self, column: &str) -> Result<(), DatabaseError> {
         match name::json_path(column) {
             None => self.column(column),
@@ -44,10 +45,19 @@ impl Sql {
 
                 self.push(&path.column);
                 self.push(" #>> ");
-                self.value(keys(&path)?);
-                Ok(())
+                self.keys(&path)
             }
         }
+    }
+
+    /// The keys of a path: in the SQL when they are plain, or else as one `text[]` value.
+    fn keys(&mut self, path: &JsonPath) -> Result<(), DatabaseError> {
+        match path.literal() {
+            Some(literal) => self.push(&literal),
+            None => self.value(keys(path)?),
+        }
+
+        Ok(())
     }
 
     fn raw(&mut self, raw: &RawExpr) -> Result<(), DatabaseError> {
@@ -216,12 +226,16 @@ fn groups(sql: &mut Sql, groups: &[Group]) -> Result<(), DatabaseError> {
         sql.push(if index == 0 { " GROUP BY " } else { ", " });
 
         match group {
-            // Its keys are a value, whose `$n` differs from the one of the same path in the
-            // select, so PostgreSQL would not see them as the same group.
-            Group::Column(column) if name::json_path(column).is_some() => {
+            // Keys that go as a value have a `$n` that differs from the one of the same path
+            // in the select, so PostgreSQL would not see them as the same group.
+            Group::Column(column)
+                if name::json_path(column)
+                    .transpose()?
+                    .is_some_and(|path| path.literal().is_none() && !path.every()) =>
+            {
                 return Err(DatabaseError::InvalidSql {
                     reason: format!(
-                        "`group_by()` takes no JSON path, as `{column}`: select it with an alias and group by the alias, as `select([col(\"{column}\").alias(\"kind\")]).group_by([\"kind\"])`"
+                        "`group_by()` takes a JSON path whose keys are ASCII letters, digits, `_` and `-`, unlike `{column}`: select it with an alias and group by the alias, as `select([col(\"{column}\").alias(\"kind\")]).group_by([\"kind\"])`"
                     ),
                 });
             }
@@ -755,7 +769,7 @@ pub(crate) fn condition(sql: &mut Sql, cond: &Cond) -> Result<(), DatabaseError>
                 (Some(path), Expr::Value(Value::List(items)))
                     if !items.is_empty() && items.iter().all(is_json) =>
                 {
-                    json_read(sql, path);
+                    json_read(sql, path, None)?;
                 }
                 _ => operand(sql, expr)?,
             }
@@ -795,8 +809,17 @@ pub(crate) fn condition(sql: &mut Sql, cond: &Cond) -> Result<(), DatabaseError>
 
             match json_of(expr)? {
                 Some(path) if path.every() => return Err(every_error("between")),
+                // Both ends of the same type, as the ends of `lt()` and `gt()`.
                 Some(path) if [low, high].iter().all(|end| json_operand(end)) => {
-                    json_read(sql, &path);
+                    let kind = json_kind(low);
+
+                    if kind != json_kind(high) {
+                        return Err(DatabaseError::InvalidSql {
+                            reason: "`between()` of a JSON path takes two ends of the same type, as two numbers".into(),
+                        });
+                    }
+
+                    json_read(sql, &path, kind)?;
                 }
                 _ => operand(sql, expr)?,
             }
@@ -861,9 +884,12 @@ fn compare(sql: &mut Sql, left: &Expr, op: Op, right: &Expr) -> Result<(), Datab
     match json_of(left)? {
         Some(path) if path.every() => return every(sql, &path, op, right),
         // A number, a `bool` or JSON compares as JSON, as Laravel for Rust: `20` is not
-        // the text `"20"`, and a text never breaks the query as a cast would.
+        // the text `"20"`, and a text never breaks the query as a cast would. An order
+        // compares values of the same type only.
         Some(path) if json_operand(right) && !matches!(op, Op::Like | Op::ILike) => {
-            json_read(sql, &path);
+            let ordered = matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge);
+
+            json_read(sql, &path, json_kind(right).filter(|_| ordered))?;
         }
         _ => operand(sql, left)?,
     }
@@ -994,22 +1020,44 @@ fn keys(path: &JsonPath) -> Result<Value, DatabaseError> {
         .map(Value::List)
 }
 
-/// The JSON at a path without `*`, where a JSON `null` is `NULL` as a missing key is.
-fn json_read(sql: &mut Sql, path: &JsonPath) {
-    let keys = path
-        .keys
-        .iter()
-        .map(|key| match key {
-            JsonKey::Key(key) => Value::Text(key.clone()),
-            JsonKey::Every => Value::Text("*".into()),
-        })
-        .collect();
+/// The JSON at a path without `*`, where a JSON `null` is `NULL` as a missing key is. With
+/// a type, as `number`, a value of another type is `NULL` too: PostgreSQL orders JSON by its
+/// type first, so without it `lt(18)` would match a text, and `gt(18)` a `bool`.
+fn json_read(sql: &mut Sql, path: &JsonPath, kind: Option<&str>) -> Result<(), DatabaseError> {
+    let json = |sql: &mut Sql| {
+        sql.push(&path.column);
+        sql.push("::jsonb #> ");
+        sql.keys(path)
+    };
 
-    sql.push("nullif(");
-    sql.push(&path.column);
-    sql.push("::jsonb #> ");
-    sql.value(Value::List(keys));
-    sql.push(", 'null'::jsonb)");
+    match kind {
+        None => {
+            sql.push("nullif(");
+            json(sql)?;
+            sql.push(", 'null'::jsonb)");
+        }
+        Some(kind) => {
+            sql.push("CASE WHEN jsonb_typeof(");
+            json(sql)?;
+            sql.push(&format!(") = '{kind}' THEN "));
+            json(sql)?;
+            sql.push(" END");
+        }
+    }
+
+    Ok(())
+}
+
+/// The type of JSON of a value that compares as JSON, as `jsonb_typeof` names it.
+fn json_kind(expr: &Expr) -> Option<&'static str> {
+    match expr {
+        Expr::Value(Value::Bool(_)) => Some("boolean"),
+        Expr::Value(Value::Int(_) | Value::UInt(_) | Value::Float(_)) => Some("number"),
+        Expr::Value(Value::List(_)) => Some("array"),
+        // `serde` writes a map or a struct as `Json`, and anything else as another value.
+        Expr::Value(Value::Json(_)) => Some("object"),
+        _ => None,
+    }
 }
 
 /// A comparison of every item of a path with `*`: whether one of them matches, with the

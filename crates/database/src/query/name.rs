@@ -90,10 +90,34 @@ impl JsonPath {
     pub(crate) fn every(&self) -> bool {
         self.keys.contains(&JsonKey::Every)
     }
+
+    /// The keys as a `text[]` of SQL, as `'{"stats","0"}'`, when each one is plain: ASCII
+    /// letters, digits, `_` and `-`, which need no escape, as in Laravel for Rust. The same
+    /// path is then the same SQL in `SELECT`, `GROUP BY` and `ORDER BY`, which a value would
+    /// not be. Each key is quoted, since a bare `null` would be a `NULL` of the array.
+    pub(crate) fn literal(&self) -> Option<String> {
+        let mut keys = Vec::with_capacity(self.keys.len());
+
+        for key in &self.keys {
+            match key {
+                JsonKey::Key(key) if plain(key) => keys.push(format!("\"{key}\"")),
+                _ => return None,
+            }
+        }
+
+        Some(format!("'{{{}}}'", keys.join(",")))
+    }
+}
+
+/// A key that goes in the SQL as it is. [`json_path()`] refuses an empty one.
+fn plain(key: &str) -> bool {
+    key.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 /// The JSON path of a name with `->`, as `meta->a->0`, or `None` for a plain name. The
-/// column is a name as in [`column()`]; the keys are any text, since they go as values.
+/// column is a name as in [`column()`]; the keys are any text: a plain key goes in the SQL
+/// (see [`JsonPath::literal()`]), and the keys of another path go as a value.
 pub(crate) fn json_path(name: &str) -> Option<Result<JsonPath, DatabaseError>> {
     let (column, path) = name.split_once("->")?;
 

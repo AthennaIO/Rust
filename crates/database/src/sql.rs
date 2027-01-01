@@ -25,6 +25,8 @@ pub(crate) struct Parsed {
     pub(crate) balanced: bool,
     /// The text has a `--` comment, which runs to the end of its line.
     pub(crate) line_comment: bool,
+    /// The text with each string empty, as `''`: a word inside a string is data.
+    pub(crate) code: String,
 }
 
 /// Split the text in parts, in one pass.
@@ -39,6 +41,10 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
     let mut questions = Vec::new();
     let mut start = 0;
     let mut index = 0;
+    let mut code = String::with_capacity(sql.len());
+    let mut code_start = 0;
+    // A string whose end is not sure, and so the strings after it.
+    let mut unsure = false;
 
     let invalid = |reason: &str| DatabaseError::InvalidSql {
         reason: reason.into(),
@@ -52,8 +58,22 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
                     && matches!(bytes[index - 1], b'E' | b'e')
                     && (index < 2 || !is_name(bytes[index - 2]));
 
-                index = closing_quote(bytes, index, b'\'', escapes)
+                let end = closing_quote(bytes, index, b'\'', escapes)
                     .ok_or_else(|| invalid("a string never closes"))?;
+
+                // Outside `E'..'`, a backslash is plain only with `standard_conforming_strings`
+                // on, and out of a line that goes on with an `E'..'` of the line before: where
+                // such a string ends is not sure, so its words stay, and those of every string
+                // after it, whose quotes PostgreSQL may pair otherwise.
+                unsure = unsure || (!escapes && bytes[index..end].contains(&b'\\'));
+
+                if !unsure {
+                    code.push_str(&sql[code_start..=index]);
+                    code.push('\'');
+                    code_start = end;
+                }
+
+                index = end;
             }
             b'"' => {
                 index = closing_quote(bytes, index, b'"', false)
@@ -72,9 +92,10 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
             }
             b'-' if bytes.get(index + 1) == Some(&b'-') => {
                 line_comment = true;
+                // PostgreSQL ends it at a `\r` too.
                 index = bytes[index..]
                     .iter()
-                    .position(|byte| *byte == b'\n')
+                    .position(|byte| matches!(byte, b'\n' | b'\r'))
                     .map_or(bytes.len(), |end| index + end);
             }
             b'/' if bytes.get(index + 1) == Some(&b'*') => {
@@ -133,6 +154,7 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
 
     text.push_str(&sql[start..]);
     pieces.push(Piece::Text(text));
+    code.push_str(&sql[code_start..]);
 
     let balanced = balanced && depth == 0;
 
@@ -143,6 +165,7 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
             numbered,
             balanced,
             line_comment,
+            code,
         });
     }
 
@@ -153,6 +176,7 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
         numbered,
         balanced,
         line_comment,
+        code,
     })
 }
 
@@ -306,9 +330,14 @@ pub(crate) fn outside_transaction(sql: &str) -> bool {
 }
 
 /// Whether a replica may answer the statement: a `SELECT` without a lock, nor a function
-/// that writes, as `nextval()`. Anything else goes to the primary.
+/// that writes, as `nextval()`. Anything else goes to the primary. A word inside a string
+/// is data, as the keys of a JSON path, `'{"into"}'`; a text that does not parse goes to
+/// the primary.
 pub(crate) fn is_read(sql: &str) -> bool {
-    let words = code_words(sql, usize::MAX);
+    let Ok(parsed) = parse(sql) else {
+        return false;
+    };
+    let words = code_words(&parsed.code, usize::MAX);
     // A lock on a replica is local to it, and its unlock may go to another server.
     let writes = |word: &str| {
         matches!(word, "NEXTVAL" | "SETVAL" | "SET_CONFIG")
@@ -487,5 +516,48 @@ mod tests {
             "WITH gone AS (DELETE FROM users RETURNING *) SELECT * FROM gone"
         ));
         assert!(!is_read("INSERT INTO users (name) VALUES (?) RETURNING id"));
+    }
+
+    #[test]
+    fn a_word_inside_a_string_is_data() {
+        for read in [
+            r#"SELECT "meta" #>> '{"into"}' FROM "events""#,
+            r#"SELECT * FROM "events" WHERE "meta" #>> '{"nextval"}' = $1"#,
+            r#"SELECT * FROM "events" WHERE "meta" #>> '{"pg_advisory_lock"}' IS NULL"#,
+            r#"SELECT * FROM "events" WHERE "meta" #>> '{"for"}' = "key""#,
+            r"SELECT * FROM notes WHERE text = 'it''s FOR UPDATE' AND ok = E'\\'",
+            r"SELECT E'it\'s FOR UPDATE', 'a FOR UPDATE'",
+        ] {
+            assert!(is_read(read), "{read}");
+        }
+
+        // A quote inside a comment, a name or a dollar quote opens no string: the quote at
+        // the end would close it, and hide the lock.
+        for not_read in [
+            "SELECT 1 -- don't\nFOR UPDATE -- it's",
+            "SELECT 1 /* don't */ FOR UPDATE /* it's */",
+            r#"SELECT "it's" FROM t FOR UPDATE, "it's""#,
+            r"SELECT E'a\'b' FOR UPDATE -- '",
+            "SELECT $$'$$ FROM t FOR UPDATE -- '",
+            "SELECT $tag$ ' $tag$ FROM t FOR UPDATE -- '",
+            "SELECT 'abc FOR UPDATE",
+            "SELECT * INTO archive FROM users WHERE name = 'a'",
+        ] {
+            assert!(!is_read(not_read), "{not_read}");
+        }
+
+        // Where PostgreSQL may end a string elsewhere, its words stay.
+        for not_read in [
+            // A string that goes on with the `E'..'` of the line before reads `\'` as a quote.
+            "SELECT E'a'\n'b\\'', pg_advisory_lock(9) -- '",
+            "SELECT E'x'\n'a\\'b', pg_advisory_lock(9) -- '",
+            // So does any string with `standard_conforming_strings` off.
+            r"SELECT 'a\'', pg_advisory_lock(7), 'b\''",
+            r"SELECT 'a\'b', pg_advisory_lock(7), 'c\'d'",
+            // `\r` ends a `--` comment.
+            "SELECT 1 -- c\r/*\n' */, pg_advisory_lock(8), 'x' --'",
+        ] {
+            assert!(!is_read(not_read), "{not_read}");
+        }
     }
 }

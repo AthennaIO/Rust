@@ -268,7 +268,7 @@ async fn a_replica_that_does_not_connect_sends_the_reads_to_the_primary() {
     setup_with(
         ConnectionConfig::postgres()
             .read(["127.0.0.1:1"])
-            .acquire_timeout(Duration::from_millis(500)),
+            .acquire_timeout(Duration::from_millis(1500)),
     );
 
     let (events, _guard) = Events::capture();
@@ -276,11 +276,12 @@ async fn a_replica_that_does_not_connect_sends_the_reads_to_the_primary() {
     assert_eq!(answered().await, "athenna");
     assert!(events.take()[0].contains("A replica did not connect"));
 
-    // It is skipped now, without waiting for it.
+    // It is skipped now, without waiting for it: a busy machine may take a while, never
+    // the 1.5 s of the replica.
     let started = Instant::now();
 
     assert_eq!(answered().await, "athenna");
-    assert!(started.elapsed() < Duration::from_millis(400));
+    assert!(started.elapsed() < Duration::from_millis(1000));
     assert!(events.take().is_empty());
 }
 
@@ -388,6 +389,34 @@ async fn a_query_of_a_table_reads_from_a_replica_unless_it_asks_for_the_primary(
             answered(Database::table("settings").use_write_connection()).await,
             "athenna"
         );
+        assert_eq!(answered(Database::table("settings")).await, "athenna-read");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_word_of_sql_inside_a_string_still_reads_from_a_replica() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let answered = async |query: QueryBuilder| -> String {
+        query
+            .from_raw(
+                "(SELECT current_setting('application_name') AS name, '{}'::jsonb AS meta) AS settings",
+            )
+            .pluck("name")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+
+    athenna_database::__private::sticky(async {
+        // The keys of a path are a string of the SQL, as `'{"into"}'`.
+        let words = Database::table("settings")
+            .filter(col("meta->into").is_null())
+            .filter(col("meta->for").is_null() | col("meta->update").eq("x"))
+            .filter(col("meta->nextval").gt(1) | col("meta->pg_advisory_lock").is_null());
+
+        assert_eq!(answered(words).await, "athenna-read");
         assert_eq!(answered(Database::table("settings")).await, "athenna-read");
     })
     .await;
