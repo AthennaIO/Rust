@@ -213,6 +213,8 @@ pub struct HttpCors {
 /// The headers of security of each answer, in `http.helmet`. Each one is a field, and
 /// `None` turns it off. An error answer has them too.
 ///
+/// A JSON has only the three that protect it, unless `all_answers` is on.
+///
 /// An answer that already has one of them keeps its own, and `.helmet()` of a route, a
 /// group or a resource changes them for its routes.
 ///
@@ -235,6 +237,13 @@ pub struct HttpHelmet {
     /// Send the headers.
     #[default(true)]
     pub enabled: bool,
+
+    /// Send every header with a JSON too. Most of them only protect a page that the browser
+    /// opens, so a JSON has only `Cross-Origin-Resource-Policy`, `Strict-Transport-Security`,
+    /// `X-Content-Type-Options`, and the ones that its route or its method sets with
+    /// `.helmet()`. Any other answer has all of them.
+    #[default(false)]
+    pub all_answers: bool,
 
     /// Where the page may load scripts, styles, images and the rest from.
     #[default(Some(Csp::new()))]

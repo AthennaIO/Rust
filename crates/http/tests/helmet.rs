@@ -8,15 +8,28 @@ use athenna_http::prelude::*;
 const STRICT: &str = "default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data:; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https: 'unsafe-inline'; upgrade-insecure-requests";
 
 #[tokio::test]
-async fn every_answer_has_the_headers_of_security_errors_too() {
-    Route::get("/orders", async |ctx: Context| ctx.response.send(json!([])));
-    Route::get("/fails", async |_: Context| -> Result<Response> {
-        Err(Exception::new("the database is down"))
+async fn every_answer_but_a_json_has_all_the_headers_of_security() {
+    Route::get("/page", async |ctx: Context| ctx.response.html("<p>Hi</p>"));
+    Route::get("/text", async |ctx: Context| ctx.response.send("hi"));
+    Route::get("/image", async |ctx: Context| {
+        ctx.response.header("Content-Type", "image/svg+xml");
+        ctx.response.send("<svg/>")
+    });
+    Route::get("/unknown", async |ctx: Context| {
+        ctx.response
+            .header("Content-Type", "text/html, application/json");
+        ctx.response.send("hi")
+    });
+    Route::get("/empty", async |ctx: Context| {
+        ctx.response.status(204).send(())
+    });
+    Route::get("/moved", async |ctx: Context| {
+        ctx.response.redirect_to("/page")
     });
 
     let request = TestRequest::new();
 
-    for url in ["/orders", "/fails", "/missing"] {
+    for url in ["/page", "/text", "/image", "/unknown", "/empty", "/moved"] {
         request
             .get(url)
             .await
@@ -38,6 +51,100 @@ async fn every_answer_has_the_headers_of_security_errors_too() {
     }
 }
 
+/// What only protects a page that the browser opens.
+const OF_A_PAGE: [&str; 9] = [
+    "content-security-policy",
+    "cross-origin-opener-policy",
+    "origin-agent-cluster",
+    "referrer-policy",
+    "x-dns-prefetch-control",
+    "x-download-options",
+    "x-frame-options",
+    "x-permitted-cross-domain-policies",
+    "x-xss-protection",
+];
+
+#[tokio::test]
+async fn a_json_has_only_the_headers_that_protect_it_errors_too() {
+    Route::get("/orders", async |ctx: Context| ctx.response.send(json!([])));
+    Route::get("/problem", async |ctx: Context| {
+        ctx.response
+            .header("Content-Type", "Application/Problem+JSON ; charset=utf-8");
+        ctx.response.send("{}")
+    });
+    Route::get("/page", async |ctx: Context| ctx.response.html("<p>Hi</p>"));
+    Route::get("/fails", async |_: Context| -> Result<Response> {
+        Err(Exception::new("the database is down"))
+    });
+
+    let request = TestRequest::new();
+
+    // The page in the middle: what is ready for one kind is never sent with the other.
+    for url in [
+        "/orders", "/page", "/orders", "/problem", "/fails", "/missing",
+    ] {
+        let response = request.get(url).await;
+
+        response.assert_header_contains(json!({
+            "cross-origin-resource-policy": "same-origin",
+            "strict-transport-security": "max-age=31536000; includeSubDomains",
+            "x-content-type-options": "nosniff",
+        }));
+
+        for name in OF_A_PAGE {
+            assert_eq!(
+                response.header(name).is_some(),
+                url == "/page",
+                "{url} {name}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_json_has_all_the_headers_when_the_project_asks() {
+    Config::set("http.helmet.all_answers", true).unwrap();
+    Route::get("/orders", async |ctx: Context| ctx.response.send(json!([])));
+
+    let response = TestRequest::new().get("/orders").await;
+
+    for name in OF_A_PAGE {
+        assert!(response.header(name).is_some(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_json_has_what_its_route_sets_and_nothing_else_of_a_page() {
+    Route::get("/orders", async |ctx: Context| ctx.response.send(json!([]))).helmet(
+        Helmet::new()
+            .x_frame_options("DENY")
+            .content_security_policy(Csp::empty().default_src(["'none'"])),
+    );
+    Route::get("/nonces", async |ctx: Context| ctx.response.send(json!([])))
+        .helmet(Helmet::new().enable_csp_nonces(true));
+
+    let request = TestRequest::new();
+
+    request
+        .get("/orders")
+        .await
+        .assert_header_contains(json!({
+            "x-frame-options": "DENY",
+            "content-security-policy": "default-src 'none'",
+            "x-content-type-options": "nosniff",
+        }))
+        .assert_header_not_contains_key("referrer-policy");
+
+    let nonces = request.get("/nonces").await;
+
+    assert!(
+        nonces
+            .header("content-security-policy")
+            .unwrap()
+            .contains("'nonce-")
+    );
+}
+
 #[tokio::test]
 async fn the_configuration_changes_or_turns_off_each_header() {
     Config::set("http.helmet.x_frame_options", "DENY").unwrap();
@@ -50,7 +157,9 @@ async fn the_configuration_changes_or_turns_off_each_header() {
             .report_only(),
     )
     .unwrap();
-    Route::get("/orders", async |ctx: Context| ctx.response.send(json!([])));
+    Route::get("/orders", async |ctx: Context| {
+        ctx.response.html("<p>Orders</p>")
+    });
 
     let response = TestRequest::new().get("/orders").await;
 
@@ -178,7 +287,10 @@ async fn a_nonce_asked_for_is_in_the_policy() {
             nonce.script, nonce.style
         ))
     });
-    Route::get("/plain", async |ctx: Context| ctx.response.send(json!({})));
+    Route::get("/plain", async |ctx: Context| {
+        ctx.response.html("<p>Hi</p>")
+    });
+    Route::get("/json", async |ctx: Context| ctx.response.send(json!({})));
 
     let request = TestRequest::new();
     let home = request.get("/home").await;
@@ -230,4 +342,9 @@ async fn a_nonce_asked_for_is_in_the_policy() {
             .unwrap()
             .contains("'nonce-")
     );
+
+    request
+        .get("/json")
+        .await
+        .assert_header_not_contains_key("content-security-policy");
 }

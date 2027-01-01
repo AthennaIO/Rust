@@ -1,8 +1,8 @@
 # CORS and Security Headers
 
-> **TL;DR** Security headers are on in every answer, and CORS is closed until you open it.
-> Both live in the section `http` of the configuration, so you only change what your
-> application needs.
+> **TL;DR** Security headers are on in every answer, a JSON with only the three that protect
+> it and the rest with all of them, and CORS is closed until you open it. Both live in the
+> section `http` of the configuration, so you only change what your application needs.
 
 - [Introduction](#introduction)
 - [CORS](#cors)
@@ -12,6 +12,7 @@
     - [Limiting CORS to Some Paths](#limiting-cors-to-some-paths)
     - [CORS Options](#cors-options)
 - [Security Headers](#security-headers)
+    - [Pages and JSON](#pages-and-json)
     - [Changing the Headers](#changing-the-headers)
     - [Headers of a Route or a Group](#headers-of-a-route-or-a-group)
     - [Headers of One Answer](#headers-of-one-answer)
@@ -243,23 +244,54 @@ careful with it. They live in `http.helmet`, the struct `HttpHelmet`:
 | `X-Permitted-Cross-Domain-Policies` | `none` | No file of policies for old plugins. |
 | `X-XSS-Protection` | `0` | Turn off the old filter of browsers, which made pages unsafe. |
 
-You may check them in your tests:
+### Pages and JSON
+
+Most of these headers only protect a page that the browser opens, so they would only make the
+answers of an API bigger and slower. Athenna looks at the `Content-Type` of each answer:
+
+| Answer | Headers |
+| --- | --- |
+| JSON, as `application/json` and `application/problem+json` | `Cross-Origin-Resource-Policy`, `Strict-Transport-Security` and `X-Content-Type-Options` |
+| Any other, as HTML, a text, an image, a redirect or an empty answer | All of them |
+
+What you write in `.helmet()` of a route, of a group or of an answer is always sent, with a
+JSON too. To send every header with every answer, as some security scanners ask, set
+`http.helmet.all_answers` to `true`:
+
+```rust standalone_crate
+# use athenna::prelude::*;
+#[config]
+pub fn http() -> HttpConfig {
+    let mut http = HttpConfig::default();
+
+    http.helmet.all_answers = true;
+
+    http
+}
+# fn main() {}
+```
+
+You may check the headers in your tests:
 
 ```rust standalone_crate
 # use athenna::prelude::*;
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() {
+Route::get("/", async |ctx: Context| ctx.response.html("<p>Orders</p>"));
 Route::get("/orders", async |ctx: Context| ctx.response.send(json!([])));
 
-TestRequest::new()
+let request = TestRequest::new();
+
+request.get("/").await.assert_header_contains(json!({
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+}));
+
+request
     .get("/orders")
     .await
-    .assert_header_contains(json!({
-        "x-frame-options": "SAMEORIGIN",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
-    }))
-    .assert_header_not_contains_key("cross-origin-embedder-policy");
+    .assert_header_contains(json!({ "x-content-type-options": "nosniff" }))
+    .assert_header_not_contains_key("x-frame-options");
 # }
 ```
 

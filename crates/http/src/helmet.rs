@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use athenna_config::Section;
+use http::header::CONTENT_TYPE;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
@@ -457,6 +458,11 @@ impl Helmet {
         x_xss_protection => "x-xss-protection",
     }
 
+    /// Tell if the route or its answer asks for nonces, over `http.helmet`.
+    pub(crate) fn has_own_nonces(&self) -> bool {
+        self.enable_csp_nonces == Some(true)
+    }
+
     /// Take what this one does not change from another one, as a route from its group.
     pub(crate) fn inherit(&mut self, other: &Helmet) {
         self.off = self.off.or(other.off);
@@ -473,13 +479,45 @@ impl Helmet {
     }
 }
 
+/// The headers that protect an answer that is not a page too.
+const OF_ANY_ANSWER: [&str; 3] = [
+    "cross-origin-resource-policy",
+    "strict-transport-security",
+    "x-content-type-options",
+];
+
+/// Tell if the `Content-Type` of an answer is JSON, as `application/json` and
+/// `application/problem+json`.
+fn is_json(headers: &HeaderMap) -> bool {
+    let mut types = headers.get_all(CONTENT_TYPE).iter();
+    let (Some(value), None) = (types.next(), types.next()) else {
+        return false;
+    };
+    let value = value.as_bytes();
+    let end = value
+        .iter()
+        .position(|&byte| byte == b';')
+        .unwrap_or(value.len());
+    let kind = value[..end].trim_ascii();
+
+    kind.eq_ignore_ascii_case(b"application/json")
+        || kind
+            .last_chunk::<5>()
+            .is_some_and(|end| end.eq_ignore_ascii_case(b"+json"))
+}
+
 impl HttpHelmet {
-    /// The value of each header, with the changes of a route.
-    fn headers(&self, route: Option<&Helmet>) -> Vec<(&'static str, Option<String>)> {
+    /// The value of each header, with the changes of a route. Without `page`, the ones that
+    /// only protect a page are not here, unless the route sets them.
+    fn headers(&self, route: Option<&Helmet>, page: bool) -> Vec<(&'static str, Option<String>)> {
         let own = |name: &'static str, value: &Option<String>| {
             let value = route
                 .and_then(|route| route.values.get(name).cloned())
-                .unwrap_or_else(|| value.clone());
+                .unwrap_or_else(|| {
+                    (page || OF_ANY_ANSWER.contains(&name))
+                        .then(|| value.clone())
+                        .flatten()
+                });
 
             (name, value)
         };
@@ -510,6 +548,12 @@ impl HttpHelmet {
             ),
             own("x-xss-protection", &self.x_xss_protection),
         ]
+    }
+
+    /// Tell if an answer has the headers that only protect a page: any but a JSON, which a
+    /// browser never runs or draws as one.
+    pub(crate) fn is_page(&self, headers: &HeaderMap) -> bool {
+        self.all_answers || !is_json(headers)
     }
 
     /// Tell if an answer has nonces in its policy.
@@ -570,9 +614,10 @@ impl Ready {
 }
 
 thread_local! {
-    /// The headers of `http.helmet`, ready to copy, and the configuration they came from.
-    /// Most answers have only these, and writing them again took a fifth of each request.
-    static READY: RefCell<Option<Ready>> = const { RefCell::new(None) };
+    /// The headers of `http.helmet`, ready to copy, and the configuration they came from: the
+    /// ones of a JSON, then the ones of the others. Most answers have only these, and writing
+    /// them again took a fifth of each request.
+    static READY: RefCell<[Option<Ready>; 2]> = const { RefCell::new([None, None]) };
 }
 
 thread_local! {
@@ -588,7 +633,10 @@ pub(crate) fn spare() -> HeaderMap {
 
 /// Write the headers of `http.helmet`, for an answer whose route changes none of them.
 pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig>) {
+    let page = config.helmet.is_page(headers);
+
     READY.with_borrow_mut(|ready| {
+        let ready = &mut ready[usize::from(page)];
         // `Config::set()` makes another section. The one here is alive, so no other has its
         // address.
         let is_same = ready
@@ -598,7 +646,7 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
         if !is_same {
             let mut values = HeaderMap::new();
 
-            write(&mut values, &config.helmet, None, None);
+            write_kind(&mut values, &config.helmet, None, None, page);
             *ready = Some(Ready {
                 config: config.clone(),
                 values: values
@@ -642,17 +690,35 @@ pub(crate) fn write(
     route: Option<&Helmet>,
     nonce: Option<&CspNonce>,
 ) {
+    let page = config.is_page(headers);
+
+    write_kind(headers, config, route, nonce, page);
+}
+
+/// Write the headers of a page, or the ones of a JSON.
+fn write_kind(
+    headers: &mut HeaderMap,
+    config: &HttpHelmet,
+    route: Option<&Helmet>,
+    nonce: Option<&CspNonce>,
+    page: bool,
+) {
     if !config.enabled || route.and_then(|route| route.off) == Some(true) {
         return;
     }
 
-    for (name, value) in config.headers(route) {
+    for (name, value) in config.headers(route, page) {
         insert(headers, name, value.as_deref());
     }
 
     let csp = route
         .and_then(|route| route.content_security_policy.clone())
-        .unwrap_or_else(|| config.content_security_policy.clone());
+        .unwrap_or_else(|| {
+            // Whoever asked for a nonce needs the policy that allows it.
+            (page || nonce.is_some())
+                .then(|| config.content_security_policy.clone())
+                .flatten()
+        });
 
     if let Some(csp) = csp {
         let name = if csp.report_only {

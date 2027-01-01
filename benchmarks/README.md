@@ -56,8 +56,8 @@ day. The first build takes much longer, and it is not in these numbers.
 
 - The log of each request is off in all of them.
 - Sessions, CSRF, authentication and database are off in all of them.
-- The security headers of Athenna are on, as they are by default. Most of the others send none or
-  a few.
+- The security headers of Athenna are on, as they are by default: three in a JSON. Most of the
+  others send none or a few.
 - Axum is a library of routes and not a complete framework, so it is only in the table. It shows
   what the rest of Athenna costs.
 

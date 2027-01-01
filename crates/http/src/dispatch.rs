@@ -215,7 +215,13 @@ fn secure(
     let config = &section.helmet;
     let (own, nonce) = response.security();
 
-    if own.is_none() && route.is_none() && nonce.is_none() && !config.nonces(None) {
+    // The nonces of `http.helmet` are of the pages.
+    let nonces = |helmet: Option<&Helmet>| {
+        config.nonces(helmet)
+            && (config.is_page(headers) || helmet.is_some_and(Helmet::has_own_nonces))
+    };
+
+    if own.is_none() && route.is_none() && nonce.is_none() && !nonces(None) {
         return helmet::write_default(headers, section);
     }
 
@@ -229,7 +235,7 @@ fn secure(
     // A nonce that the method asked for is always allowed.
     let nonce = match nonce {
         Some(nonce) => Some(nonce),
-        None if config.nonces(helmet.as_ref()) => Some(response.csp_nonce()),
+        None if nonces(helmet.as_ref()) => Some(response.csp_nonce()),
         None => None,
     };
 
