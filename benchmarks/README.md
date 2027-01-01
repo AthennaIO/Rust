@@ -5,11 +5,12 @@ that file, so nobody types a number by hand.
 
 ```bash
 ./build.sh     # Builds an image of each framework, as it runs in production
-node run.mjs   # Measures, for about 45 minutes, and writes results.json
+node run.mjs   # Measures, for about 50 minutes, and writes results.json
 ```
 
 It needs Docker with 4 cores and 4 GB of memory, on Linux or in a Linux machine. Close what uses
-the processor before you run it.
+the processor before you run it. To build the images it needs 8 GB, or 4 GB and a swap, because the
+LTO of Laravel Rust takes much memory.
 
 ## What it measures
 
@@ -41,6 +42,7 @@ day. The first build takes much longer, and it is not in these numbers.
 | Framework | In production |
 | --- | --- |
 | Athenna | Its defaults, without the limit of requests, built with LTO |
+| Laravel Rust | Routes of its `api` group, with the allocator of its new projects, built with LTO |
 | Gin | Release mode, with `Recovery` |
 | ASP.NET Core | Minimal APIs with `AddValidation()`, on Kestrel |
 | Spring Boot | Spring MVC on Tomcat, extracted and with the AOT cache |

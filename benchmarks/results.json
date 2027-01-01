@@ -7,7 +7,7 @@
   "warm": 25,
   "agent": {
     "check": 0.61,
-    "test": 1.79
+    "test": 1.74
   },
   "apps": [
     {
@@ -18,92 +18,108 @@
       "idle": 1,
       "busy": 3,
       "read": {
-        "rate": 118236,
-        "p99": 0.7
+        "rate": 110727,
+        "p99": 0.9
       },
       "write": {
-        "rate": 96185,
-        "p99": 1.3
+        "rate": 88308,
+        "p99": 1.5
+      }
+    },
+    {
+      "name": "Laravel Rust",
+      "language": "Rust",
+      "version": "0.7.0",
+      "ready": 6,
+      "idle": 16,
+      "busy": 17,
+      "read": {
+        "rate": 84249,
+        "p99": 2
+      },
+      "write": {
+        "rate": 48148,
+        "p99": 2.7
       }
     },
     {
       "name": "Gin",
       "language": "Go",
       "version": "1.13.0",
-      "ready": 3,
-      "idle": 4,
-      "busy": 12,
+      "ready": 4,
+      "idle": 5,
+      "busy": 13,
       "read": {
-        "rate": 75983,
-        "p99": 2
+        "rate": 71248,
+        "p99": 2.1
       },
       "write": {
-        "rate": 56125,
-        "p99": 2.5
+        "rate": 51731,
+        "p99": 2.8
       }
     },
     {
       "name": "ASP.NET Core",
       "language": "C#",
       "version": "10.0.16",
-      "ready": 186,
+      "ready": 203,
       "idle": 21,
       "busy": 40,
       "read": {
-        "rate": 115651,
+        "rate": 112237,
         "p99": 1.2
       },
       "write": {
-        "rate": 85678,
-        "p99": 1.2
+        "rate": 77912,
+        "p99": 4.2
       }
     },
     {
       "name": "Spring Boot",
       "language": "Java",
       "version": "4.2.1",
-      "ready": 1395,
-      "idle": 182,
-      "busy": 461,
+      "ready": 1624,
+      "idle": 183,
+      "busy": 456,
       "read": {
-        "rate": 43448,
-        "p99": 5.8
+        "rate": 40300,
+        "p99": 6.6
       },
       "write": {
-        "rate": 35931,
-        "p99": 3.2
+        "rate": 33735,
+        "p99": 3.6
       }
     },
     {
       "name": "Fastify",
       "language": "Node.js",
       "version": "5.12.10",
-      "ready": 144,
+      "ready": 169,
       "idle": 32,
-      "busy": 69,
+      "busy": 75,
       "read": {
-        "rate": 72263,
-        "p99": 1.6
+        "rate": 68064,
+        "p99": 1.8
       },
       "write": {
-        "rate": 44648,
-        "p99": 2.6
+        "rate": 42264,
+        "p99": 2.7
       }
     },
     {
       "name": "AdonisJS",
       "language": "Node.js",
       "version": "7.7.2",
-      "ready": 411,
+      "ready": 464,
       "idle": 83,
-      "busy": 116,
+      "busy": 110,
       "read": {
-        "rate": 40072,
-        "p99": 2.9
+        "rate": 38610,
+        "p99": 3
       },
       "write": {
-        "rate": 24272,
-        "p99": 4.8
+        "rate": 23506,
+        "p99": 5.1
       }
     },
     {
@@ -111,16 +127,16 @@
       "language": "PHP",
       "runs": "PHP-FPM",
       "version": "13.50.0",
-      "ready": 130,
+      "ready": 142,
       "idle": 38,
-      "busy": 45,
+      "busy": 46,
       "read": {
-        "rate": 1097,
-        "p99": 66.5
+        "rate": 974,
+        "p99": 77
       },
       "write": {
-        "rate": 795,
-        "p99": 90.3
+        "rate": 719,
+        "p99": 98.4
       }
     },
     {
@@ -128,16 +144,16 @@
       "language": "PHP",
       "runs": "FrankenPHP",
       "version": "13.50.0",
-      "ready": 338,
-      "idle": 95,
-      "busy": 117,
+      "ready": 390,
+      "idle": 97,
+      "busy": 119,
       "read": {
-        "rate": 2583,
-        "p99": 36
+        "rate": 2372,
+        "p99": 40.2
       },
       "write": {
-        "rate": 1897,
-        "p99": 43.9
+        "rate": 1714,
+        "p99": 52.6
       }
     },
     {
@@ -145,16 +161,16 @@
       "language": "Python",
       "runs": "Gunicorn",
       "version": "6.1.4",
-      "ready": 366,
-      "idle": 107,
-      "busy": 119,
+      "ready": 426,
+      "idle": 106,
+      "busy": 121,
       "read": {
-        "rate": 6658,
-        "p99": 24.4
+        "rate": 6566,
+        "p99": 25.1
       },
       "write": {
-        "rate": 4659,
-        "p99": 18.1
+        "rate": 3953,
+        "p99": 58.3
       }
     },
     {
@@ -162,16 +178,16 @@
       "language": "Ruby",
       "runs": "Puma",
       "version": "8.1.4.1",
-      "ready": 586,
+      "ready": 699,
       "idle": 80,
-      "busy": 112,
+      "busy": 109,
       "read": {
-        "rate": 7810,
-        "p99": 16.5
+        "rate": 7439,
+        "p99": 17.4
       },
       "write": {
-        "rate": 6472,
-        "p99": 18.3
+        "rate": 6127,
+        "p99": 18.7
       }
     },
     {
@@ -183,12 +199,12 @@
       "idle": 1,
       "busy": 2,
       "read": {
-        "rate": 182982,
-        "p99": 0.4
+        "rate": 152257,
+        "p99": 3.1
       },
       "write": {
-        "rate": 138042,
-        "p99": 0.9
+        "rate": 126644,
+        "p99": 1.1
       }
     }
   ]

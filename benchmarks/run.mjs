@@ -20,6 +20,7 @@ const MEMORY = '1g'
 
 const APPS = [
   { name: 'Athenna', language: 'Rust', image: 'athenna' },
+  { name: 'Laravel Rust', language: 'Rust', image: 'laravel-rust' },
   { name: 'Gin', language: 'Go', image: 'gin' },
   { name: 'ASP.NET Core', language: 'C#', image: 'aspnet' },
   { name: 'Spring Boot', language: 'Java', image: 'spring' },
