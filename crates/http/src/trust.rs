@@ -12,6 +12,9 @@ use http::header::HOST;
 use crate::config::HttpConfig;
 use crate::dispatch::Connection;
 
+/// How the headers that a proxy writes begin.
+const FORWARDED: &str = "x-forwarded-";
+
 /// The longest id of a request that a trusted proxy may send.
 const MAX_ID_LENGTH: usize = 128;
 
@@ -153,26 +156,36 @@ pub(crate) fn resolve(
     } else {
         Vec::new()
     };
-    let forwarded: Vec<String> = headers
+    // Only who comes through a proxy has them, and most names are not read again.
+    let is_forwarded = headers
         .keys()
+        .any(|name| name.as_str().starts_with(FORWARDED));
+    let removed: Vec<String> = headers
+        .keys()
+        .filter(|_| is_forwarded)
         .map(http::HeaderName::as_str)
-        .filter(|name| name.starts_with("x-forwarded-") && !allowed.iter().any(|each| each == name))
+        .filter(|name| name.starts_with(FORWARDED) && !allowed.iter().any(|each| each == name))
         .map(ToString::to_string)
         .collect();
 
-    for name in forwarded {
+    for name in removed {
         headers.remove(name.as_str());
     }
 
-    let client = if trusted {
+    let client = if trusted && is_forwarded {
         client(headers, remote, &proxies)
     } else {
         remote
     };
-    let secure = first(headers, "x-forwarded-proto").map_or(connection.secure, |proto| {
-        proto.eq_ignore_ascii_case("https")
-    });
-    let host = forwarded_host(headers)
+    let secure = is_forwarded
+        .then(|| first(headers, "x-forwarded-proto"))
+        .flatten()
+        .map_or(connection.secure, |proto| {
+            proto.eq_ignore_ascii_case("https")
+        });
+    let host = is_forwarded
+        .then(|| forwarded_host(headers))
+        .flatten()
         .or_else(|| {
             headers
                 .get(HOST)

@@ -4,6 +4,7 @@
 //! without a route, the search goes back and tries the next one.
 
 use percent_encoding::percent_decode_str;
+use smallvec::SmallVec;
 
 /// One part of a path, between two `/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +111,9 @@ impl Pattern {
     }
 }
 
+/// The parts of a path that its parameters take, few as a rule.
+type Captures = SmallVec<[Capture; 4]>;
+
 /// How many parts a path may have without a list of them.
 const SHORT: usize = 8;
 
@@ -207,7 +211,7 @@ impl Tree {
     }
 
     fn route_of<T: AsRef<str>>(&self, segments: &[T]) -> Result<Found, Miss> {
-        let mut captures = Vec::new();
+        let mut captures = Captures::new();
         let route = self
             .search(segments, 0, &mut captures)
             .ok_or(Miss::NotFound)?;
@@ -230,7 +234,7 @@ impl Tree {
         &self,
         segments: &[T],
         at: usize,
-        captures: &mut Vec<Capture>,
+        captures: &mut Captures,
     ) -> Option<usize> {
         let Some(segment) = segments.get(at) else {
             return self.route;

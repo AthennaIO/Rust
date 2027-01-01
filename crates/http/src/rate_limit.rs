@@ -724,14 +724,17 @@ fn server_limit() -> RateLimit {
     server().clone().unwrap_or_else(RateLimit::empty)
 }
 
+/// Whether `http.rate_limit` counts every request.
+pub(crate) fn is_global() -> bool {
+    let config = Config::get::<HttpConfig>();
+
+    config.rate_limit.enabled && config.rate_limit.global
+}
+
 /// Count a request of a route without a limit of its own, with the limit of
 /// `http.rate_limit`, before its body is read.
 pub(crate) async fn global(ctx: &Context) -> Result<()> {
     let config = Config::get::<HttpConfig>();
-
-    if !config.rate_limit.enabled || !config.rate_limit.global {
-        return Ok(());
-    }
 
     let limit = server_limit();
 

@@ -244,15 +244,13 @@ fn is_email(text: &str) -> bool {
 }
 
 fn is_domain(domain: &str) -> bool {
-    let labels: Vec<&str> = domain.split('.').collect();
-    let Some(last) = labels.last() else {
+    let Some((_, last)) = domain.rsplit_once('.') else {
         return false;
     };
 
-    labels.len() >= 2
-        && last.chars().count() >= 2
+    last.chars().count() >= 2
         && !last.chars().all(|char| char.is_ascii_digit())
-        && labels.iter().all(|label| {
+        && domain.split('.').all(|label| {
             !label.is_empty()
                 && label.len() <= 63
                 && !label.starts_with('-')

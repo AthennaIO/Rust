@@ -4,7 +4,8 @@
 use std::error::Error;
 use std::fmt;
 use std::io;
-use std::pin::Pin;
+use std::ops::DerefMut;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::task::Poll;
 use std::time::Duration;
@@ -41,8 +42,8 @@ impl Error for Stopped {}
 pub(crate) type Frames = Pin<Box<dyn Stream<Item = std::result::Result<Bytes, Stopped>> + Send>>;
 
 /// What the stream of a body keeps between two frames.
-struct Reading<B> {
-    body: Pin<Box<B>>,
+struct Reading<P> {
+    body: Pin<P>,
     read: usize,
     started: Instant,
     limit: usize,
@@ -67,6 +68,22 @@ where
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
+    let reading = reading(Box::pin(body), headers, limit, body_timeout)?;
+
+    Ok(Box::pin(stream::unfold(reading, async |mut reading| {
+        let data = next(&mut reading).await?;
+
+        Some((data, reading))
+    })))
+}
+
+/// Start to read a body, unless it already says that it is too big.
+fn reading<P>(
+    body: Pin<P>,
+    headers: &HeaderMap,
+    limit: usize,
+    body_timeout: Option<Duration>,
+) -> Result<Reading<P>> {
     let length = headers
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
@@ -76,25 +93,20 @@ where
         return Err(too_large(limit));
     }
 
-    let reading = Reading {
-        body: Box::pin(body),
+    Ok(Reading {
+        body,
         read: 0,
         started: Instant::now(),
         limit,
         body_timeout,
         done: false,
-    };
-
-    Ok(Box::pin(stream::unfold(reading, next)))
+    })
 }
 
 /// The next bytes of a body.
-async fn next<B>(
-    mut reading: Reading<B>,
-) -> Option<(std::result::Result<Bytes, Stopped>, Reading<B>)>
+async fn next<P>(reading: &mut Reading<P>) -> Option<std::result::Result<Bytes, Stopped>>
 where
-    B: http_body::Body<Data = Bytes> + Send + 'static,
-    B::Error: Into<Box<dyn Error + Send + Sync>>,
+    P: DerefMut<Target: http_body::Body<Data = Bytes>>,
 {
     if reading.done {
         return None;
@@ -102,13 +114,13 @@ where
 
     loop {
         let frame = match reading.body_timeout {
-            None => reading.body.frame().await,
+            None => reading.body.as_mut().frame().await,
             Some(each) => {
                 // One `body_timeout` for the first 16 KB, and one more for each 16 KB after.
                 let allowed = u32::try_from(reading.read / SLOW_BODY_BYTES + 1).unwrap_or(u32::MAX);
                 let deadline = reading.started + each.saturating_mul(allowed);
 
-                match tokio::time::timeout_at(deadline, reading.body.frame()).await {
+                match tokio::time::timeout_at(deadline, reading.body.as_mut().frame()).await {
                     Ok(frame) => frame,
                     Err(_) => {
                         let error = RequestTimeoutException::new("The body arrived too slowly.");
@@ -138,19 +150,16 @@ where
 
             reading.read += data.len();
 
-            return Some((Ok(data), reading));
+            return Some(Ok(data));
         }
     }
 }
 
 /// End the stream with an error.
-fn stop<B>(
-    mut reading: Reading<B>,
-    error: Exception,
-) -> (std::result::Result<Bytes, Stopped>, Reading<B>) {
+fn stop<P>(reading: &mut Reading<P>, error: Exception) -> std::result::Result<Bytes, Stopped> {
     reading.done = true;
 
-    (Err(Stopped(error)), reading)
+    Err(Stopped(error))
 }
 
 fn too_large(limit: usize) -> Exception {
@@ -178,10 +187,21 @@ where
         return Ok(Bytes::new());
     }
 
-    let mut frames = frames(body, headers, limit, body_timeout)?;
-    let mut read = BytesMut::new();
+    let body = pin!(body);
+    let mut reading = reading(body, headers, limit, body_timeout)?;
+    let Some(first) = next(&mut reading).await else {
+        return Ok(Bytes::new());
+    };
+    let first = first.map_err(|stopped| stopped.0)?;
+    let Some(second) = next(&mut reading).await else {
+        // A small body comes at once, so there is nothing to join.
+        return Ok(first);
+    };
+    let mut read = BytesMut::from(first);
 
-    while let Some(data) = frames.next().await {
+    read.extend_from_slice(&second.map_err(|stopped| stopped.0)?);
+
+    while let Some(data) = next(&mut reading).await {
         read.extend_from_slice(&data.map_err(|stopped| stopped.0)?);
     }
 

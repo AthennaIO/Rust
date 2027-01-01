@@ -10,6 +10,7 @@ use std::io::{Error, ErrorKind, Result, Write};
 use serde::Serialize;
 use serde_json::Serializer;
 use serde_json::ser::{CharEscape, CompactFormatter, Formatter};
+use smallvec::SmallVec;
 
 /// An object with more keys than this is left to the value, which finds the repeated ones
 /// with a map.
@@ -31,9 +32,9 @@ pub(crate) fn write(data: &impl Serialize) -> Option<Vec<u8>> {
 #[derive(Default)]
 struct Exact {
     /// The hashes of the keys of the open objects, one after the other.
-    keys: Vec<u64>,
+    keys: SmallVec<[u64; 16]>,
     /// Where the keys of each open object begin.
-    objects: Vec<usize>,
+    objects: SmallVec<[usize; 8]>,
     /// The hash of the key that is being written.
     key: Option<u64>,
 }

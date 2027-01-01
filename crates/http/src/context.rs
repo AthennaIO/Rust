@@ -125,12 +125,21 @@ impl Context {
 
     /// The context of the method, whose request has the parts of its schema.
     pub(crate) async fn with_schema<S: RouteSchema>(self) -> Result<Context<S>> {
-        let schema = Arc::new(S::read(&self.request.parts).await?);
+        // A method without a schema has the one of the request already.
+        let same = (Arc::clone(&self.request.schema) as Arc<dyn Any + Send + Sync>).downcast();
+        let schema = match same {
+            Ok(schema) => schema,
+            Err(_) => {
+                let schema = Arc::new(S::read(&self.request.parts).await?);
 
-        if let Some(validated) = Validated::new(&schema) {
-            // A request is read once, so the slot is empty.
-            let _ = self.request.parts.validated.set(Box::new(validated));
-        }
+                if let Some(validated) = Validated::new(&schema) {
+                    // A request is read once, so the slot is empty.
+                    let _ = self.request.parts.validated.set(Box::new(validated));
+                }
+
+                schema
+            }
+        };
 
         Ok(Context {
             request: Request {

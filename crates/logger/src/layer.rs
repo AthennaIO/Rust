@@ -177,7 +177,8 @@ where
     }
 
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
-        let mut fields = Fields::default();
+        // With room for a field that the span records later, as the route of a request.
+        let mut fields = Fields(Vec::with_capacity(attributes.fields().len()));
 
         attributes.record(&mut fields);
 
@@ -190,7 +191,7 @@ where
         let Some(span) = context.span(id) else {
             return;
         };
-        let mut fields = Fields::default();
+        let mut fields = Fields(Vec::with_capacity(values.len()));
 
         // Before the span is locked: the `Debug` of a value may write a log.
         values.record(&mut fields);

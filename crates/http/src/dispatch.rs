@@ -153,11 +153,11 @@ where
             None,
             None,
         );
+        write_id(response.headers_mut(), &id);
         response
     });
 
     cors.write(response.headers_mut());
-    write_id(response.headers_mut(), &id);
     response
 }
 
@@ -255,6 +255,11 @@ fn id_header(text: &str) -> Option<http::HeaderName> {
     })
 }
 
+thread_local! {
+    /// The schema of every request, before the one of its route.
+    static UNTYPED: Arc<Untyped> = Arc::new(Untyped);
+}
+
 /// Find the route and read the body.
 async fn prepare<B>(
     head: http::request::Parts,
@@ -328,11 +333,11 @@ where
                     // A route, then a file of `public/`, then one of a disk with a `mount`,
                     // then a fallback, then a 404.
                     Err(Miss::NotFound) => {
-                        match static_files::find(&head.method, head.uri.path()).await {
+                        match Box::pin(static_files::find(&head.method, head.uri.path())).await {
                             Some(file) => Lookup::Static(file),
                             #[cfg(feature = "storage")]
                             None if let Some(mounted) =
-                                static_files::mounted(&head.method, &head.uri).await =>
+                                Box::pin(static_files::mounted(&head.method, &head.uri)).await =>
                             {
                                 match mounted {
                                     Ok(file) => Lookup::Static(file),
@@ -366,7 +371,7 @@ where
     let ctx = Context {
         request: Request {
             parts: Arc::new(parts),
-            schema: Arc::new(Untyped),
+            schema: UNTYPED.with(Arc::clone),
         },
         response: Response::new(),
         data: Data::default(),
@@ -379,6 +384,12 @@ where
     // The limit of `http.rate_limit`, or the ones of the route that need no closure,
     // count the request before its body is read, so a client past them costs nothing more.
     let limited = match &found {
+        Lookup::NoRoute(_)
+        | Lookup::Static(_)
+        | Lookup::Found {
+            rate_limited: false,
+            ..
+        } if !rate_limit::is_global() => None,
         Lookup::NoRoute(_) | Lookup::Static(_) => Some(None),
         Lookup::Found {
             rate_limited: false,
@@ -388,7 +399,7 @@ where
         Lookup::Failed(_) | Lookup::Limited { .. } | Lookup::Preflight => None,
     };
     let found = match limited {
-        Some(own) => match (counted(&ctx, own).await, found) {
+        Some(own) => match (Box::pin(counted(&ctx, own)).await, found) {
             // The route keeps its headers, as in a 413 of its body.
             (Err(error), Lookup::Found { route, .. }) => Lookup::Limited { route, error },
             (Err(error), _) => Lookup::Failed(error),
@@ -434,7 +445,7 @@ where
                 Some(form) => {
                     let limit = limits.upload.unwrap_or(upload_limit);
 
-                    read_form(body, headers, limit, body_timeout, &form).await
+                    Box::pin(read_form(body, headers, limit, body_timeout, &form)).await
                 }
                 None => {
                     let limit = limits.body.unwrap_or(body_limit);
@@ -714,8 +725,8 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
         .cloned()
         .collect();
     // Only a terminator and the log read the headers after the answer.
-    let keep = !terminators.is_empty() || log_channel(&ctx).is_some();
-    let response = match ctx.response.take(only_head, keep, &ctx) {
+    let pending = !terminators.is_empty() || log_channel(&ctx).is_some();
+    let response = match ctx.response.take(only_head, pending, &ctx) {
         Ok(response) => response,
         Err(problem) => {
             // The answer cannot be sent as it is, so the handler writes another one.
@@ -723,7 +734,7 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
             fail(&ctx, problem).await;
 
             ctx.response
-                .take(only_head, keep, &ctx)
+                .take(only_head, pending, &ctx)
                 .unwrap_or_else(|_| plain_internal().map(Sent::Boxed))
         }
     };
@@ -733,6 +744,7 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let after = After {
         ctx,
         terminators,
+        pending,
         #[cfg(feature = "testing")]
         done,
     };
@@ -892,7 +904,7 @@ async fn finish_chain(end: &End, ctx: &Context) {
         }
         End::Missing(error) => fail(ctx, error.clone()).await,
         End::Static(file) => {
-            if let Err(error) = caught(static_files::serve(&method, file)).await {
+            if let Err(error) = caught(Box::pin(static_files::serve(&method, file))).await {
                 fail(ctx, error).await;
             }
         }
@@ -977,6 +989,8 @@ async fn intercept(interceptors: &[Arc<dyn AnyInterceptor>], ctx: &Context) -> R
 pub(crate) struct After {
     ctx: Context,
     terminators: Vec<Arc<dyn AnyTerminator>>,
+    /// There is a terminator to run or a log to write.
+    pending: bool,
     /// Tells a test that it finished.
     #[cfg(feature = "testing")]
     done: oneshot::Sender<()>,
@@ -985,7 +999,7 @@ pub(crate) struct After {
 impl After {
     /// Nothing when there is no terminator to run and no log to write.
     pub(crate) fn pending(self) -> Option<Self> {
-        if !self.terminators.is_empty() || log_channel(&self.ctx).is_some() {
+        if self.pending {
             return Some(self);
         }
 
@@ -1091,7 +1105,13 @@ pub(crate) fn matches_pattern(pattern: &str, path: &str) -> bool {
 /// Answer an error with the handler of errors, in the task of the request, so a scope
 /// opened around `ctx.next()` covers it, and its panic is a 500. The headers written
 /// before stay, as one of a middleware.
-async fn fail(ctx: &Context, error: Exception) {
+///
+/// In a box, because few requests fail, and every one has room for its largest step.
+fn fail(ctx: &Context, error: Exception) -> BoxFuture<'_, ()> {
+    Box::pin(answer_error(ctx, error))
+}
+
+async fn answer_error(ctx: &Context, error: Exception) {
     // The body of a route with `.stream_body()` stopped, as a 413: the code that read it
     // may have failed with another error.
     let error = ctx.request.stopped_stream().unwrap_or(error);

@@ -520,10 +520,13 @@ impl HttpHelmet {
     }
 }
 
+/// The configuration, and its headers in the order that they are written.
+type Ready = (Section<HttpConfig>, Vec<(HeaderName, HeaderValue)>);
+
 thread_local! {
     /// The headers of `http.helmet`, ready to copy, and the configuration they came from.
     /// Most answers have only these, and writing them again took a fifth of each request.
-    static READY: RefCell<Option<(Section<HttpConfig>, HeaderMap)>> = const { RefCell::new(None) };
+    static READY: RefCell<Option<Ready>> = const { RefCell::new(None) };
 }
 
 /// Write the headers of `http.helmet`, for an answer whose route changes none of them.
@@ -539,12 +542,24 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
             let mut values = HeaderMap::new();
 
             write(&mut values, &config.helmet, None, None);
-            *ready = Some((config.clone(), values));
+            *ready = Some((
+                config.clone(),
+                values
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.clone()))
+                    .collect(),
+            ));
         }
 
         if let Some((_, values)) = ready {
-            // The headers of the answer go over a copy of the default ones.
-            let own = std::mem::replace(headers, values.clone());
+            // The headers of the answer go over the default ones, in a map with room for all
+            // of them, which are too many to grow one step at a time.
+            let all = HeaderMap::with_capacity(values.len() + headers.len() + 2);
+            let own = std::mem::replace(headers, all);
+
+            for (name, value) in values.iter() {
+                headers.append(name.clone(), value.clone());
+            }
 
             headers.extend(own);
         }
