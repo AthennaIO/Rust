@@ -112,7 +112,8 @@ fn format_step(project: &Project) -> Step {
         .packages
         .iter()
         .map(|package| format!(" --package {}", package.name));
-    let arguments = format!("fmt --check{}", packages.collect::<String>());
+    // `-l` shows the files, and not each line: `cargo fmt` fixes them all.
+    let arguments = format!("fmt --check{} -- -l", packages.collect::<String>());
 
     Step::new("format", "cargo", &arguments)
 }

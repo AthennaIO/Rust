@@ -520,6 +520,8 @@ For a project that uses Athenna. In this repository, `cargo xtask check` runs th
 athenna lint             # long files and functions, useless comments, two languages, slop
 athenna lint --baseline  # accept what exists today; later the numbers only go down
 athenna check            # format, lint, clippy and tests, showing only what failed
+athenna guide            # the guide of the version in use: a page, a section or a search
+athenna agents           # writes the rules and the skills for coding agents
 ```
 
 ## Guide

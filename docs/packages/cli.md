@@ -32,6 +32,18 @@ Approved on 2027-01-01, and new: Node.js had neither.
 - `// athenna-allow rule_name: the reason` turns a rule off in the next item. Without the reason, it is a problem too.
 - `athenna lint --baseline` writes `lint_baseline.json`, with how many problems each file already has. Later it only lets the numbers go down.
 
+### `athenna guide` and `athenna agents`
+
+Approved on 2027-01-01, and new: Node.js had neither.
+
+- `guide` reads the folder `guide` of each package of Athenna that `cargo metadata` finds in the project, so it shows the version in use and needs no internet. The pages are not inside the program, whose version may be another one.
+- It shows a page in parts: first the summary and the sections, then only the section asked. It leaves out the lines that only the compiler needs, and turns the links between pages into names that it takes.
+- `agents` writes a block between two marks in `AGENTS.md`, the skills in `.agents/skills`, which most of the tools read, and a link to each one in `.claude/skills`. It creates no `CLAUDE.md`, because Claude Code reads `AGENTS.md` when there is none, and only warns when the one that exists does not import it.
+- `.agents/athenna.json` has the SHA-256 of each file written. A file that somebody changed stays, and `--force` replaces it. It goes in the Git of the project.
+- A skill is about one choice, gives the answer and sends to the section of the guide. The tests refuse one that sends to a section that does not exist, and `cargo test --doc` compiles its examples, in `crates/athenna/src/skills.rs`.
+- The rules on how to work follow the ideas of Andrej Karpathy on coding with agents, in our own words.
+- A person is asked only about what costs much when it is wrong: money, data, permission, deleting and messages to customers. The agent writes the docs of the project, in `docs/business` and `docs/architecture`, in the same change as the code. Nobody fills a form (decided on 2027-01-01).
+
 ## To decide in the plan
 
 - From `logger` (decided on 2026-12-25): the `logging.rs` of a new project writes `hidden` under `channels`, with every name of `Logging::default()`, so a project sees the list and changes it.

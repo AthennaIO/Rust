@@ -2,17 +2,22 @@
 //!
 //! This crate is part of the [Athenna Framework](https://athenna.io). `athenna lint` finds
 //! what makes the code hard to read for a person, and `athenna check` runs everything that
-//! has to pass before the code is ready. See `docs/packages/cli.md` for what comes next.
+//! has to pass before the code is ready. `athenna agents` writes the rules and the skills for
+//! coding agents, and `athenna guide` shows the guide of the version in use. See `docs/packages/cli.md` for what comes next.
 
+mod agents;
 mod check;
+mod guide;
 mod lint;
 
+pub use agents::AgentsCommand;
 pub use check::CheckCommand;
+pub use guide::GuideCommand;
 pub use lint::LintCommand;
 
 /// Everything a project needs to use this crate, in one import.
 pub mod prelude {
-    pub use crate::{CheckCommand, LintCommand};
+    pub use crate::{AgentsCommand, CheckCommand, GuideCommand, LintCommand};
 }
 
 // The packages that this one will use. Cargo already checks their order, and each line

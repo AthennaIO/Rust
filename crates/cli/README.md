@@ -2,7 +2,7 @@
 
 > The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
 
-Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint` and `athenna check`.
+Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide` and `athenna agents`.
 
 ## Use
 
@@ -13,6 +13,10 @@ athenna lint             # long files and functions, useless comments, two langu
 athenna lint --baseline  # accept what exists today; later the numbers only go down
 athenna lint --hints     # long functions that decide a lot; they never fail
 athenna check            # format, lint, clippy and tests, showing only what failed
+athenna guide            # the pages of the guide, in the version that the project uses
+athenna guide http/routing#named-routes # only one section
+athenna guide --search "lock"           # the sections that have a word
+athenna agents           # the rules and the skills for coding agents; run it after an update
 ```
 
 The limits are in `Cargo.toml`, and these are the defaults:

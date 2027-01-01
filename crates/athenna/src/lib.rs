@@ -18,6 +18,8 @@
 
 #[cfg(doctest)]
 mod guide;
+#[cfg(doctest)]
+mod skills;
 
 #[cfg(feature = "artisan")]
 #[doc(inline)]
