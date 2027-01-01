@@ -103,6 +103,22 @@ pub trait RouteSchema: Sized + Send + Sync + 'static {
     }
 
     /// What the route answers, from its `#[response(..)]`.
+    /// Whether the type of the route validated a part.
+    #[doc(hidden)]
+    fn validates(part: Part) -> bool {
+        let _ = part;
+
+        false
+    }
+
+    /// The JSON of a part that was validated, for who reads it without its type.
+    #[doc(hidden)]
+    fn written(&self, part: Part, raw: &Value) -> Option<Value> {
+        let _ = (part, raw);
+
+        None
+    }
+
     #[doc(hidden)]
     fn answers() -> &'static [Answer] {
         &[]

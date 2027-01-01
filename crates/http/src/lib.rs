@@ -53,6 +53,7 @@ mod filters;
 mod forms;
 mod handler;
 mod helmet;
+mod json;
 #[cfg(feature = "aws-lambda")]
 mod lambda;
 mod middleware;

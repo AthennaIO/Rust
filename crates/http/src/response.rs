@@ -65,7 +65,9 @@ struct State {
     problem: Option<Exception>,
     body: Body,
     /// What `body()` gives: the value of `send()`.
-    data: Value,
+    data: Shown,
+    /// An interceptor or the schema of an answer reads the value, so `send()` makes it.
+    by_value: bool,
     sent: bool,
     /// The answer left for the client, so its headers are closed too.
     left: bool,
@@ -80,6 +82,47 @@ struct State {
     /// The request: its session, whose token of CSRF the views receive, and its host and its
     /// `Referer`, for `redirect_back()`.
     request: Option<Arc<RequestParts>>,
+}
+
+const JSON: &str = "application/json; charset=utf-8";
+const TEXT: &str = "text/plain; charset=utf-8";
+const HTML: &str = "text/html; charset=utf-8";
+
+/// The header of a type of content, without a copy of the common ones.
+fn content_type_value(
+    content_type: &str,
+) -> std::result::Result<HeaderValue, http::header::InvalidHeaderValue> {
+    match [JSON, TEXT, HTML]
+        .iter()
+        .find(|each| **each == content_type)
+    {
+        Some(known) => Ok(HeaderValue::from_static(known)),
+        None => HeaderValue::from_str(content_type),
+    }
+}
+
+/// The value of an answer. Most are never read, so the text that the client receives is
+/// kept, which costs nothing, and the value is made from it when asked for.
+pub(crate) enum Shown {
+    Value(Value),
+    Json(Bytes),
+    Text(Bytes),
+}
+
+impl From<Value> for Shown {
+    fn from(value: Value) -> Self {
+        Self::Value(value)
+    }
+}
+
+impl Shown {
+    fn value(&self) -> Value {
+        match self {
+            Self::Value(value) => value.clone(),
+            Self::Json(bytes) => serde_json::from_slice(bytes).unwrap_or(Value::Null),
+            Self::Text(bytes) => Value::String(String::from_utf8_lossy(bytes).into_owned()),
+        }
+    }
 }
 
 pub(crate) enum Body {
@@ -113,10 +156,11 @@ impl Response {
                 headers: HeaderMap::new(),
                 problem: None,
                 body: Body::Empty,
-                data: Value::Null,
+                data: Shown::Value(Value::Null),
                 sent: false,
                 left: false,
                 finished: None,
+                by_value: false,
                 answers: None,
                 helmet: None,
                 nonce: None,
@@ -163,7 +207,7 @@ impl Response {
     /// }
     /// ```
     pub fn body(&self) -> Value {
-        self.lock().data.clone()
+        self.lock().data.value()
     }
 
     /// The status of the answer, 200 unless `status()` changed it.
@@ -567,16 +611,19 @@ impl Response {
     /// }
     /// ```
     pub fn send(&self, data: impl Serialize) -> Result<Response> {
+        let by_value = self.lock().by_value;
+
+        if !by_value && let Some(bytes) = crate::json::write(&data) {
+            return Ok(self.send_json(bytes.into()));
+        }
+
         let data = self.parsed(serde_json::to_value(&data)?);
         let (body, content_type) = match &data {
             Value::Null => (Body::Empty, None),
-            Value::String(text) => (
-                Body::Full(Bytes::from(text.clone())),
-                Some("text/plain; charset=utf-8"),
-            ),
+            Value::String(text) => (Body::Full(Bytes::from(text.clone())), Some(TEXT)),
             other => (
                 Body::Full(Bytes::from(serde_json::to_vec(other)?)),
-                Some("application/json; charset=utf-8"),
+                Some(JSON),
             ),
         };
 
@@ -624,13 +671,9 @@ impl Response {
     /// }
     /// ```
     pub fn html(&self, html: impl Into<String>) -> Result<Response> {
-        let html = html.into();
+        let html = Bytes::from(html.into());
 
-        Ok(self.answer(
-            Body::Full(Bytes::from(html.clone())),
-            Some("text/html; charset=utf-8"),
-            Value::String(html),
-        ))
+        Ok(self.answer(Body::Full(html.clone()), Some(HTML), Shown::Text(html)))
     }
 
     /// Answer with a redirect to another URL: 302, or the status of `status()` when it is a
@@ -867,11 +910,37 @@ impl Response {
     }
 
     /// Parse the bodies of `send()` with the schemas of the answers of the route.
-    pub(crate) fn use_answers(&self, answers: Option<Arc<Answers>>) {
-        self.lock().answers = answers;
+    /// An interceptor reads the value of the body too, as `by_value`.
+    pub(crate) fn use_answers(&self, answers: Option<Arc<Answers>>, by_value: bool) {
+        let mut state = self.lock();
+
+        state.by_value = by_value || answers.is_some();
+        state.answers = answers;
     }
 
-    pub(crate) fn answer(&self, body: Body, content_type: Option<&str>, data: Value) -> Response {
+    /// Answer with the JSON of `send()`. `null` has no body, and a text is sent as it is.
+    fn send_json(&self, json: Bytes) -> Response {
+        if &*json == b"null" {
+            return self.answer(Body::Empty, None, Value::Null);
+        }
+
+        if json.starts_with(b"\"")
+            && let Ok(text) = serde_json::from_slice::<String>(&json)
+        {
+            let text = Bytes::from(text);
+
+            return self.answer(Body::Full(text.clone()), Some(TEXT), Shown::Text(text));
+        }
+
+        self.answer(Body::Full(json.clone()), Some(JSON), Shown::Json(json))
+    }
+
+    pub(crate) fn answer(
+        &self,
+        body: Body,
+        content_type: Option<&str>,
+        data: impl Into<Shown>,
+    ) -> Response {
         let mut state = self.lock();
 
         if state.sent {
@@ -880,13 +949,13 @@ impl Response {
 
         if let Some(content_type) = content_type
             && !state.headers.contains_key(CONTENT_TYPE)
-            && let Ok(value) = HeaderValue::from_str(content_type)
+            && let Ok(value) = content_type_value(content_type)
         {
             state.headers.insert(CONTENT_TYPE, value);
         }
 
         state.body = body;
-        state.data = data;
+        state.data = data.into();
         state.sent = true;
         drop(state);
 
@@ -941,7 +1010,7 @@ impl Response {
         state.status_set = false;
         state.problem = None;
         state.body = Body::Empty;
-        state.data = Value::Null;
+        state.data = Value::Null.into();
         state.sent = false;
     }
 
@@ -950,7 +1019,9 @@ impl Response {
     pub(crate) fn has_value(&self) -> bool {
         let state = self.lock();
 
-        state.sent && !state.data.is_null() && matches!(state.body, Body::Full(_))
+        state.sent
+            && !matches!(state.data, Shown::Value(Value::Null))
+            && matches!(state.body, Body::Full(_))
     }
 
     /// Put the value of an interceptor in the place of the body. A text keeps its type of
@@ -989,7 +1060,7 @@ impl Response {
         }
 
         state.headers.remove(CONTENT_LENGTH);
-        state.data = value;
+        state.data = value.into();
     }
 
     /// Keep how long the request took, when its body was sent.

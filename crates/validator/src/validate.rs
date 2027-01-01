@@ -64,8 +64,13 @@ pub trait Validate: JsonSchema + Sized + Send {
     /// # Ok::<(), Exception>(())
     /// ```
     fn validate(data: Value) -> impl Future<Output = Result<Self>> + Send {
+        async move { Self::__validate_shared(Arc::new(data)).await }
+    }
+
+    /// Read `Self` from data that others keep too, without a copy of it.
+    #[doc(hidden)]
+    fn __validate_shared(data: Arc<Value>) -> impl Future<Output = Result<Self>> + Send {
         async move {
-            let data = Arc::new(data);
             let mut cx = Context::new(Arc::clone(&data));
             let value = Self::__validate_at(&data, &mut cx).await;
 

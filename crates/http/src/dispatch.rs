@@ -619,7 +619,10 @@ async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let globals = table.as_deref().map(|table| &table.globals);
     let compiled = route.as_deref();
     if let Some(route) = compiled {
-        ctx.response.use_answers(route.answers.clone());
+        let intercepted = !route.interceptors.is_empty()
+            || globals.is_some_and(|known| !known.interceptors.is_empty());
+
+        ctx.response.use_answers(route.answers.clone(), intercepted);
     }
 
     let global_middlewares = globals
