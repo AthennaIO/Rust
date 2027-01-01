@@ -10,6 +10,7 @@ use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
+use std::task::{Context as TaskContext, Poll};
 use std::time::Duration;
 
 use athenna_common::{Exception, Result, Value};
@@ -20,6 +21,7 @@ use futures_util::FutureExt;
 use http::header::CONTENT_TYPE;
 use http::{HeaderMap, Method};
 use http_body_util::{BodyExt, Full};
+#[cfg(feature = "testing")]
 use tokio::sync::oneshot;
 use tokio::task::JoinError;
 use tokio_util::task::TaskTracker;
@@ -36,7 +38,7 @@ use crate::helmet::{self, Helmet};
 use crate::middleware::{AnyInterceptor, AnyMiddleware, AnyTerminator};
 use crate::rate_limit::{self, RateLimit};
 use crate::request::{Headers, Request, RequestParts, not_found};
-use crate::response::{Guarded, HttpBody, Response};
+use crate::response::{Guarded, HttpBody, Response, Sent};
 use crate::router::{self, Limits, Matched, Table, path::Miss};
 use crate::schema::Untyped;
 use crate::session::Session;
@@ -105,8 +107,8 @@ struct Prepared {
 /// Answer a request. It never fails: an error becomes the answer of the handler of
 /// errors.
 ///
-/// Everything after the body runs in a task of its own, so the method, its interceptors,
-/// its terminators and its log finish even when the client goes away.
+/// Everything after the body runs to its end, so the method, its interceptors, its
+/// terminators and its log finish even when the client goes away.
 pub(crate) async fn dispatch<B>(
     request: http::Request<B>,
     connection: Connection,
@@ -124,32 +126,30 @@ where
     let cors = CorsRequest::read(&head.method, &head.uri, &head.headers);
     let span = tracing::info_span!(
         "request",
-        id = origin.id.as_str(),
+        id = &*origin.id,
         method = head.method.as_str(),
         path = head.uri.path(),
         route = tracing::field::Empty,
     );
-    let id = http::HeaderValue::from_str(&origin.id).ok();
+    let id = Arc::clone(&origin.id);
     let prepared = prepare(head, body, connection, origin, cors.is_preflight(), &span)
         .instrument(span.clone())
         .await;
-    let (answer, answered) = oneshot::channel();
-
     let uploads = prepared.ctx.request.uploads();
     let origin = prepared.ctx.request.origin();
 
     let work = crate::urls::scope(
         origin,
-        upload::scope(uploads, pipeline(prepared, answer, span.clone())),
+        upload::scope(uploads, pipeline(prepared, span.clone())),
     );
 
     // After a write, the reads of this request stay on the primary database.
     #[cfg(feature = "database")]
     let work = athenna_database::__private::sticky(work);
 
-    tokio::spawn(work.instrument(span));
+    let work = AssertUnwindSafe(work.instrument(span)).catch_unwind();
 
-    let mut response = answered.await.unwrap_or_else(|_| {
+    let mut response = Whole(Some(Box::pin(work))).await.unwrap_or_else(|_| {
         let mut response = plain_internal();
 
         helmet::write(
@@ -161,8 +161,42 @@ where
         response
     });
 
-    finish(response.headers_mut(), id, &cors);
+    cors.write(response.headers_mut());
+    write_id(response.headers_mut(), &id);
     response
+}
+
+/// A future that always runs to its end: dropped before it, as when the client goes away,
+/// the rest of it runs in a task of its own. The others need no task, which costs more than
+/// a small method.
+struct Whole<F: Future<Output: Send> + Send + 'static>(Option<Pin<Box<F>>>);
+
+impl<F: Future<Output: Send> + Send + 'static> Future for Whole<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<F::Output> {
+        let Some(future) = &mut self.0 else {
+            return Poll::Pending;
+        };
+        let polled = future.as_mut().poll(context);
+
+        if polled.is_ready() {
+            self.0 = None;
+        }
+
+        polled
+    }
+}
+
+impl<F: Future<Output: Send> + Send + 'static> Drop for Whole<F> {
+    fn drop(&mut self) {
+        if let Some(rest) = self.0.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            // Its answer is dropped there, and its body still runs the terminators.
+            runtime.spawn(rest);
+        }
+    }
 }
 
 /// Write the headers of security of an answer: the ones of the answer, then of the route,
@@ -193,18 +227,16 @@ fn secure(headers: &mut HeaderMap, response: &Response, route: Option<&Helmet>) 
     helmet::write(headers, config, helmet.as_ref(), nonce.as_ref());
 }
 
-/// Write what every answer has, an error too: the headers of CORS and the id of the
-/// request.
-fn finish(headers: &mut HeaderMap, id: Option<http::HeaderValue>, cors: &CorsRequest) {
-    cors.write(headers);
-
+/// Write the id of the request, which every answer has, an error too.
+fn write_id(headers: &mut HeaderMap, id: &str) {
     let config = Config::get::<HttpConfig>();
 
     if config.request_id.echo
-        && let Some(id) = id
         && let Some(name) = id_header(&config.request_id.header)
+        && !headers.contains_key(&name)
+        && let Ok(id) = http::HeaderValue::from_str(id)
     {
-        headers.entry(name).or_insert(id);
+        headers.insert(name, id);
     }
 }
 
@@ -280,10 +312,10 @@ where
         body: Value::Object(serde_json::Map::new()),
         raw_body: Bytes::new(),
         route_name: None,
-        route_url: head.uri.path().to_string(),
+        route_url: String::new(),
         validated: OnceLock::new(),
-        uploads: Arc::default(),
-        streamed: Arc::default(),
+        uploads: Uploads::none(),
+        streamed: Streamed::unused(),
         counted: Vec::new(),
         session: session.clone(),
         write_only: OnceLock::new(),
@@ -336,6 +368,12 @@ where
             }
         }
     };
+
+    // Without a route, it is the path itself.
+    if !matches!(found, Lookup::Found { .. }) {
+        parts.route_url = head.uri.path().to_string();
+    }
+
     let mut ctx = Context {
         request: Request {
             parts: Arc::new(parts),
@@ -597,11 +635,7 @@ fn parts_mut(ctx: &mut Context) -> Option<&mut RequestParts> {
 
 /// The middlewares, the method, the interceptors, and the answer, whose body runs the
 /// terminators and the log when it ends.
-async fn pipeline(
-    prepared: Prepared,
-    answer: oneshot::Sender<http::Response<HttpBody>>,
-    span: Span,
-) {
+async fn pipeline(prepared: Prepared, span: Span) -> http::Response<HttpBody> {
     let Prepared {
         ctx,
         table,
@@ -694,18 +728,6 @@ async fn pipeline(
         }
     }
 
-    let response = match ctx.response.take(only_head, &ctx) {
-        Ok(response) => response,
-        Err(problem) => {
-            // The answer cannot be sent as it is, so the handler writes another one.
-            ctx.response.reset();
-            fail(&ctx, problem).await;
-
-            ctx.response
-                .take(only_head, &ctx)
-                .unwrap_or_else(|_| plain_internal())
-        }
-    };
     let terminators: Vec<Arc<dyn AnyTerminator>> = globals
         .map(|known| known.terminators.as_slice())
         .unwrap_or_default()
@@ -717,6 +739,20 @@ async fn pipeline(
         )
         .cloned()
         .collect();
+    // Only a terminator and the log read the headers after the answer.
+    let keep = !terminators.is_empty() || log_channel(&ctx).is_some();
+    let response = match ctx.response.take(only_head, keep, &ctx) {
+        Ok(response) => response,
+        Err(problem) => {
+            // The answer cannot be sent as it is, so the handler writes another one.
+            ctx.response.reset();
+            fail(&ctx, problem).await;
+
+            ctx.response
+                .take(only_head, keep, &ctx)
+                .unwrap_or_else(|_| plain_internal().map(Sent::Boxed))
+        }
+    };
     #[cfg(feature = "testing")]
     let (done, finished) = oneshot::channel();
     let ctx_response = ctx.response.clone();
@@ -728,6 +764,8 @@ async fn pipeline(
     };
     let (mut head, body) = response.into_parts();
 
+    // Before the headers of security, which make room for the ones here once.
+    write_id(&mut head.headers, &after.ctx.request.parts.id);
     secure(
         &mut head.headers,
         &ctx_response,
@@ -750,11 +788,9 @@ async fn pipeline(
     after.ctx.request.release_stream();
 
     let response = ctx_response;
-    let body = Guarded::new(body, response, span, Box::pin(after.run())).boxed();
+    let body = Guarded::new(body, response, span, after).boxed();
 
-    // When the client went away, the answer comes back and is dropped here, and its body
-    // still runs the terminators.
-    let _ = answer.send(http::Response::from_parts(head, body));
+    http::Response::from_parts(head, body)
 }
 
 /// The middlewares of a request, and what comes after them.
@@ -797,6 +833,10 @@ impl Link {
 /// Run the middlewares and the method. An error or a panic becomes the answer of the
 /// handler of errors, and a middleware that fails or answers stops the request.
 async fn run(chain: Chain, ctx: &Context) {
+    if chain.middlewares.is_empty() {
+        return finish_chain(&chain.end, ctx).await;
+    }
+
     run_from(Arc::new(chain), 0, ctx.clone()).await;
 }
 
@@ -853,32 +893,37 @@ fn run_from(chain: Arc<Chain>, from: usize, ctx: Context) -> BoxFuture<'static, 
             }
         }
 
-        if ctx.response.sent() {
-            return;
-        }
-
-        let method = ctx.with_next(Next::default());
-
-        match &chain.end {
-            End::Method(endpoint) => {
-                let called = caught(endpoint.call(method)).await;
-
-                // A body that the method did not read goes away now.
-                ctx.request.release_stream();
-
-                if let Err(error) = called {
-                    fail(&ctx, error).await;
-                }
-            }
-            End::Missing(error) => fail(&ctx, error.clone()).await,
-            End::Static(file) => {
-                if let Err(error) = caught(static_files::serve(&method, file)).await {
-                    fail(&ctx, error).await;
-                }
-            }
-            End::Nothing => {}
-        }
+        finish_chain(&chain.end, &ctx).await;
     })
+}
+
+/// Run what comes after the middlewares, unless one of them answered.
+async fn finish_chain(end: &End, ctx: &Context) {
+    if ctx.response.sent() {
+        return;
+    }
+
+    let method = ctx.with_next(Next::default());
+
+    match end {
+        End::Method(endpoint) => {
+            let called = caught(endpoint.call(method)).await;
+
+            // A body that the method did not read goes away now.
+            ctx.request.release_stream();
+
+            if let Err(error) = called {
+                fail(ctx, error).await;
+            }
+        }
+        End::Missing(error) => fail(ctx, error.clone()).await,
+        End::Static(file) => {
+            if let Err(error) = caught(static_files::serve(&method, file)).await {
+                fail(ctx, error).await;
+            }
+        }
+        End::Nothing => {}
+    }
 }
 
 /// Give an error of a stream that already began to the handler of errors, as any error,
@@ -959,7 +1004,7 @@ async fn intercept(interceptors: &[Arc<dyn AnyInterceptor>], ctx: &Context) -> R
 }
 
 /// What runs when the body of the answer ended: the terminators, then the log.
-struct After {
+pub(crate) struct After {
     ctx: Context,
     terminators: Vec<Arc<dyn AnyTerminator>>,
     /// Tells a test that it finished.
@@ -968,7 +1013,19 @@ struct After {
 }
 
 impl After {
-    async fn run(self) {
+    /// Nothing when there is no terminator to run and no log to write.
+    pub(crate) fn pending(self) -> Option<Self> {
+        if !self.terminators.is_empty() || log_channel(&self.ctx).is_some() {
+            return Some(self);
+        }
+
+        #[cfg(feature = "testing")]
+        let _ = self.done.send(());
+
+        None
+    }
+
+    pub(crate) async fn run(self) {
         for terminator in &self.terminators {
             let terminator = Arc::clone(terminator);
             let each = self.ctx.clone();
@@ -998,24 +1055,26 @@ impl After {
     }
 }
 
-/// Write the request to the channel of `http.logger`, unless it is off or its path is
-/// ignored.
+/// The channel of `http.logger`, unless it is off or the path of the request is ignored.
+fn log_channel(ctx: &Context) -> Option<String> {
+    let config = Config::get::<HttpConfig>();
+    let logger = &config.logger;
+    let path = ctx.request.base_url();
+
+    let is_ignored = || {
+        logger
+            .ignore_paths
+            .iter()
+            .any(|pattern| matches_pattern(pattern, path))
+    };
+
+    (logger.enabled && !is_ignored()).then(|| logger.channel.clone())
+}
+
+/// Write the request to the channel of `http.logger`.
 fn log(ctx: &Context) {
-    let channel = {
-        let config = Config::get::<HttpConfig>();
-        let logger = &config.logger;
-        let path = ctx.request.base_url();
-
-        if !logger.enabled
-            || logger
-                .ignore_paths
-                .iter()
-                .any(|pattern| matches_pattern(pattern, path))
-        {
-            return;
-        }
-
-        logger.channel.clone()
+    let Some(channel) = log_channel(ctx) else {
+        return;
     };
     let request = &ctx.request;
     let parts = &request.parts;

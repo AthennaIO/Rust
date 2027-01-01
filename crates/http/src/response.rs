@@ -17,13 +17,14 @@ use http::header::{
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use http_body::Frame;
 use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt, Empty, Full, StreamBody};
+use http_body_util::{BodyExt, Full, StreamBody};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use tokio_util::io::ReaderStream;
 
 use crate::answers::Answers;
 use crate::cookie::Cookie;
+use crate::dispatch::After;
 use crate::exceptions::NotFoundException;
 use crate::helmet::{CspNonce, Helmet};
 use crate::session::Session;
@@ -578,7 +579,7 @@ impl Response {
                 Some("text/plain; charset=utf-8"),
             ),
             other => (
-                Body::Full(Bytes::from(other.to_string())),
+                Body::Full(Bytes::from(serde_json::to_vec(other)?)),
                 Some("application/json; charset=utf-8"),
             ),
         };
@@ -1014,7 +1015,8 @@ impl Response {
         }
     }
 
-    /// The answer for the server.
+    /// The answer for the server. Its headers stay here too with `keep_headers`, for who
+    /// reads them later.
     ///
     /// # Errors
     ///
@@ -1022,8 +1024,9 @@ impl Response {
     pub(crate) fn take(
         &self,
         head: bool,
+        keep_headers: bool,
         ctx: &crate::context::Context,
-    ) -> Result<http::Response<HttpBody>> {
+    ) -> Result<http::Response<Sent>> {
         let mut state = self.lock();
 
         if let Some(problem) = state.problem.take() {
@@ -1044,21 +1047,26 @@ impl Response {
         }
 
         let body = match body {
-            _ if head => Empty::new().map_err(|never| match never {}).boxed(),
-            Body::Empty => Empty::new().map_err(|never| match never {}).boxed(),
-            Body::Full(bytes) => Full::new(bytes).map_err(|never| match never {}).boxed(),
-            Body::File(file) => {
-                BodyExt::boxed(StreamBody::new(ReaderStream::new(file).map_ok(Frame::data)))
-            }
-            Body::Part(part) => {
-                BodyExt::boxed(StreamBody::new(ReaderStream::new(part).map_ok(Frame::data)))
-            }
-            Body::Stream(streaming) => streaming.start(&crate::stream::Start::of(ctx)),
+            _ if head => Sent::Full(Full::default()),
+            Body::Empty => Sent::Full(Full::default()),
+            Body::Full(bytes) => Sent::Full(Full::new(bytes)),
+            Body::File(file) => Sent::Boxed(BodyExt::boxed(StreamBody::new(
+                ReaderStream::new(file).map_ok(Frame::data),
+            ))),
+            Body::Part(part) => Sent::Boxed(BodyExt::boxed(StreamBody::new(
+                ReaderStream::new(part).map_ok(Frame::data),
+            ))),
+            Body::Stream(streaming) => Sent::Boxed(streaming.start(&crate::stream::Start::of(ctx))),
         };
         let mut response = http::Response::new(body);
 
         *response.status_mut() = state.status;
-        *response.headers_mut() = state.headers.clone();
+        // The project may hold the response too, as in a task that it started.
+        *response.headers_mut() = if keep_headers || Arc::strong_count(&self.state) > 1 {
+            state.headers.clone()
+        } else {
+            std::mem::take(&mut state.headers)
+        };
         state.left = true;
 
         Ok(response)
@@ -1069,25 +1077,23 @@ impl Response {
     }
 }
 
-/// What runs when the body of an answer ended.
-pub(crate) type AfterBody = Pin<Box<dyn Future<Output = ()> + Send>>;
+/// The body of an answer: the bytes, as most answers, or anything else in a box.
+pub(crate) enum Sent {
+    Full(Full<Bytes>),
+    Boxed(HttpBody),
+}
 
 /// The body of an answer, that runs the terminators and the log when it ends: sent
 /// whole, failed, or dropped because the client went away.
 pub(crate) struct Guarded {
-    body: HttpBody,
+    body: Sent,
     response: Response,
     span: tracing::Span,
-    after: Mutex<Option<AfterBody>>,
+    after: Mutex<Option<After>>,
 }
 
 impl Guarded {
-    pub(crate) fn new(
-        body: HttpBody,
-        response: Response,
-        span: tracing::Span,
-        after: AfterBody,
-    ) -> Self {
+    pub(crate) fn new(body: Sent, response: Response, span: tracing::Span, after: After) -> Self {
         Self {
             body,
             response,
@@ -1110,9 +1116,14 @@ impl Guarded {
 
         self.response.finish();
 
+        // With no terminator and no log, there is nothing to wait for.
+        let Some(after) = after.pending() else {
+            return;
+        };
+
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             crate::dispatch::AFTER.spawn_on(
-                tracing::Instrument::instrument(after, self.span.clone()),
+                tracing::Instrument::instrument(after.run(), self.span.clone()),
                 &runtime,
             );
         }
@@ -1127,11 +1138,16 @@ impl http_body::Body for Guarded {
         mut self: Pin<&mut Self>,
         context: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<std::result::Result<Frame<Bytes>, std::io::Error>>> {
-        let polled = Pin::new(&mut self.body).poll_frame(context);
+        let polled = match &mut self.body {
+            Sent::Full(body) => Pin::new(body)
+                .poll_frame(context)
+                .map_err(|never| match never {}),
+            Sent::Boxed(body) => Pin::new(body).poll_frame(context),
+        };
 
         match &polled {
             std::task::Poll::Ready(None | Some(Err(_))) => self.end(),
-            std::task::Poll::Ready(Some(Ok(_))) if self.body.is_end_stream() => self.end(),
+            std::task::Poll::Ready(Some(Ok(_))) if self.is_end_stream() => self.end(),
             _ => {}
         }
 
@@ -1139,11 +1155,17 @@ impl http_body::Body for Guarded {
     }
 
     fn is_end_stream(&self) -> bool {
-        self.body.is_end_stream()
+        match &self.body {
+            Sent::Full(body) => body.is_end_stream(),
+            Sent::Boxed(body) => body.is_end_stream(),
+        }
     }
 
     fn size_hint(&self) -> http_body::SizeHint {
-        self.body.size_hint()
+        match &self.body {
+            Sent::Full(body) => body.size_hint(),
+            Sent::Boxed(body) => body.size_hint(),
+        }
     }
 }
 

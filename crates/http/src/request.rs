@@ -22,7 +22,7 @@ use crate::upload::{UploadedFile, Uploads};
 /// What the server read of a request. The code of the macros uses it.
 #[doc(hidden)]
 pub struct RequestParts {
-    pub(crate) id: String,
+    pub(crate) id: Arc<str>,
     pub(crate) method: Method,
     pub(crate) uri: Uri,
     pub(crate) version: Version,

@@ -543,11 +543,10 @@ pub(crate) fn write_default(headers: &mut HeaderMap, config: &Section<HttpConfig
         }
 
         if let Some((_, values)) = ready {
-            headers.reserve(values.len());
+            // The headers of the answer go over a copy of the default ones.
+            let own = std::mem::replace(headers, values.clone());
 
-            for (name, value) in values.iter() {
-                headers.entry(name).or_insert_with(|| value.clone());
-            }
+            headers.extend(own);
         }
     });
 }

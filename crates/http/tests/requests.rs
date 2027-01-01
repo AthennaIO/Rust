@@ -254,3 +254,66 @@ async fn the_filters_of_a_list_come_from_the_query() {
         .assert_status_code(422)
         .assert_body_contains(json!({ "code": "E_INVALID_FILTER" }));
 }
+
+/// Two headers with the same name and one with an accent, which `TestRequest` cannot send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_header_is_the_same_alone_and_in_the_json_of_all() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    Config::set("app.environment", "test").unwrap();
+    Route::get("/headers", async |ctx: Context| {
+        let request = &ctx.request;
+        let alone: Vec<_> = ["X-One", "x-twice", "X-Accent", "x-none"]
+            .iter()
+            .map(|name| request.header(name).map(ToString::to_string))
+            .collect();
+        let all = request.headers();
+
+        assert_eq!(alone[0].as_deref(), all["x-one"].as_str());
+        assert_eq!(alone[1].as_deref(), all["x-twice"].as_str());
+        assert_eq!(alone[2].as_deref(), all["x-accent"].as_str());
+
+        ctx.response.send(alone)
+    });
+
+    let address = Server::listen().host("127.0.0.1").port(0).await.unwrap();
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = "GET /headers HTTP/1.1\r\nHost: a\r\nConnection: close\r\nX-One: 1\r\n\
+                   X-Twice: a\r\nx-twice: b\r\nX-Accent: \u{e9}\r\n\r\n";
+    let mut answer = String::new();
+
+    stream.write_all(request.as_bytes()).await.unwrap();
+    stream.read_to_string(&mut answer).await.unwrap();
+
+    assert!(
+        answer.ends_with("[\"1\",\"a, b\",\"\u{e9}\",null]"),
+        "{answer}"
+    );
+
+    Server::close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_of_the_project_still_reads_the_headers_after_the_answer() {
+    static READ: tokio::sync::OnceCell<Value> = tokio::sync::OnceCell::const_new();
+
+    Route::get("/later", async |ctx: Context| {
+        let response = ctx.response.clone();
+
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            READ.set(response.headers()).unwrap();
+        });
+
+        ctx.response.header("X-Kind", "later").send("ok")
+    });
+
+    TestRequest::new()
+        .get("/later")
+        .await
+        .assert_status_code(200);
+
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+
+    assert_eq!(READ.get().unwrap()["x-kind"], "later");
+}

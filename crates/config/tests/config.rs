@@ -504,3 +504,19 @@ fn reads_the_previous_keys_separated_by_commas() {
 fn has_no_previous_keys_by_default() {
     assert!(Config::get::<App>().previous_keys.is_empty());
 }
+
+#[test]
+fn a_change_of_another_thread_is_seen_by_who_already_read_the_section() {
+    Config::set("demo.name", "first").unwrap();
+    assert_eq!(Config::get::<Demo>().name, "first");
+
+    let kept = Config::get::<Demo>();
+
+    std::thread::spawn(|| Config::set("demo.name", "second").unwrap())
+        .join()
+        .unwrap();
+
+    assert_eq!(Config::get::<Demo>().name, "second");
+    // Who holds a section keeps the values it read.
+    assert_eq!(kept.name, "first");
+}

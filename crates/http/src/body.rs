@@ -5,7 +5,7 @@ use std::error::Error;
 use std::fmt;
 use std::io;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -476,7 +476,14 @@ pub(crate) struct Streamed {
     stopped: Mutex<Option<Exception>>,
 }
 
+/// What a request without `.stream_body()` has: one for all of them.
+static UNUSED: LazyLock<Arc<Streamed>> = LazyLock::new(Arc::default);
+
 impl Streamed {
+    pub(crate) fn unused() -> Arc<Self> {
+        Arc::clone(&UNUSED)
+    }
+
     /// The body of a route with `.stream_body()`.
     pub(crate) fn new(frames: Frames) -> Self {
         Self {
@@ -512,6 +519,10 @@ impl Streamed {
 
     /// Let the body go, when the method returns without taking it.
     pub(crate) fn release(&self) {
+        if !self.on {
+            return;
+        }
+
         drop(
             self.frames
                 .lock()
@@ -523,6 +534,10 @@ impl Streamed {
     /// The error that stopped the body, as a 413 or a 408, which the answer shows over the
     /// error of the code that read it.
     pub(crate) fn stopped(&self) -> Option<Exception> {
+        if !self.on {
+            return None;
+        }
+
         self.stopped
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -25,7 +25,7 @@ pub(crate) struct Origin {
     /// The host and the port, as `example.com:8080`.
     pub(crate) host: String,
     /// The id of the request.
-    pub(crate) id: String,
+    pub(crate) id: Arc<str>,
 }
 
 /// A network of `http.trusted_proxies`, as `10.0.0.0/8`, or one address.
@@ -191,7 +191,14 @@ pub(crate) fn resolve(
         .flatten()
         .and_then(|value| value.to_str().ok())
         .filter(|id| valid_id(id))
-        .map_or_else(|| uuid::Uuid::new_v4().to_string(), ToString::to_string);
+        .map_or_else(
+            || {
+                let mut text = uuid::Uuid::encode_buffer();
+
+                Arc::from(&*uuid::Uuid::new_v4().hyphenated().encode_lower(&mut text))
+            },
+            Arc::from,
+        );
 
     Origin {
         client,
@@ -312,7 +319,7 @@ pub(crate) fn host_allowed(host: &str) -> bool {
 
     let config = Config::get::<HttpConfig>();
     let list = &config.trusted_hosts;
-    let host = strip_port(host).trim_end_matches('.').to_ascii_lowercase();
+    let host = strip_port(host).trim_end_matches('.');
 
     if list.is_empty() {
         return OWN.with_borrow_mut(|own| {
@@ -324,14 +331,25 @@ pub(crate) fn host_allowed(host: &str) -> bool {
                 *own = (app.url.clone(), host);
             }
 
-            own.1.as_deref().is_some_and(|own| {
-                host.strip_suffix(own)
-                    .is_some_and(|before| before.is_empty() || before.ends_with('.'))
-            })
+            own.1
+                .as_deref()
+                .is_some_and(|own| is_own_host(host.as_bytes(), own.as_bytes()))
         });
     }
 
+    let host = host.to_ascii_lowercase();
+
     list.iter().any(|pattern| host_matches(pattern, &host))
+}
+
+/// Whether a host is the one of the application, or a subdomain of it.
+fn is_own_host(host: &[u8], own: &[u8]) -> bool {
+    let Some(before) = host.len().checked_sub(own.len()) else {
+        return false;
+    };
+    let (before, end) = host.split_at(before);
+
+    end.eq_ignore_ascii_case(own) && (before.is_empty() || before.ends_with(b"."))
 }
 
 /// Tell if a host matches a pattern of `http.trusted_hosts`: `*` is any host,

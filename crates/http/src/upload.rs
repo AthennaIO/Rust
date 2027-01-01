@@ -4,8 +4,8 @@
 use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use athenna_common::{Exception, Result, Value, json};
 use bytes::Bytes;
@@ -34,7 +34,14 @@ pub(crate) struct Uploads {
     temporary: Vec<TempPath>,
 }
 
+/// What a request without files has: one for all of them.
+static NONE: LazyLock<Arc<Uploads>> = LazyLock::new(Arc::default);
+
 impl Uploads {
+    pub(crate) fn none() -> Arc<Self> {
+        Arc::clone(&NONE)
+    }
+
     /// The files of a field, or inside it: `photos` has `photos[]`, `photos[0]` and
     /// `photos[1]`.
     pub(crate) fn of<'a>(&'a self, field: &'a str) -> impl Iterator<Item = &'a UploadedFile> {
