@@ -553,7 +553,7 @@ where
     }
 
     Ok(Some(Received {
-        body: parse(headers, &raw)?,
+        body: Arc::new(parse(headers, &raw)?),
         raw,
         uploads: None,
     }))
@@ -580,7 +580,7 @@ where
     let (body, uploads) = upload::read(frames, content_type, form).await?;
 
     Ok(Some(Received {
-        body,
+        body: Arc::new(body),
         raw: Bytes::new(),
         uploads: Some(Arc::new(uploads)),
     }))
@@ -1050,10 +1050,10 @@ fn log(ctx: &Context) {
         path: request.base_url().to_string(),
         status: ctx.response.status_code(),
         duration: ctx.response.response_time().as_secs_f64() * 1000.0,
-        params: parts.params.json().clone(),
-        queries: parts.query().clone(),
-        headers: parts.headers.json().clone(),
-        body: parts.body().clone(),
+        params: Value::clone(parts.params.json()),
+        queries: Value::clone(parts.query()),
+        headers: Value::clone(parts.headers.json()),
+        body: Value::clone(parts.body()),
         response_headers: ctx.response.headers(),
         response_body: ctx.response.body(),
         data: ctx.data.to_json(),

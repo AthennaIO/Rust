@@ -130,6 +130,34 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
 
         quote!(#own: #schema)
     });
+    let kinds: Vec<Ident> = PARTS
+        .iter()
+        .filter(|(name, _)| field(name).is_some())
+        .map(|(_, kind)| Ident::new(kind, ident.span()))
+        .collect();
+    let written = if names.is_empty() {
+        quote!()
+    } else {
+        quote! {
+            fn validates(__part: #private::Part) -> bool {
+                ::std::matches!(__part, #(#private::Part::#kinds)|*)
+            }
+
+            #[allow(unreachable_patterns)]
+            fn written(
+                &self,
+                __part: #private::Part,
+                __raw: &#private::Value,
+            ) -> ::std::option::Option<#private::Value> {
+                match __part {
+                    #(#private::Part::#kinds => {
+                        ::std::option::Option::Some(#private::written(&self.#names, __part, __raw))
+                    })*
+                    _ => ::std::option::Option::None,
+                }
+            }
+        }
+    };
     // Without a part there is nothing to validate, so it works without the validator.
     let read = if names.is_empty() {
         quote!(::std::result::Result::Ok(#built))
@@ -183,6 +211,8 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
             }
 
             #(#accessors)*
+
+            #written
 
             fn describe(__generator: &mut #schemars::SchemaGenerator) -> #private::Parts {
                 #private::Parts { #(#described),* }

@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::dispatch::Link;
 use crate::request::Request;
 use crate::response::Response;
-use crate::schema::{RouteSchema, Untyped};
+use crate::schema::{RouteSchema, Untyped, Validated};
 use crate::session::Session;
 
 /// The context of a request: its [`Request`], its [`Response`] and its [`Data`].
@@ -125,12 +125,17 @@ impl Context {
 
     /// The context of the method, whose request has the parts of its schema.
     pub(crate) async fn with_schema<S: RouteSchema>(self) -> Result<Context<S>> {
-        let schema = S::read(&self.request.parts).await?;
+        let schema = Arc::new(S::read(&self.request.parts).await?);
+
+        if let Some(validated) = Validated::new(&schema) {
+            // A request is read once, so the slot is empty.
+            let _ = self.request.parts.validated.set(Box::new(validated));
+        }
 
         Ok(Context {
             request: Request {
                 parts: self.request.parts,
-                schema: Arc::new(schema),
+                schema,
             },
             response: self.response,
             data: self.data,

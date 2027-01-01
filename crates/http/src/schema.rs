@@ -1,6 +1,7 @@
 //! What a route expects of a request, and what it answers.
 
 use std::future::Future;
+use std::sync::{Arc, OnceLock};
 
 use athenna_common::{Result, Value};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -102,7 +103,6 @@ pub trait RouteSchema: Sized + Send + Sync + 'static {
         Parts::default()
     }
 
-    /// What the route answers, from its `#[response(..)]`.
     /// Whether the type of the route validated a part.
     #[doc(hidden)]
     fn validates(part: Part) -> bool {
@@ -119,6 +119,7 @@ pub trait RouteSchema: Sized + Send + Sync + 'static {
         None
     }
 
+    /// What the route answers, from its `#[response(..)]`.
     #[doc(hidden)]
     fn answers() -> &'static [Answer] {
         &[]
@@ -263,7 +264,7 @@ impl RequestParts {
     pub(crate) fn has_validated(&self, part: Part) -> bool {
         self.validated
             .get()
-            .is_some_and(|validated| validated.get(part).is_some())
+            .is_some_and(|validated| validated.has(part))
     }
 
     /// One part of the request, as JSON: the validated one, once the `RouteSchema` of the
@@ -273,12 +274,12 @@ impl RequestParts {
     pub fn part(&self, part: Part) -> &Value {
         self.validated
             .get()
-            .and_then(|validated| validated.get(part))
+            .and_then(|validated| validated.get(part, self.raw(part)))
             .unwrap_or_else(|| self.raw(part))
     }
 
     /// One part of the request, as it came.
-    pub(crate) fn raw(&self, part: Part) -> &Value {
+    pub(crate) fn raw(&self, part: Part) -> &Arc<Value> {
         match part {
             Part::Params => self.params.json(),
             Part::Query => self.query(),
@@ -288,22 +289,49 @@ impl RequestParts {
     }
 }
 
-/// The parts that a `RouteSchema` validated, as JSON.
-#[derive(Default)]
+/// What the type of a route gives once it read a request.
+trait Written: Send + Sync {
+    fn written(&self, part: Part, raw: &Value) -> Option<Value>;
+}
+
+impl<S: RouteSchema> Written for S {
+    fn written(&self, part: Part, raw: &Value) -> Option<Value> {
+        RouteSchema::written(self, part, raw)
+    }
+}
+
+/// The parts that a `RouteSchema` validated. The method reads them from its type, so their
+/// JSON is only made for who reads the request without it.
 pub(crate) struct Validated {
-    pub(crate) params: Option<Value>,
-    pub(crate) query: Option<Value>,
-    pub(crate) body: Option<Value>,
-    pub(crate) headers: Option<Value>,
+    schema: Arc<dyn Written>,
+    has: fn(Part) -> bool,
+    json: [OnceLock<Option<Value>>; 4],
 }
 
 impl Validated {
-    fn get(&self, part: Part) -> Option<&Value> {
-        match part {
-            Part::Params => self.params.as_ref(),
-            Part::Query => self.query.as_ref(),
-            Part::Body => self.body.as_ref(),
-            Part::Headers => self.headers.as_ref(),
+    /// Nothing when the type validates no part.
+    pub(crate) fn new<S: RouteSchema>(schema: &Arc<S>) -> Option<Self> {
+        [Part::Params, Part::Query, Part::Body, Part::Headers]
+            .into_iter()
+            .any(S::validates)
+            .then(|| Self {
+                schema: Arc::clone(schema) as Arc<dyn Written>,
+                has: S::validates,
+                json: Default::default(),
+            })
+    }
+
+    fn has(&self, part: Part) -> bool {
+        (self.has)(part)
+    }
+
+    fn get(&self, part: Part, raw: &Value) -> Option<&Value> {
+        if !self.has(part) {
+            return None;
         }
+
+        self.json[part as usize]
+            .get_or_init(|| self.schema.written(part, raw))
+            .as_ref()
     }
 }

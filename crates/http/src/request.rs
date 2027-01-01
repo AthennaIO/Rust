@@ -41,7 +41,7 @@ pub struct RequestParts {
     pub(crate) headers: Headers,
     pub(crate) params: Params,
     /// The query as JSON, once asked for.
-    pub(crate) query: OnceLock<Box<Value>>,
+    pub(crate) query: OnceLock<Arc<Value>>,
     /// The body, once read: after the limits of the route, which have the request before.
     pub(crate) received: OnceLock<Received>,
     /// The route that answers, or nothing, as in a 404.
@@ -63,7 +63,7 @@ pub struct RequestParts {
 /// is only made for who asks for it.
 pub(crate) struct Headers {
     pub(crate) map: HeaderMap,
-    json: OnceLock<Box<Value>>,
+    json: OnceLock<Arc<Value>>,
 }
 
 impl Headers {
@@ -75,9 +75,9 @@ impl Headers {
     }
 
     /// All the headers as JSON, by their names in lower case.
-    pub(crate) fn json(&self) -> &Value {
+    pub(crate) fn json(&self) -> &Arc<Value> {
         self.json
-            .get_or_init(|| Box::new(headers_to_json(&self.map)))
+            .get_or_init(|| Arc::new(headers_to_json(&self.map)))
     }
 
     /// The value of a header that came once, with only the characters that need no change.
@@ -141,7 +141,7 @@ impl Scope {
 pub(crate) struct Params {
     names: Arc<[String]>,
     values: Vec<String>,
-    json: OnceLock<Box<Value>>,
+    json: OnceLock<Arc<Value>>,
 }
 
 impl Params {
@@ -153,7 +153,7 @@ impl Params {
         }
     }
 
-    pub(crate) fn json(&self) -> &Value {
+    pub(crate) fn json(&self) -> &Arc<Value> {
         self.json.get_or_init(|| {
             let fields = self
                 .names
@@ -162,7 +162,7 @@ impl Params {
                 .zip(self.values.iter().cloned().map(Value::from))
                 .collect();
 
-            Box::new(Value::Object(fields))
+            Arc::new(Value::Object(fields))
         })
     }
 
@@ -180,14 +180,15 @@ impl Params {
 
 /// The body of a request, read into memory.
 pub(crate) struct Received {
-    pub(crate) body: Value,
+    pub(crate) body: Arc<Value>,
     pub(crate) raw: Bytes,
     /// The files of a form. The last copy deletes them.
     pub(crate) uploads: Option<Arc<Uploads>>,
 }
 
 /// The body of a request that has none, or that did not read it yet.
-static NO_BODY: LazyLock<Value> = LazyLock::new(|| Value::Object(serde_json::Map::new()));
+static NO_BODY: LazyLock<Arc<Value>> =
+    LazyLock::new(|| Arc::new(Value::Object(serde_json::Map::new())));
 
 impl RequestParts {
     /// The protocol and the host, as `https://example.com`.
@@ -199,15 +200,15 @@ impl RequestParts {
         })
     }
 
-    pub(crate) fn query(&self) -> &Value {
+    pub(crate) fn query(&self) -> &Arc<Value> {
         self.query.get_or_init(|| {
-            Box::new(crate::dispatch::fields(
+            Arc::new(crate::dispatch::fields(
                 self.uri.query().unwrap_or_default().as_bytes(),
             ))
         })
     }
 
-    pub(crate) fn body(&self) -> &Value {
+    pub(crate) fn body(&self) -> &Arc<Value> {
         self.received
             .get()
             .map_or(&*NO_BODY, |received| &received.body)

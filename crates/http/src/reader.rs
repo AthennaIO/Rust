@@ -1,13 +1,15 @@
 //! Reads and validates the parts of a request for `#[derive(RouteSchema)]`, with the feature
 //! `validator`.
 
+use std::sync::Arc;
+
 use athenna_common::{Exception, Result, Value};
 use athenna_validator::Validate;
 use schemars::JsonSchema;
 
 use crate::forms::join;
 use crate::request::RequestParts;
-use crate::schema::{Part, Validated};
+use crate::schema::Part;
 
 /// The most problems of one 422, as the validator gives.
 const MAX_ERRORS: usize = 100;
@@ -27,17 +29,18 @@ impl Part {
     }
 }
 
-impl Validated {
-    /// Keep the JSON of a part that was validated. The body keeps it as it is. The query
-    /// keeps it as text, as `query()` reads it. The parameters and the headers keep their
-    /// other keys too, as `host` or a parameter that the type does not have.
-    fn set(&mut self, part: Part, written: Value, raw: &Value) {
-        match part {
-            Part::Body => self.body = Some(written),
-            Part::Query => self.query = Some(textual(written)),
-            Part::Params => self.params = Some(merged(raw, written)),
-            Part::Headers => self.headers = Some(merged(raw, written)),
-        }
+/// The JSON of a part that was validated. The body keeps it as it is. The query keeps it as
+/// text, as `query()` reads it. The parameters and the headers keep their other keys too, as
+/// `host` or a parameter that the type does not have.
+#[doc(hidden)]
+#[must_use]
+pub fn written<T: Validate>(value: &T, part: Part, raw: &Value) -> Value {
+    let written = value.__to_value(raw);
+
+    match part {
+        Part::Body => written,
+        Part::Query => textual(written),
+        Part::Params | Part::Headers => merged(raw, written),
     }
 }
 
@@ -75,7 +78,6 @@ pub struct Reader<'a> {
     request: &'a RequestParts,
     problems: Vec<Value>,
     failure: Option<Exception>,
-    validated: Validated,
 }
 
 impl<'a> Reader<'a> {
@@ -87,7 +89,6 @@ impl<'a> Reader<'a> {
             request,
             problems: Vec::new(),
             failure: None,
-            validated: Validated::default(),
         }
     }
 
@@ -110,12 +111,8 @@ impl<'a> Reader<'a> {
                 .set(write_only::<T> as fn() -> Vec<String>);
         }
 
-        match T::validate(raw.clone()).await {
-            Ok(value) => {
-                self.validated.set(part, value.__to_value(raw), raw);
-
-                Ok(Some(value))
-            }
+        match T::__validate_shared(Arc::clone(raw)).await {
+            Ok(value) => Ok(Some(value)),
             Err(error) if error.code == "E_VALIDATION_ERROR" => {
                 self.problems
                     .extend(error.details.iter().map(|problem| located(problem, part)));
@@ -135,12 +132,7 @@ impl<'a> Reader<'a> {
     #[doc(hidden)]
     pub fn finish(self) -> Result<()> {
         match self.failure {
-            None => {
-                // A request is read once, so the slot is empty.
-                let _ = self.request.validated.set(Box::new(self.validated));
-
-                Ok(())
-            }
+            None => Ok(()),
             Some(mut failure) => {
                 let mut problems = self.problems;
 

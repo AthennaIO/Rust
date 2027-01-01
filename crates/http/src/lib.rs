@@ -182,7 +182,7 @@ pub mod __private {
     };
     pub use crate::openapi::{METHOD_DOCS, MethodDoc, type_id_of};
     #[cfg(feature = "validator")]
-    pub use crate::reader::{Reader, unread};
+    pub use crate::reader::{Reader, unread, written};
     pub use crate::request::RequestParts;
     pub use crate::schema::{Answer, Part, Parts, Status, schema_of};
     pub use athenna_common::{Exception, Value};
