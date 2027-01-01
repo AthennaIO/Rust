@@ -88,7 +88,7 @@ unsubscribe link of a mail, which works without a login. Build one with
 # Config::set("app.url", "https://example.com")?;
 Route::get("/unsubscribe/:user", async |ctx: Context| ctx.response.send("Unsubscribed"))
     .name("unsubscribe")
-    .middleware("signed");
+    .middleware("signed_url");
 
 let url = Route::signed_url("unsubscribe", json!({ "user": 7 }))?;
 
@@ -105,7 +105,7 @@ A link that should stop working after a while expires with `Route::temporary_sig
 # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
 Route::get("/invoices/:id", async |ctx: Context| ctx.response.send(()))
     .name("invoices.download")
-    .middleware("signed");
+    .middleware("signed_url");
 
 let url = Route::temporary_signed_url("invoices.download", 30.minutes(), json!({ "id": 42 }))?;
 
@@ -123,7 +123,7 @@ same middleware refuses the second request with a 403 `E_USED_SIGNATURE`:
 # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
 Route::get("/sign-in/:user", async |ctx: Context| ctx.response.send(()))
     .name("sign-in")
-    .middleware("signed");
+    .middleware("signed_url");
 
 let url = Route::single_use_signed_url("sign-in", 15.minutes(), json!({ "user": 7 }))?;
 # Ok(())
@@ -145,7 +145,7 @@ the keys of `APP_PREVIOUS_KEYS` still open the links that you already sent.
 
 ### Validating Signed Route Requests
 
-The `signed` middleware refuses a request whose URL changed, as you saw above. You may also
+The `signed_url` middleware refuses a request whose URL changed, as you saw above. You may also
 check it in a method, with `ctx.request.has_valid_signature()`, which is false for a URL that
 opens once, as only the middleware marks it as used:
 

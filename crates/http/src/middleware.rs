@@ -618,7 +618,7 @@ impl Known {
             Registered::Middleware(Arc::new(crate::session::StartSession)),
         );
         known.named.insert(
-            (Kind::Middleware, "signed"),
+            (Kind::Middleware, "signed_url"),
             Registered::Middleware(Arc::new(crate::urls::ValidateSignature::new())),
         );
         known.named.insert(

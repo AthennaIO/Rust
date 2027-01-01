@@ -75,7 +75,7 @@ pub(crate) fn signed(
     sign(name, object(params)?, expires_in, false)
 }
 
-/// A URL of [`signed()`] that the middleware `signed` accepts only once.
+/// A URL of [`signed()`] that the middleware `signed_url` accepts only once.
 #[cfg(feature = "cache")]
 pub(crate) fn single_use(
     name: &str,
@@ -355,7 +355,7 @@ pub(crate) fn is_signed<S: crate::schema::RouteSchema>(request: &Request<S>) -> 
 
 /// Refuses a request whose URL is not one of [`Route::signed_url()`] or
 /// [`Route::temporary_signed_url()`], or was changed, or expired, with a 403. It is the
-/// middleware `signed`.
+/// middleware `signed_url`.
 ///
 /// [`Route::signed_url()`]: crate::Route::signed_url
 /// [`Route::temporary_signed_url()`]: crate::Route::temporary_signed_url
@@ -372,7 +372,7 @@ pub(crate) fn is_signed<S: crate::schema::RouteSchema>(request: &Request<S>) -> 
 ///
 /// Route::get("/unsubscribe/:user", async |ctx: Context| ctx.response.send(()))
 ///     .name("unsubscribe")
-///     .middleware("signed");
+///     .middleware("signed_url");
 ///
 /// // The tracking of the mail clients may be added to the links.
 /// Route::get("/invoices/:id", async |ctx: Context| ctx.response.send(()))
@@ -385,7 +385,7 @@ pub struct ValidateSignature {
 }
 
 impl ValidateSignature {
-    /// The check of every name of the query, as the middleware `signed`.
+    /// The check of every name of the query, as the middleware `signed_url`.
     ///
     /// # Examples
     ///

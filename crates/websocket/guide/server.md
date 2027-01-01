@@ -121,7 +121,7 @@ WebSocket::route("/orders/:id/live", async |ctx: Context, socket: Socket| {
     Ok(())
 })
 .name("orders.live")
-.middleware("signed");
+.middleware("signed_url");
 
 Route::post("/orders/:id/live-url", async |ctx: Context| {
     let id: u64 = ctx.request.param("id")?;

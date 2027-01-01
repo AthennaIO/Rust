@@ -691,7 +691,7 @@ impl Route {
     }
 
     /// The URL of [`Route::url()`] with a signature of `APP_KEY`, so the middleware
-    /// `signed` refuses it when anything changed, as an unsubscribe link of a mail. The
+    /// `signed_url` refuses it when anything changed, as an unsubscribe link of a mail. The
     /// signature covers the path and the query, not the host, so a proxy with `https`
     /// does not break it, nor the body.
     ///
@@ -711,7 +711,7 @@ impl Route {
     /// Config::set("app.url", "https://example.com")?;
     /// Route::get("/unsubscribe/:user", async |ctx: Context| ctx.response.send(()))
     ///     .name("unsubscribe")
-    ///     .middleware("signed");
+    ///     .middleware("signed_url");
     ///
     /// let url = Route::signed_url("unsubscribe", json!({ "user": 7 }))?;
     ///
@@ -739,7 +739,7 @@ impl Route {
     /// # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
     /// Route::get("/invoices/:id", async |ctx: Context| ctx.response.send(()))
     ///     .name("invoices.download")
-    ///     .middleware("signed");
+    ///     .middleware("signed_url");
     ///
     /// let url = Route::temporary_signed_url("invoices.download", 30.minutes(), json!({ "id": 42 }))?;
     ///
@@ -755,7 +755,7 @@ impl Route {
     }
 
     /// The URL of [`Route::temporary_signed_url()`] that opens only once, as a link to sign
-    /// in, or the URL of a WebSocket. The middleware `signed` writes in the default store of
+    /// in, or the URL of a WebSocket. The middleware `signed_url` writes in the default store of
     /// `cache` that it was used, and refuses the next request with a 403
     /// `E_USED_SIGNATURE`.
     ///
@@ -776,7 +776,7 @@ impl Route {
     /// # Env::set("APP_KEY", "base64:QXRoZW5uYUlzQVRlc3RLZXlXaXRoMzJCeXRlc09LISE=");
     /// Route::get("/sign-in/:user", async |ctx: Context| ctx.response.send(()))
     ///     .name("sign-in")
-    ///     .middleware("signed");
+    ///     .middleware("signed_url");
     ///
     /// let url = Route::single_use_signed_url("sign-in", 15.minutes(), json!({ "user": 7 }))?;
     ///

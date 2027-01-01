@@ -1,4 +1,4 @@
-//! The URLs of the named routes, signed or not, and the middleware `signed`.
+//! The URLs of the named routes, signed or not, and the middleware `signed_url`.
 #![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
@@ -31,7 +31,7 @@ fn setup() {
             .send(json!({ "user": ctx.request.param::<u64>("user")? }))
     })
     .name("unsubscribe")
-    .middleware("signed");
+    .middleware("signed_url");
     Route::get("/links", async |ctx: Context| {
         let params: String = ctx.request.query("params")?.unwrap_or_default();
         let params: Value = serde_json::from_str(&params).unwrap_or(json!({}));

@@ -406,7 +406,7 @@ impl<S: RouteSchema> Request<S> {
 
     /// Tell if the URL of the request is one of [`Route::signed_url()`] or
     /// [`Route::temporary_signed_url()`], not changed nor expired, out of the names of
-    /// `http.signed_urls.ignore`, as the middleware `signed` checks. It is false for a URL
+    /// `http.signed_urls.ignore`, as the middleware `signed_url` checks. It is false for a URL
     /// that works once, which only the middleware marks as used.
     ///
     /// [`Route::signed_url()`]: crate::Route::signed_url

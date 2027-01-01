@@ -538,7 +538,7 @@ Athenna has these named middleware:
 | --- | --- | --- |
 | `session` | `StartSession` | Gives the route a [session](session.md). |
 | `csrf` | `PreventRequestForgery` | Refuses the forms of other sites: [CSRF Protection](csrf.md). |
-| `signed` | `ValidateSignature` | Refuses a URL whose [signature](urls.md#signed-urls) does not match. |
+| `signed_url` | `ValidateSignature` | Refuses a URL whose [signature](urls.md#signed-urls) does not match. |
 
 A struct of your own with one of these names, as `#[middleware(name = "csrf")]`, takes the
 place of the one of Athenna. The structs may also be given as values, as

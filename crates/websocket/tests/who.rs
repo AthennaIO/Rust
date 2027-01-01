@@ -67,7 +67,7 @@ async fn a_signed_url_opens_one_connection_and_says_who_it_is() {
         Ok(())
     })
     .name("signed.live")
-    .middleware("signed");
+    .middleware("signed_url");
 
     let params = json!({ "id": 7, "user": 42 });
     let url = Route::single_use_signed_url("signed.live", Duration::from_secs(30), params).unwrap();

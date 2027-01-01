@@ -113,7 +113,7 @@ async fn a_private_disk_opens_a_file_only_with_its_signed_url() {
         ctx.response.send(())
     })
     .name("unsubscribe")
-    .middleware("signed");
+    .middleware("signed_url");
 
     let route = local(&Route::signed_url("unsubscribe", json!({ "user": 7 })).unwrap());
     let signature = route.split("signature=").nth(1).unwrap();
