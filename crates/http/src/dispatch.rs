@@ -4,10 +4,10 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::error::Error;
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::net::SocketAddr;
 use std::panic::AssertUnwindSafe;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::task::{Context as TaskContext, Poll};
@@ -139,28 +139,27 @@ where
         route = tracing::field::Empty,
     );
     let id = origin.id.clone();
-    let prepared = prepare(
-        &config,
-        head,
-        body,
-        connection,
-        origin,
-        cors.is_preflight(),
-        &span,
-    )
-    .instrument(span.clone())
-    .await;
-    let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
+    let preflight = cors.is_preflight();
+    let inside = span.clone();
 
-    // After a write, the reads of this request stay on the primary database.
-    #[cfg(feature = "database")]
-    let work = athenna_database::__private::sticky(work);
+    // One entrance in the span for the whole request, as each one costs a little.
+    let answer = async move {
+        let begun = begin(&config, head, connection, origin, preflight, &inside);
 
-    let work = AssertUnwindSafe(work.instrument(span)).catch_unwind();
+        drop(inside);
 
-    let mut response = Whole(Some(Box::pin(work))).await.unwrap_or_else(|_| {
+        let prepared = prepare(&config, begun, body).await;
+        let work = Scope::Request(Arc::clone(&prepared.ctx.request.parts)).run(pipeline(prepared));
+
+        // After a write, the reads of this request stay on the primary database.
+        #[cfg(feature = "database")]
+        let work = athenna_database::__private::sticky(work);
+
+        Whole(Some(Box::pin(AssertUnwindSafe(work).catch_unwind()))).await
+    };
+
+    let mut response = answer.instrument(span).await.unwrap_or_else(|_| {
         let mut response = plain_internal();
-
         let config = Config::get::<HttpConfig>();
 
         helmet::write(response.headers_mut(), &config.helmet, None, None);
@@ -200,7 +199,7 @@ impl<F: Future<Output: Send> + Send + 'static> Drop for Whole<F> {
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
             // Its answer is dropped there, and its body still runs the terminators.
-            runtime.spawn(rest);
+            runtime.spawn(rest.in_current_span());
         }
     }
 }
@@ -273,39 +272,36 @@ thread_local! {
     static UNTYPED: Arc<Untyped> = Arc::new(Untyped);
 }
 
-/// Find the route and read the body.
-async fn prepare<B>(
+/// A request with its route, before its body.
+struct Begun {
+    ctx: Context,
+    table: Option<Arc<Table>>,
+    found: Lookup,
+}
+
+/// Find the route of a request. It waits for nothing, so what it uses does not stay in the
+/// future of the request.
+fn begin(
     config: &HttpConfig,
     head: http::request::Parts,
-    body: B,
     connection: Connection,
     origin: Origin,
     preflight: bool,
     span: &Span,
-) -> Prepared
-where
-    B: http_body::Body<Data = Bytes> + Send + 'static,
-    B::Error: Into<Box<dyn Error + Send + Sync>>,
-{
+) -> Begun {
     #[cfg(feature = "testing")]
-    let seed = head
-        .extensions
-        .get::<crate::testing::SessionSeed>()
-        .map(|seed| seed.0.clone());
-    let max_param_length = config.max_param_length;
-    let body_limit = config.body_limit;
-    let upload_limit = config.uploads.limit;
-    let body_timeout = config.body_timeout;
-    let only_head = head.method == Method::HEAD;
-    #[cfg(feature = "testing")]
-    let session = Session::seeded(seed);
+    let session = Session::seeded(
+        head.extensions
+            .get::<crate::testing::SessionSeed>()
+            .map(|seed| seed.0.clone()),
+    );
     #[cfg(not(feature = "testing"))]
     let session = Session::default();
     let mut parts = RequestParts {
         origin: OnceLock::new(),
         id: origin.id,
-        method: head.method.clone(),
-        uri: head.uri.clone(),
+        method: head.method,
+        uri: head.uri,
         version: head.version,
         host: origin.host,
         secure: origin.secure,
@@ -323,7 +319,6 @@ where
         session: session.clone(),
         write_only: OnceLock::new(),
     };
-    let original = head.uri.path_and_query().map_or("/", |path| path.as_str());
     let (table, found) = if !trust::host_allowed(config, &parts.host) {
         (
             None,
@@ -337,38 +332,10 @@ where
         match router::table() {
             Err(error) => (None, Lookup::Failed(error)),
             Ok(table) => {
-                let found = match table.find(&head.method, head.uri.path()) {
-                    // A route, then a file of `public/`, then one of a disk with a `mount`,
-                    // then a fallback, then a 404.
-                    Err(Miss::NotFound) => {
-                        match Box::pin(static_files::find(&head.method, head.uri.path())).await {
-                            Some(file) => Lookup::Static(file),
-                            #[cfg(feature = "storage")]
-                            None if let Some(mounted) =
-                                Box::pin(static_files::mounted(&head.method, &head.uri)).await =>
-                            {
-                                match mounted {
-                                    Ok(file) => Lookup::Static(file),
-                                    Err(error) => Lookup::Failed(error),
-                                }
-                            }
-                            None => match table.fallback(&head.method, head.uri.path()) {
-                                Ok(Some(matched))
-                                    if matched.params.longest() > max_param_length =>
-                                {
-                                    Lookup::Failed(too_long())
-                                }
-                                Ok(Some(matched)) => found_route(&mut parts, matched, span),
-                                Ok(None) => Lookup::NoRoute(not_found(&head.method, original)),
-                                Err(_) => Lookup::Failed(bad_url(head.uri.path())),
-                            },
-                        }
-                    }
-                    Err(Miss::BadUrl) => Lookup::Failed(bad_url(head.uri.path())),
-                    Ok(matched) if matched.params.longest() > max_param_length => {
-                        Lookup::Failed(too_long())
-                    }
-                    Ok(matched) => found_route(&mut parts, matched, span),
+                let found = match table.find(&parts.method, parts.uri.path()) {
+                    Err(Miss::NotFound) => Lookup::Missing,
+                    Err(Miss::BadUrl) => Lookup::Failed(bad_url(parts.uri.path())),
+                    Ok(matched) => found_route(config, &mut parts, matched, span),
                 };
 
                 (Some(table), found)
@@ -376,16 +343,74 @@ where
         }
     };
 
-    let ctx = Context {
-        request: Request {
-            parts: Arc::new(parts),
-            schema: UNTYPED.with(Arc::clone),
+    Begun {
+        ctx: Context {
+            request: Request {
+                parts: Arc::new(parts),
+                schema: UNTYPED.with(Arc::clone),
+            },
+            response: Response::new(),
+            data: Data::default(),
+            session,
+            next: Next::default(),
         },
-        response: Response::new(),
-        data: Data::default(),
-        session,
-        next: Next::default(),
-    };
+        table,
+        found,
+    }
+}
+
+/// What answers a path without a route: a file of `public/`, then one of a disk with a
+/// `mount`, then a fallback, then a 404.
+async fn without_route(config: &HttpConfig, ctx: &mut Context, table: Option<&Table>) -> Lookup {
+    let parts = &ctx.request.parts;
+
+    if let Some(file) = static_files::find(&parts.method, parts.uri.path()).await {
+        return Lookup::Static(file);
+    }
+
+    #[cfg(feature = "storage")]
+    if let Some(mounted) = static_files::mounted(&parts.method, &parts.uri).await {
+        return match mounted {
+            Ok(file) => Lookup::Static(file),
+            Err(error) => Lookup::Failed(error),
+        };
+    }
+
+    let found = table.map_or(Ok(None), |table| {
+        table.fallback(&parts.method, parts.uri.path())
+    });
+    let original = parts.uri.path_and_query().map_or("/", |path| path.as_str());
+
+    match found {
+        Ok(Some(matched)) => match Arc::get_mut(&mut ctx.request.parts) {
+            Some(parts) => found_route(config, parts, matched, &Span::current()),
+            // Nobody has the request before its route.
+            None => Lookup::Failed(Exception::new("The request was shared before its route.")),
+        },
+        Ok(None) => Lookup::NoRoute(not_found(&parts.method, original)),
+        Err(_) => Lookup::Failed(bad_url(parts.uri.path())),
+    }
+}
+
+/// Count the request and read its body.
+async fn prepare<B>(config: &HttpConfig, begun: Begun, body: B) -> Prepared
+where
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<Box<dyn Error + Send + Sync>>,
+{
+    let Begun {
+        mut ctx,
+        table,
+        mut found,
+    } = begun;
+    let body_limit = config.body_limit;
+    let upload_limit = config.uploads.limit;
+    let body_timeout = config.body_timeout;
+    let only_head = ctx.request.parts.method == Method::HEAD;
+
+    if matches!(found, Lookup::Missing) {
+        found = Box::pin(without_route(config, &mut ctx, table.as_deref())).await;
+    }
 
     ctx.response.use_request(Arc::clone(&ctx.request.parts));
 
@@ -404,10 +429,11 @@ where
             ..
         } => Some(None),
         Lookup::Found { rate_limits, .. } => Some(Some(rate_limits.clone())),
-        Lookup::Failed(_) | Lookup::Limited { .. } | Lookup::Preflight => None,
+        Lookup::Failed(_) | Lookup::Limited { .. } | Lookup::Preflight | Lookup::Missing => None,
     };
-    let found = match limited {
-        Some(own) => match (Box::pin(counted(&ctx, own)).await, found) {
+
+    if let Some(own) = limited {
+        found = match (Box::pin(counted(&ctx, own)).await, found) {
             // The route keeps its headers, as in a 413 of its body.
             (Err(error), Lookup::Found { route, .. }) => Lookup::Limited { route, error },
             (Err(error), _) => Lookup::Failed(error),
@@ -419,13 +445,17 @@ where
 
                 found
             }
-        },
-        None => found,
-    };
+        };
+    }
+
     let (route, stage) = match found {
         Lookup::Failed(error) => (None, Stage::Failed(error)),
         Lookup::Limited { route, error } => (Some(route), Stage::Failed(error)),
         Lookup::Preflight => (None, Stage::Preflight),
+        Lookup::Missing => (
+            None,
+            Stage::NoRoute(Exception::new("The route was not looked up.")),
+        ),
         Lookup::NoRoute(error) => (None, Stage::NoRoute(error)),
         Lookup::Static(file) => (None, Stage::Static(Arc::new(file))),
         // The method reads the body in pieces, as it arrives.
@@ -542,7 +572,16 @@ fn too_long() -> Exception {
 }
 
 /// The route of a request, with its parameters in the parts.
-fn found_route(parts: &mut RequestParts, matched: Matched<'_>, span: &Span) -> Lookup {
+fn found_route(
+    config: &HttpConfig,
+    parts: &mut RequestParts,
+    matched: Matched<'_>,
+    span: &Span,
+) -> Lookup {
+    if matched.params.longest() > config.max_param_length {
+        return Lookup::Failed(too_long());
+    }
+
     span.record("route", matched.route.url.as_str());
     parts.params = matched.params;
     parts.route = Some(Arc::clone(matched.route));
@@ -608,6 +647,8 @@ where
 
 /// What the router found for a request, before its body is read.
 enum Lookup {
+    /// No route has the path: what else may answer is not known yet.
+    Missing,
     Failed(Exception),
     Preflight,
     NoRoute(Exception),
@@ -856,11 +897,17 @@ async fn run_within(chain: Chain, ctx: &Context, timeout: Option<Duration>) {
         return run(chain, ctx).await;
     };
 
-    if tokio::time::timeout(timeout, run(chain, ctx))
+    let mut work = pin!(run(chain, ctx));
+
+    // Most methods answer without waiting for anything, and a timer costs more than them.
+    if poll_fn(|context| Poll::Ready(work.as_mut().poll(context)))
         .await
-        .is_err()
-        && !ctx.response.sent()
+        .is_ready()
     {
+        return;
+    }
+
+    if tokio::time::timeout(timeout, work).await.is_err() && !ctx.response.sent() {
         fail(
             ctx,
             ServiceUnavailableException::new("The request took too long.").code("E_TIMEOUT"),

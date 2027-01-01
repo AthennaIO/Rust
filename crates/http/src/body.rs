@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::future::poll_fn;
 use std::io;
 use std::ops::DerefMut;
 use std::pin::{Pin, pin};
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 use athenna_common::{Exception, Result, Value};
 use bytes::{Bytes, BytesMut};
-use futures_util::{Stream, StreamExt, stream};
+use futures_util::{FutureExt, Stream, StreamExt, stream};
 use http::HeaderMap;
 use http::header::CONTENT_LENGTH;
 use http_body_util::BodyExt;
@@ -114,13 +115,28 @@ where
 
     loop {
         let frame = match reading.body_timeout {
-            None => reading.body.as_mut().frame().await,
+            None => {
+                let frame = reading.body.as_mut().frame().await;
+                frame.map(|frame| frame.map_err(drop))
+            }
             Some(each) => {
                 // One `body_timeout` for the first 16 KB, and one more for each 16 KB after.
                 let allowed = u32::try_from(reading.read / SLOW_BODY_BYTES + 1).unwrap_or(u32::MAX);
                 let deadline = reading.started + each.saturating_mul(allowed);
 
-                match tokio::time::timeout_at(deadline, reading.body.as_mut().frame()).await {
+                let mut body = reading.body.as_mut();
+                // The error is not shown, and may not go to another thread.
+                let mut frame = body
+                    .frame()
+                    .map(|frame| frame.map(|frame| frame.map_err(drop)));
+                // What already arrived needs no timer.
+                let arrived = poll_fn(|context| Poll::Ready(frame.poll_unpin(context))).await;
+                let waited = match arrived {
+                    Poll::Ready(frame) => Ok(frame),
+                    Poll::Pending => tokio::time::timeout_at(deadline, frame).await,
+                };
+
+                match waited {
                     Ok(frame) => frame,
                     Err(_) => {
                         let error = RequestTimeoutException::new("The body arrived too slowly.");
