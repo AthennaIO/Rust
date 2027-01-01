@@ -17,6 +17,19 @@ const count = new Intl.NumberFormat('en-US')
 const names = new Intl.ListFormat('en-US')
 const size = (part: number) => ({ '--part': part }) as CSSProperties
 
+/** Athenna against the best of the others. The same application changes by a few percent from one
+ * measure to another, so less than 5% is a tie. */
+function against(route: 'read' | 'write') {
+  const rate = athenna[route].rate
+  const [best] = others.toSorted((a, b) => b[route].rate - a[route].rate)
+  const percent = Math.round((rate / best[route].rate - 1) * 100)
+
+  if (Math.abs(percent) < 5) return `Athenna ties with ${best.name}`
+  if (percent > 0) return `Athenna answers ${percent}% more than ${best.name}, the second one`
+
+  return `ahead of Athenna, ${names.format(others.filter(app => app[route].rate > rate).map(app => app.name))}`
+}
+
 function Card({
   icon,
   title,
@@ -132,14 +145,6 @@ export type NumbersProps = {
 
 export function Numbers({ pages, examples, index, page }: NumbersProps) {
   const [second] = others.toSorted((a, b) => a.busy - b.busy)
-  const ahead = (route: 'read' | 'write') =>
-    names.format(
-      others
-        .filter(app => app[route].rate > athenna[route].rate)
-        .toSorted((a, b) => b[route].rate - a[route].rate)
-        .map(app => app.name)
-    )
-  const [reads, writes] = [ahead('read'), ahead('write')]
 
   return (
     <section className="sec" id="numbers">
@@ -214,11 +219,7 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           <Card
             icon={Gauge}
             title="Requests a second, on one core"
-            text={
-              reads === writes
-                ? `A route that validates a body of JSON. Ahead of Athenna, here and on the route that only reads: ${writes}.`
-                : `A route that validates a body of JSON. Ahead of Athenna: ${writes}. On the route that only reads: ${reads}.`
-            }
+            text={`A route that validates a body of JSON: ${against('write')}. On the route that only reads, ${against('read')}.`}
           >
             <Bars value={app => app.write.rate} more />
           </Card>
