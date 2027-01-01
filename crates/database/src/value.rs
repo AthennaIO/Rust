@@ -662,6 +662,264 @@ fn not_a_byte() -> Refused {
     Refused("not a byte".into())
 }
 
+/// The columns of a row and their values, in the order of their names.
+pub(crate) type Row = std::collections::BTreeMap<String, Value>;
+
+/// The rows of a write, as `serde` writes them.
+pub(crate) enum Rows {
+    /// A struct or a map.
+    One(Row),
+    /// A list of structs or maps.
+    Many(Vec<Row>),
+    /// Anything else, as a number or a list of numbers.
+    Other,
+}
+
+impl Rows {
+    /// The rows of a value: each field becomes a [`Value`] of its own, so a `Vec<u8>` stays
+    /// bytes and a `NaN` stays a number, which a trip through JSON would lose.
+    pub(crate) fn of(value: impl Serialize) -> Result<Self, DatabaseError> {
+        value
+            .serialize(RowSerializer)
+            .map_err(|_| DatabaseError::InvalidValue {
+                position: ordinal(1),
+                expected: "value that serde writes".into(),
+            })
+    }
+}
+
+/// Writes a struct, a map, or a list of them, as [`Rows`].
+struct RowSerializer;
+
+/// The scalars of `serde`, which are no row.
+macro_rules! no_row {
+    ($($method:ident($type:ty)),* $(,)?) => {
+        $(
+            fn $method(self, _value: $type) -> Result<Rows, Refused> {
+                Ok(Rows::Other)
+            }
+        )*
+    };
+}
+
+impl ser::Serializer for RowSerializer {
+    type Ok = Rows;
+    type Error = Refused;
+    type SerializeSeq = RowList;
+    type SerializeTuple = RowList;
+    type SerializeTupleStruct = Impossible<Rows, Refused>;
+    type SerializeTupleVariant = Impossible<Rows, Refused>;
+    type SerializeMap = RowFields;
+    type SerializeStruct = RowFields;
+    type SerializeStructVariant = Impossible<Rows, Refused>;
+
+    no_row!(
+        serialize_bool(bool),
+        serialize_i8(i8),
+        serialize_i16(i16),
+        serialize_i32(i32),
+        serialize_i64(i64),
+        serialize_i128(i128),
+        serialize_u8(u8),
+        serialize_u16(u16),
+        serialize_u32(u32),
+        serialize_u64(u64),
+        serialize_u128(u128),
+        serialize_f32(f32),
+        serialize_f64(f64),
+        serialize_char(char),
+        serialize_str(&str),
+        serialize_bytes(&[u8]),
+        serialize_unit_struct(&'static str),
+    );
+
+    fn serialize_none(self) -> Result<Rows, Refused> {
+        Ok(Rows::Other)
+    }
+
+    fn serialize_some<T: ?Sized + Serialize>(self, value: &T) -> Result<Rows, Refused> {
+        value.serialize(self)
+    }
+
+    fn serialize_unit(self) -> Result<Rows, Refused> {
+        Ok(Rows::Other)
+    }
+
+    fn serialize_unit_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+    ) -> Result<Rows, Refused> {
+        Ok(Rows::Other)
+    }
+
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(
+        self,
+        _name: &'static str,
+        value: &T,
+    ) -> Result<Rows, Refused> {
+        value.serialize(self)
+    }
+
+    fn serialize_newtype_variant<T: ?Sized + Serialize>(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _value: &T,
+    ) -> Result<Rows, Refused> {
+        Ok(Rows::Other)
+    }
+
+    fn serialize_seq(self, length: Option<usize>) -> Result<RowList, Refused> {
+        Ok(RowList {
+            rows: Some(Vec::with_capacity(length.unwrap_or_default().min(1 << 16))),
+        })
+    }
+
+    fn serialize_tuple(self, length: usize) -> Result<RowList, Refused> {
+        self.serialize_seq(Some(length))
+    }
+
+    fn serialize_tuple_struct(
+        self,
+        _name: &'static str,
+        _length: usize,
+    ) -> Result<Impossible<Rows, Refused>, Refused> {
+        Err(Refused("a tuple struct is not a row".into()))
+    }
+
+    fn serialize_tuple_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _length: usize,
+    ) -> Result<Impossible<Rows, Refused>, Refused> {
+        Err(Refused("a variant is not a row".into()))
+    }
+
+    fn serialize_map(self, _length: Option<usize>) -> Result<RowFields, Refused> {
+        Ok(RowFields::default())
+    }
+
+    fn serialize_struct(self, _name: &'static str, _length: usize) -> Result<RowFields, Refused> {
+        Ok(RowFields::default())
+    }
+
+    fn serialize_struct_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _length: usize,
+    ) -> Result<Impossible<Rows, Refused>, Refused> {
+        Err(Refused("a variant is not a row".into()))
+    }
+}
+
+/// The rows of a list; `None` once an item is no row.
+struct RowList {
+    rows: Option<Vec<Row>>,
+}
+
+impl RowList {
+    fn push<T: ?Sized + Serialize>(&mut self, item: &T) -> Result<(), Refused> {
+        match item.serialize(RowSerializer)? {
+            Rows::One(row) => {
+                if let Some(rows) = &mut self.rows {
+                    rows.push(row);
+                }
+            }
+            Rows::Many(_) | Rows::Other => self.rows = None,
+        }
+
+        Ok(())
+    }
+
+    fn finish(self) -> Rows {
+        self.rows.map_or(Rows::Other, Rows::Many)
+    }
+}
+
+impl ser::SerializeSeq for RowList {
+    type Ok = Rows;
+    type Error = Refused;
+
+    fn serialize_element<T: ?Sized + Serialize>(&mut self, item: &T) -> Result<(), Refused> {
+        self.push(item)
+    }
+
+    fn end(self) -> Result<Rows, Refused> {
+        Ok(self.finish())
+    }
+}
+
+impl ser::SerializeTuple for RowList {
+    type Ok = Rows;
+    type Error = Refused;
+
+    fn serialize_element<T: ?Sized + Serialize>(&mut self, item: &T) -> Result<(), Refused> {
+        self.push(item)
+    }
+
+    fn end(self) -> Result<Rows, Refused> {
+        Ok(self.finish())
+    }
+}
+
+/// The columns of a row, each value written by [`Serializer`].
+#[derive(Default)]
+struct RowFields {
+    fields: Row,
+    key: Option<String>,
+}
+
+impl ser::SerializeMap for RowFields {
+    type Ok = Rows;
+    type Error = Refused;
+
+    fn serialize_key<T: ?Sized + Serialize>(&mut self, key: &T) -> Result<(), Refused> {
+        self.key = Some(match json(key)? {
+            serde_json::Value::String(key) => key,
+            serde_json::Value::Number(key) => key.to_string(),
+            serde_json::Value::Bool(key) => key.to_string(),
+            _ => return Err(Refused("a key of a map is a text".into())),
+        });
+        Ok(())
+    }
+
+    fn serialize_value<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Refused> {
+        let key = self.key.take().unwrap_or_default();
+
+        self.fields.insert(key, value.serialize(Serializer)?);
+        Ok(())
+    }
+
+    fn end(self) -> Result<Rows, Refused> {
+        Ok(Rows::One(self.fields))
+    }
+}
+
+impl ser::SerializeStruct for RowFields {
+    type Ok = Rows;
+    type Error = Refused;
+
+    fn serialize_field<T: ?Sized + Serialize>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), Refused> {
+        self.fields.insert(key.into(), value.serialize(Serializer)?);
+        Ok(())
+    }
+
+    fn end(self) -> Result<Rows, Refused> {
+        Ok(Rows::One(self.fields))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde::Serialize;

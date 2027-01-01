@@ -232,7 +232,8 @@ async fn db_debug_logs_each_query_with_its_time_and_place_never_its_values() {
 
 #[tokio::test]
 async fn a_slow_query_is_a_warning_with_its_place() {
-    setup_with(ConnectionConfig::postgres().slow_query(Duration::from_millis(300)));
+    // A wide margin: with every test at once, even `SELECT 1` may wait a few hundred ms.
+    setup_with(ConnectionConfig::postgres().slow_query(Duration::from_millis(1_500)));
 
     // The time of a query includes the wait for its connection, as the first one opens.
     Database::raw("SELECT 1").execute().await.unwrap();
@@ -244,7 +245,7 @@ async fn a_slow_query_is_a_warning_with_its_place() {
     assert!(quick.is_empty(), "{quick:?}");
 
     let line = line!() + 1;
-    Database::raw("SELECT pg_sleep(0.4)")
+    Database::raw("SELECT pg_sleep(1.6)")
         .execute()
         .await
         .unwrap();
@@ -366,6 +367,170 @@ async fn production_warns_about_a_remote_connection_without_tls() {
     driver("postgres://ana:secret@db.example.com/orders");
 
     assert!(events.take().is_empty());
+}
+
+#[tokio::test]
+async fn a_query_of_a_table_reads_from_a_replica_unless_it_asks_for_the_primary() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let answered = async |query: QueryBuilder| -> String {
+        query
+            .from_raw("(SELECT current_setting('application_name') AS name) AS settings")
+            .pluck("name")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+
+    athenna_database::__private::sticky(async {
+        assert_eq!(answered(Database::table("settings")).await, "athenna-read");
+        assert_eq!(
+            answered(Database::table("settings").use_write_connection()).await,
+            "athenna"
+        );
+        assert_eq!(answered(Database::table("settings")).await, "athenna-read");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_write_of_a_table_sticks_to_the_primary() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let table = table("name text").await;
+
+    athenna_database::__private::sticky(async {
+        assert_eq!(answered().await, "athenna-read");
+
+        Database::table(&table)
+            .create(serde_json::json!({ "name": "Ana" }))
+            .await
+            .unwrap();
+
+        assert_eq!(answered().await, "athenna");
+    })
+    .await;
+
+    athenna_database::__private::sticky(async {
+        Database::table(&table)
+            .filter(col("name").eq("Ana"))
+            .delete()
+            .await
+            .unwrap();
+
+        assert_eq!(answered().await, "athenna");
+    })
+    .await;
+
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn create_or_first_looks_for_the_row_on_the_primary() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let table = table("id serial PRIMARY KEY, name text UNIQUE").await;
+    let view = format!("{table}_answered");
+
+    // The view says which server read the row: a replica may not have it yet.
+    Database::raw(RawSql::unchecked(format!(
+        "CREATE VIEW {view} AS SELECT id, name, \
+         current_setting('application_name') AS answered FROM {table}"
+    )))
+    .execute()
+    .await
+    .unwrap();
+    insert(&table).execute().await.unwrap();
+
+    let row = Database::table(&view)
+        .filter(col("name").eq("Ana"))
+        .create_or_first(serde_json::json!({ "name": "Ana" }))
+        .await
+        .unwrap();
+
+    assert_eq!(row.get::<String>("answered").unwrap(), "athenna");
+
+    Database::raw(RawSql::unchecked(format!("DROP VIEW {view}")))
+        .execute()
+        .await
+        .unwrap();
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn create_or_first_looks_again_on_the_primary_after_the_insert_found_the_row() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    let table = table("id serial PRIMARY KEY, name text UNIQUE").await;
+    let view = format!("{table}_answered");
+
+    // The first look misses the row, as a replica behind would; the insert hits its
+    // unique index; the second look finds it.
+    for sql in [
+        format!("CREATE SEQUENCE {view}_looks"),
+        format!(
+            "CREATE VIEW {view} AS SELECT id, name, \
+             current_setting('application_name') AS answered FROM {table} \
+             WHERE nextval('{view}_looks') > 1"
+        ),
+    ] {
+        Database::raw(RawSql::unchecked(sql))
+            .execute()
+            .await
+            .unwrap();
+    }
+    insert(&table).execute().await.unwrap();
+
+    let row = Database::table(&view)
+        .filter(col("name").eq("Ana"))
+        .create_or_first(serde_json::json!({ "name": "Ana" }))
+        .await
+        .unwrap();
+
+    assert_eq!(row.get::<String>("answered").unwrap(), "athenna");
+
+    for sql in [
+        format!("DROP VIEW {view}"),
+        format!("DROP SEQUENCE {view}_looks"),
+    ] {
+        Database::raw(RawSql::unchecked(sql))
+            .execute()
+            .await
+            .unwrap();
+    }
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn create_or_ignore_looks_for_the_row_on_the_primary() {
+    setup_with(ConnectionConfig::postgres().read(["localhost:25432"]));
+
+    // No unique index, and a view that shows the rows only to the primary.
+    let table = table("id serial PRIMARY KEY, name text").await;
+    let view = format!("{table}_primary");
+
+    Database::raw(RawSql::unchecked(format!(
+        "CREATE VIEW {view} AS SELECT id, name FROM {table} \
+         WHERE current_setting('application_name') = 'athenna'"
+    )))
+    .execute()
+    .await
+    .unwrap();
+    insert(&table).execute().await.unwrap();
+
+    let created = Database::table(&view)
+        .filter(col("name").eq("Ana"))
+        .create_or_ignore(serde_json::json!({ "name": "Ana" }))
+        .await
+        .unwrap();
+
+    assert!(created.is_none());
+
+    Database::raw(RawSql::unchecked(format!("DROP VIEW {view}")))
+        .execute()
+        .await
+        .unwrap();
+    common::drop(&table).await;
 }
 
 #[tokio::test]

@@ -203,6 +203,19 @@ pub enum DatabaseError {
         place: String,
     },
 
+    /// A method received data that another method takes, as a list in `create()`.
+    #[error("`{method}()` does not take this data: use `{instead}()`")]
+    #[exception(
+        code = "E_WRONG_METHOD_ERROR",
+        help = "Send one row to `create()` and a list of rows to `create_many()`."
+    )]
+    WrongMethod {
+        /// The method called.
+        method: String,
+        /// The method that takes the data.
+        instead: String,
+    },
+
     /// The text of a query is not valid, as a quote that never closes.
     #[error("the SQL is not valid: {reason}")]
     #[exception(help = "Fix the text of the query.")]

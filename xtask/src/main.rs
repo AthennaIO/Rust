@@ -237,6 +237,25 @@ fn postgres() -> Result {
         start_postgres()?;
     }
 
+    // `unaccent()` of the query builder needs the extension. It is made once here, since
+    // two tests that make it at the same time may both fail.
+    if !docker(&[
+        "exec",
+        POSTGRES_CONTAINER,
+        "psql",
+        "-U",
+        "athenna",
+        "-d",
+        "athenna",
+        "-q",
+        "-c",
+        "CREATE EXTENSION IF NOT EXISTS unaccent",
+    ]) {
+        println!(
+            "> the tests of `unaccent()` need `CREATE EXTENSION unaccent` in the database of the tests"
+        );
+    }
+
     if !postgres_answers(PGBOUNCER_PORT) {
         start_pgbouncer()?;
     }

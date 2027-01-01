@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use athenna_common::Exception;
 use athenna_config::Config;
@@ -14,6 +15,9 @@ use athenna_ioc::prelude::Provider;
 
 /// The connections whose driver is open.
 static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// How many drivers the factory built.
+static BUILT: AtomicUsize = AtomicUsize::new(0);
 
 /// A driver of the project, which answers each query with the SQL it received.
 struct Answers {
@@ -52,6 +56,8 @@ impl Driver for Answers {
 /// The connections `answers`, the default, and `reports`, both of the driver `answers`.
 fn setup() {
     DriverFactory::create_driver("answers", |connection, _| {
+        BUILT.fetch_add(1, Ordering::SeqCst);
+
         Ok(Answers {
             connection: connection.into(),
         })
@@ -160,4 +166,46 @@ async fn the_provider_checks_the_connections_and_closes_them_on_shutdown() {
     Config::set("database.default", "analytics").unwrap();
 
     assert!(DatabaseProvider.register().await.is_err());
+}
+
+#[tokio::test]
+async fn the_shutdown_opens_no_connection_that_was_never_used() {
+    setup();
+
+    DatabaseProvider.shutdown().await.unwrap();
+
+    assert_eq!(BUILT.load(Ordering::SeqCst), 0);
+
+    // The register builds each driver to check it, without connecting.
+    DatabaseProvider.register().await.unwrap();
+    DatabaseProvider.shutdown().await.unwrap();
+
+    assert!(OPEN.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_table_starts_a_query_of_its_connection() {
+    setup();
+
+    let default = Database::table("users")
+        .filter(col("id").eq(7))
+        .find_or_fail()
+        .await
+        .unwrap();
+    let reports = Database::connection("reports")
+        .unwrap()
+        .table("orders")
+        .find_many()
+        .await
+        .unwrap();
+
+    // Each driver numbers the `?` as its database writes them.
+    assert_eq!(
+        default.get::<String>("sql").unwrap(),
+        r#"SELECT * FROM "users" WHERE "id" = ? LIMIT ?"#
+    );
+    assert_eq!(
+        reports[0].get::<String>("sql").unwrap(),
+        r#"SELECT * FROM "orders""#
+    );
 }

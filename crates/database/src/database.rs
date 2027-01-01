@@ -11,8 +11,8 @@ use crate::sticky;
 use crate::testing::{self, Test};
 use crate::transaction::{self, InTransaction, Scope, Transaction, TransactionOptions};
 use crate::{
-    Capabilities, ConnectionConfig, DatabaseError, DriverFactory, Helper, Raw, RawSql, Record,
-    Statement,
+    Capabilities, ConnectionConfig, DatabaseError, DriverFactory, Helper, QueryBuilder, Raw,
+    RawSql, Record, Statement,
 };
 
 /// One connection of `database.connections`, from [`Database::connection()`]: its queries,
@@ -142,6 +142,27 @@ impl Connection {
     #[track_caller]
     pub fn raw(&self, sql: impl Into<RawSql>) -> Raw {
         Raw::new(Target::Connection(Ok(self.clone())), sql.into())
+    }
+
+    /// A query of a table on this connection. See [`Database::table()`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let orders = Database::connection("reports")?.table("orders").find_many().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[track_caller]
+    pub fn table(&self, table: impl Into<String>) -> QueryBuilder {
+        QueryBuilder::new(
+            Target::Connection(Ok(self.clone())),
+            table.into(),
+            Location::caller(),
+        )
     }
 
     /// Open the connections now, instead of on the first query, to fail early when the
@@ -747,6 +768,32 @@ impl Database {
     #[track_caller]
     pub fn raw(sql: impl Into<RawSql>) -> Raw {
         Raw::new(Target::Connection(Self::default_connection()), sql.into())
+    }
+
+    /// A query of a table of the default connection, built a method at a time. The name may
+    /// have an alias, as `orders as o`. See [`QueryBuilder`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let users = Database::table("users")
+    ///     .filter(col("active").eq(true))
+    ///     .order_by("name")
+    ///     .find_many()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[track_caller]
+    pub fn table(table: impl Into<String>) -> QueryBuilder {
+        QueryBuilder::new(
+            Target::Connection(Self::default_connection()),
+            table.into(),
+            Location::caller(),
+        )
     }
 
     /// Open the connections of the default connection now.

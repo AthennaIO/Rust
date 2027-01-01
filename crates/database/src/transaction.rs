@@ -637,6 +637,21 @@ async fn end_savepoint(slot: &mut Slot, keep: bool) -> Result<(), DatabaseError>
     ended
 }
 
+/// Run the future in a savepoint of the transaction, as a transaction inside it: every
+/// statement of the future stays, or none, even when one fails before the database runs
+/// it, as a value of a wrong type, which does not end a transaction of PostgreSQL.
+pub(crate) async fn within<T, Fut>(scope: Scope, body: Fut) -> Result<T, DatabaseError>
+where
+    Fut: Future<Output = Result<T, DatabaseError>> + Send,
+{
+    let nest = Nest {
+        conflict: scope.conflict.clone(),
+        read_only: false,
+    };
+
+    nested(scope, body, nest).await
+}
+
 /// A transaction inside another: a savepoint that holds the connection for its whole
 /// body, so two of them never mix their statements. While it runs, its slot holds the
 /// guard of the parent; when the slot drops, even on a cancel, the connection goes back.
@@ -762,6 +777,30 @@ impl Transaction {
         crate::Raw::new(
             crate::raw::Target::Transaction(self.connection.clone(), self.scope.clone()),
             sql.into(),
+        )
+    }
+
+    /// A query of a table inside the transaction. See [`crate::QueryBuilder`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use athenna_database::prelude::*;
+    ///
+    /// # async fn example() -> Result<(), DatabaseError> {
+    /// let trx = Database::start_transaction().await?;
+    /// let stock = trx.table("stock").filter(col("id").eq(7)).find_or_fail().await?;
+    ///
+    /// trx.commit().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[track_caller]
+    pub fn table(&self, table: impl Into<String>) -> crate::QueryBuilder {
+        crate::QueryBuilder::new(
+            crate::raw::Target::Transaction(self.connection.clone(), self.scope.clone()),
+            table.into(),
+            std::panic::Location::caller(),
         )
     }
 

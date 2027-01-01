@@ -23,6 +23,7 @@ mod drivers;
 mod error;
 mod listen;
 mod provider;
+mod query;
 mod raw;
 mod record;
 // Read by every driver of SQL; with none turned on, nothing reads it.
@@ -41,6 +42,10 @@ pub use drivers::{PostgresDriver, PostgresSession};
 pub use error::DatabaseError;
 pub use listen::QueryExecuted;
 pub use provider::DatabaseProvider;
+pub use query::{
+    Column, Condition, Create, CreateMany, FullText, Operand, Ordered, QueryBuilder, RawExpr,
+    Relevance, Selected, Update, col, exists, full_text, raw,
+};
 pub use raw::{Raw, RawSql};
 pub use record::Record;
 pub use transaction::{InTransaction, Isolation, Transaction, TransactionOptions};
@@ -74,8 +79,8 @@ pub mod __private {
 /// Everything a project needs to use this crate, in one import.
 pub mod prelude {
     pub use crate::{
-        ConnectionConfig, Database, DatabaseConfig, DatabaseError, Isolation, RawSql, Record,
-        SslMode, Transaction,
+        ConnectionConfig, Database, DatabaseConfig, DatabaseError, Isolation, QueryBuilder, RawSql,
+        Record, SslMode, Transaction, col, exists, full_text, raw,
     };
 }
 

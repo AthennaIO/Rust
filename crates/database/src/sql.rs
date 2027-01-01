@@ -21,6 +21,10 @@ pub(crate) struct Parsed {
     pub(crate) pieces: Vec<Piece>,
     /// The highest `$n` of the text, when it has numbers of its own.
     pub(crate) numbered: Option<usize>,
+    /// Each `)` closes a `(` of the text, and each `(` closes, outside strings and comments.
+    pub(crate) balanced: bool,
+    /// The text has a `--` comment, which runs to the end of its line.
+    pub(crate) line_comment: bool,
 }
 
 /// Split the text in parts, in one pass.
@@ -29,6 +33,9 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
     let mut pieces = Vec::new();
     let mut text = String::new();
     let mut numbered: Option<usize> = None;
+    let mut depth: usize = 0;
+    let mut balanced = true;
+    let mut line_comment = false;
     let mut questions = Vec::new();
     let mut start = 0;
     let mut index = 0;
@@ -52,7 +59,19 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
                 index = closing_quote(bytes, index, b'"', false)
                     .ok_or_else(|| invalid("a quoted name never closes"))?;
             }
+            b'(' => {
+                depth += 1;
+                index += 1;
+            }
+            b')' => {
+                match depth.checked_sub(1) {
+                    Some(open) => depth = open,
+                    None => balanced = false,
+                }
+                index += 1;
+            }
             b'-' if bytes.get(index + 1) == Some(&b'-') => {
+                line_comment = true;
                 index = bytes[index..]
                     .iter()
                     .position(|byte| *byte == b'\n')
@@ -115,17 +134,26 @@ pub(crate) fn parse(sql: &str) -> Result<Parsed, DatabaseError> {
     text.push_str(&sql[start..]);
     pieces.push(Piece::Text(text));
 
+    let balanced = balanced && depth == 0;
+
     // A text with `$1` keeps every `?`: they are operators of jsonb.
     if numbered.is_some() {
         return Ok(Parsed {
             pieces: vec![Piece::Text(sql.to_string())],
             numbered,
+            balanced,
+            line_comment,
         });
     }
 
     pieces.retain(|piece| !matches!(piece, Piece::Text(text) if text.is_empty()));
 
-    Ok(Parsed { pieces, numbered })
+    Ok(Parsed {
+        pieces,
+        numbered,
+        balanced,
+        line_comment,
+    })
 }
 
 /// The SQL of PostgreSQL: `?` becomes `$1`, `$2`, .., and `??` its value as a quoted name.
