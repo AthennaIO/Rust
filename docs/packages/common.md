@@ -74,7 +74,9 @@
 3. **Done:** `Json`, `ObjectBuilder`, `Parser`, `Clean`, `Filters`, pagination and `List`.
 4. **Done:** `Path`, `File`, `Folder`, `Exec`, `Color`, `Exception::prettify()` and the CSV stream of `Parser`.
 5. **Done:** `HttpClient`, `Url` and `Route`. Only the conversion to a resource is missing, which comes with `resource`.
+6. **Done:** `Clock::now()`, a `Timestamp` to the microsecond, and `athenna::time` with the types of jiff. With `testing`, `Clock::travel()`, `travel_to()`, `freeze()` and `travel_back()` stop the clock at a time, as Laravel, until the test goes back.
 
-## To decide in the plan
+## Decided
 
-- `common` has no helper for dates today, so the choice of a crate for them is made in `database`.
+- The dates are jiff, chosen in the plan of the models of `database` (2027-01-01), as Laravel for Rust. The clock is `Clock`, a facade, and not `Time`, which is a type of jiff.
+- Moving the other packages from `Timestamp::now()` and `SystemTime::now()` to `Clock::now()`, and a rule of the lint against them, come after the commits of the other sessions.

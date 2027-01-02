@@ -294,6 +294,7 @@ dependencies = [
  "http",
  "indexmap",
  "inventory",
+ "jiff",
  "mime_guess",
  "percent-encoding",
  "pluralizer",

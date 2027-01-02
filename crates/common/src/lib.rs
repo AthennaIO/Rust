@@ -9,6 +9,7 @@
 //! | [`Enum`](trait@Enum) | List the values of an enum, and convert them from and to text |
 //! | [`Secret`] | Keep a password or key that never appears in a log |
 //! | [`Time`] | Write an amount of time: `15.minutes()` |
+//! | [`Clock`] | Read the time of now, which a test may move: `Clock::now()` |
 //! | [`Size`] | Write a size in bytes: `16.megabytes()` |
 //! | [`Parser`] | Convert between formats: time, sizes, base64, forms, YAML, CSV, database URLs |
 //! | [`Json`] | Read and change JSON values with paths such as `users[0].name` |
@@ -68,8 +69,10 @@
 extern crate self as athenna_common;
 
 mod clean;
+mod clock;
 mod color;
 mod concurrently;
+mod duration;
 mod enums;
 mod error;
 mod exception;
@@ -125,7 +128,27 @@ pub mod stream {
     pub use async_stream::{stream, try_stream};
     pub use futures_util::stream::*;
 }
-mod time;
+/// Dates and times, from [jiff](https://docs.rs/jiff): a [`Timestamp`] is a moment, the type
+/// of a column such as `created_at`, and a [`ZonedDateTime`](time::ZonedDateTime) is a moment
+/// in a time zone, to show it to a person. Read the time of now with [`Clock::now()`].
+///
+/// # Examples
+///
+/// ```
+/// use athenna_common::time::{Timestamp, civil::date};
+///
+/// let launch: Timestamp = "2026-10-05T19:30:00Z".parse()?;
+/// let day = launch.in_tz("America/Sao_Paulo")?.date();
+///
+/// assert_eq!(day, date(2026, 10, 5));
+/// # Ok::<(), athenna_common::time::Error>(())
+/// ```
+pub mod time {
+    pub use jiff::{
+        Error, RoundMode, SignedDuration, Span, SpanRound, Timestamp, TimestampRound, Unit,
+        ZonedDateTime, ZonedDateTimeRound, civil, fmt, tz,
+    };
+}
 mod timeout;
 mod url;
 mod words;
@@ -134,8 +157,10 @@ mod words;
 pub use athenna_common_macros::{Enum, Exception};
 
 pub use clean::Clean;
+pub use clock::Clock;
 pub use color::{Color, Style};
 pub use concurrently::Concurrently;
+pub use duration::Time;
 pub use enums::Enum;
 pub use error::CommonError;
 pub use exception::{Exception, ExceptionData, Result, WithException};
@@ -154,6 +179,7 @@ pub use http_client::{
 pub use http_client::{FakeAnswer, FakeResponse, FakeSequence, HttpFake, IntoFakeAnswer};
 pub use indexmap::IndexMap;
 pub use is::{Is, MaybeEmpty, MaybeNull};
+pub use jiff::Timestamp;
 pub use json::{Json, ObjectBuilder};
 pub use list::List;
 pub use number::{Coordinate, Number};
@@ -169,7 +195,6 @@ pub use secret::Secret;
 pub use size::Size;
 pub use sleep::{sleep, sleep_sync, sleep_while, sleep_while_sync};
 pub use str::Str;
-pub use time::Time;
 pub use timeout::{Timeout, TimeoutBuilder, TimeoutWork};
 pub use url::Url;
 
@@ -183,11 +208,11 @@ pub mod prelude {
     pub use std::time::Duration;
 
     pub use crate::{
-        Clean, Color, CommandOutput, ConnectionObject, Coordinate, CursorPaginatedResponse,
+        Clean, Clock, Color, CommandOutput, ConnectionObject, Coordinate, CursorPaginatedResponse,
         Direction, Enum, Error, Exception, Exec, File, FilterOptions, Filters, Folder, HtmlElement,
         Is, Json, Number, ObjectBuilder, OrderBy, PaginatedResponse, PaginationOptions, Parser,
-        Path, PathDirs, Result, Retry, Secret, Str, Timeout, Ulid, Url, Uuid, Value, Where,
-        WhereOperator, json,
+        Path, PathDirs, Result, Retry, Secret, Str, Timeout, Timestamp, Ulid, Url, Uuid, Value,
+        Where, WhereOperator, json,
     };
     // To read and write the streams of a file.
     pub use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

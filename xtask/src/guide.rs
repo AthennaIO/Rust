@@ -14,7 +14,7 @@ use crate::Result;
 /// Code that registers something for the whole program, or reads what all of it registered.
 /// The examples of one crate share a program, so two of them with the same section would
 /// break each other, and a list of the services would have the ones of other examples.
-const GLOBAL: [&str; 38] = [
+const GLOBAL: [&str; 41] = [
     "#[section(",
     "#[config]",
     "#[provider]",
@@ -55,6 +55,10 @@ const GLOBAL: [&str; 38] = [
     "Server::aws_lambda(",
     // A function after each query of the whole program.
     "Database::listen(",
+    // The clock of the whole program.
+    "Clock::travel(",
+    "Clock::travel_to(",
+    "Clock::freeze(",
     "WebSocket::fake(",
 ];
 

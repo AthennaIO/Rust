@@ -34,6 +34,10 @@ pub use athenna_common as common;
 /// macros `stream!` and `try_stream!`.
 #[cfg(feature = "common")]
 pub use athenna_common::stream;
+/// Dates and times, from jiff: `Timestamp`, `ZonedDateTime`, `civil::Date` and more. Read the
+/// time of now with `Clock::now()`.
+#[cfg(feature = "common")]
+pub use athenna_common::time;
 #[cfg(feature = "config")]
 #[doc(inline)]
 pub use athenna_config as config;

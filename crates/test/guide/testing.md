@@ -283,6 +283,7 @@ fn sends_the_welcome() {
 | One method of a service | `Type::mock().method()` | [Replacing a Method](../../ioc/guide/container.md#replacing-a-method) |
 | A whole service | `Ioc::instance(value)` | [Replacing a Whole Service](../../ioc/guide/container.md#replacing-a-whole-service) |
 | The requests of the HTTP client | `HttpClient::fake()` | [Testing the HTTP Client](../../common/guide/http-client.md#testing) |
+| The time of now | `Clock::travel(25.hours())` | [Dates and Time](../../common/guide/dates.md#testing) |
 
 `Mock::restore_all()` turns off every mock and fake at once. A test only needs it to undo
 them before it ends:

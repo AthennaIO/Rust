@@ -1,10 +1,13 @@
 # Dates and Time
 
-> **TL;DR** Write amounts of time as a person says them, as `5.seconds()`, and read them
-> from texts such as `15m`. This is about amounts of time: there are no helpers for
-> calendar dates yet.
+> **TL;DR** Read the time of now with `Clock::now()`, a `Timestamp`, and move it in a test
+> with `Clock::travel(25.hours())`. Write amounts of time as a person says them, as
+> `5.seconds()`, and read them from texts such as `15m`.
 
 - [Introduction](#introduction)
+- [The Time of Now](#the-time-of-now)
+    - [Dates and Time Zones](#dates-and-time-zones)
+    - [Testing](#testing)
 - [Amounts of Time](#amounts-of-time)
     - [Any Kind of Number](#any-kind-of-number)
 - [Reading a Time From Text](#reading-a-time-from-text)
@@ -29,9 +32,70 @@ assert_eq!(ttl, 90.minutes());
 A `Duration` is what `sleep()`, `Timeout` and `Retry` take, as in `sleep(5.seconds()).await`.
 See [Concurrency](concurrency.md).
 
-> [!NOTE]
-> Athenna doesn't have helpers for calendar dates yet, such as the day of a booking. This
-> page is about amounts of time.
+For a moment in time, such as when a user was created, Athenna uses the types of
+[jiff](https://docs.rs/jiff), which `athenna::time` brings: no other dependency is needed.
+
+## The Time of Now
+
+`Clock::now()` returns the time of now as a `Timestamp`, a moment that is the same in every
+time zone. It is the type of a column such as `created_at`, and a `Duration` may be added to
+it:
+
+```rust
+# use athenna::prelude::*;
+let trial_ends_at = Clock::now() + 30.days();
+
+assert!(trial_ends_at > Clock::now());
+```
+
+Always read the time with `Clock::now()`, not with `Timestamp::now()` or `SystemTime::now()`,
+so your [tests](#testing) may move it. It keeps the time to the microsecond, as PostgreSQL
+does, so a time that a column kept is equal to the one your code wrote.
+
+### Dates and Time Zones
+
+A `Timestamp` has no time zone. To show a time to a person, or to find the day in their
+city, convert it with `in_tz`:
+
+```rust
+# use athenna::prelude::*;
+use athenna::time::civil::date;
+
+let launch: Timestamp = "2026-10-05T19:30:00Z".parse()?;
+let in_sao_paulo = launch.in_tz("America/Sao_Paulo")?;
+
+assert_eq!(in_sao_paulo.date(), date(2026, 10, 5));
+assert_eq!(in_sao_paulo.strftime("%H:%M").to_string(), "16:30");
+# Ok::<(), athenna::time::Error>(())
+```
+
+`athenna::time` has the other types of jiff too, such as `ZonedDateTime` for a moment in a
+time zone and `civil::Date` for a day without a time. Their
+[documentation](https://docs.rs/jiff) shows what each one does.
+
+### Testing
+
+With the feature `test`, a test may move the clock instead of waiting. After a travel, the
+time stands still until the test travels again or goes back:
+
+```rust standalone_crate
+# use athenna::prelude::*;
+let expires_at = Clock::now() + 1.days();
+
+Clock::travel(25.hours());
+
+assert!(Clock::now() > expires_at);
+```
+
+| Method | What it does |
+| --- | --- |
+| `Clock::travel(25.hours())` | Moves the clock forward, and stops it there. Two travels add up |
+| `Clock::travel_to(time)` | Moves the clock to a `Timestamp`, in the past too, and stops it there |
+| `Clock::freeze()` | Stops the clock where it is |
+| `Clock::travel_back()` | Gives back the time of the computer |
+
+`Mock::restore_all()` gives back the time of the computer too. Each test of nextest runs in
+a process of its own, so the travel of one test never reaches another.
 
 ## Amounts of Time
 
