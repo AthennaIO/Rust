@@ -5,8 +5,8 @@ use athenna_common::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 
-/// What `AGENTS.md` says about the reader, when the project has it.
-pub(super) const RULE: &str = include_str!("../../helpers/reader_rule.md");
+/// OpenCode needs it in `AGENTS.md` to use the reader, and Claude Code does not.
+pub(super) const OPENCODE_RULE: &str = include_str!("../../helpers/opencode_rule.md");
 
 /// Claude Code decides by the description alone when to use a helper. A softer one was tried
 /// in the reader, and it was never used.
@@ -80,9 +80,9 @@ impl Helper {
     }
 
     /// Codex has no read-only mode for one helper, so only the instructions say it.
-    fn codex(&self, model: &str) -> String {
+    fn codex(&self) -> String {
         format!(
-            "name = \"{}\"\ndescription = \"{}\"\n{model}developer_instructions = '''\n{}'''\n",
+            "name = \"{}\"\ndescription = \"{}\"\ndeveloper_instructions = '''\n{}'''\n",
             self.name, self.description, self.instructions
         )
     }
@@ -97,13 +97,14 @@ impl Helper {
 }
 
 /// The path and the text of each file that the project wants. A reviewer uses the model of
-/// the conversation, because a small one misses more.
+/// the conversation, because a small one misses more. Codex has no reader: it was measured,
+/// and it costs more there than reading the code directly.
 pub(super) fn files(settings: &Settings) -> Vec<(String, String)> {
     let [claude, codex, opencode] =
         TOOLS.map(|(folder, end)| move |helper: &Helper| format!("{folder}{}{end}", helper.name));
     let mut files = vec![
         (claude(&REVIEWER), REVIEWER.claude("inherit")),
-        (codex(&REVIEWER), REVIEWER.codex("")),
+        (codex(&REVIEWER), REVIEWER.codex()),
         (opencode(&REVIEWER), REVIEWER.opencode("")),
     ];
 
@@ -112,10 +113,6 @@ pub(super) fn files(settings: &Settings) -> Vec<(String, String)> {
     }
 
     files.push((claude(&READER), READER.claude("haiku")));
-    files.push((
-        codex(&READER),
-        READER.codex("model = \"gpt-6-luna\"\nmodel_reasoning_effort = \"medium\"\n"),
-    ));
 
     if let Some(model) = &settings.opencode_model {
         files.push((

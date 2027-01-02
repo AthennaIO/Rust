@@ -161,15 +161,16 @@ it by itself, and your tool shows it while it works.
 | Tool | Model |
 | --- | --- |
 | Claude Code | Haiku |
-| Codex | GPT-6 Luna |
 | OpenCode | The one that you choose |
+| Codex | No reader |
 
-It uses the account that your tool already has, and it does not change your code. In Codex this
-is only an instruction, because Codex has no read-only mode for one helper.
+It uses the account that your tool already has, and it cannot change your code. Codex has no
+reader because we measured it there: with the helper, the same questions cost more.
 
-It is cheaper, and it is slower. In our tests with Claude Code, 12 questions about a large
-project cost 68% less on average with Sonnet as the main model, and took 40 seconds and not 18.
-For a small lookup, the agent still reads the code itself. If you prefer the speed, turn it off in `Cargo.toml` and run `athenna agents` again:
+It is cheaper, and it is slower. In our tests with Claude Code, questions about a large
+project cost about half with Sonnet as the main model, and took 45 seconds and not 18.
+For a small lookup, the agent still reads the code itself. If you prefer the speed, turn it off
+in `Cargo.toml` and run `athenna agents` again:
 
 ```toml
 [workspace.metadata.athenna.agents] # or `[package.metadata.athenna.agents]`

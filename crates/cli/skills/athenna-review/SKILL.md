@@ -21,6 +21,8 @@ It writes one file for each reviewer, and prints their paths and what is already
 3. Number all the findings. Start one more `athenna-reviewer` with the file `check` and the findings. **Never skip this step:** it throws away the wrong ones, and you wrote the change, so you do not judge it alone. Without findings, there is nothing to check.
 4. Show only what it says that is real, with its level, and how many were left out.
 
+In Codex, when `spawn_agent` has no field for the type of agent, use `fork_turns: "none"`, so a reviewer does not see your opinion, and start each message with "You are athenna-reviewer. Read `.codex/agents/athenna-reviewer.toml` first."
+
 Say when a reviewer did not answer: this part was not reviewed, and it is not "nothing found". When your tool has no helpers, do each file yourself, one at a time.
 
 It takes some minutes and uses the plan of the person, so do it once, at the end, and not after each edit. The reviewers only read.

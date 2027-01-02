@@ -1,8 +1,8 @@
 //! The rules and the skills, which live in the folder `skills` of this crate.
 
-use super::helpers::{RULE, Settings};
+use super::helpers::{OPENCODE_RULE, Settings};
 
-/// The block of `AGENTS.md`, without the part about the reader.
+/// The block of `AGENTS.md`, without the part of OpenCode.
 pub(super) const RULES: &str = include_str!("../../skills/rules.md");
 
 /// Puts a file of the folder `skills` in the program, with its path.
@@ -14,10 +14,13 @@ macro_rules! skill {
 
 /// The block of `AGENTS.md` for the project.
 pub(super) fn rules(settings: &Settings) -> String {
-    match settings.reader {
-        true => RULES.replacen("### How to work", &format!("{RULE}\n### How to work"), 1),
-        false => RULES.to_string(),
+    if settings.reader && settings.opencode_model.is_some() {
+        let both = format!("{OPENCODE_RULE}\n### How to work");
+
+        return RULES.replacen("### How to work", &both, 1);
     }
+
+    RULES.to_string()
 }
 
 /// Each file with its path. The files of one skill stay together.

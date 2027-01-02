@@ -145,8 +145,8 @@ function Team() {
             <Glyph of={Map} />
             <b>Less to read, less to pay</b>
             <p>
-              A <a href="/docs/project-map">map of the project</a> without an AI, and a helper in a
-              small model that reads the code for the large one.
+              A <a href="/docs/project-map">map of the project</a> without an AI. In Claude Code, a
+              helper in a small model also reads the code for the large one.
             </p>
           </li>
           <li>

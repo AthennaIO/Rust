@@ -170,7 +170,8 @@ fn each_tool_has_helpers_that_only_read() {
         text.as_str()
     };
 
-    assert_eq!(files.len(), 6);
+    assert_eq!(files.len(), 5);
+    assert!(rules(&all).contains("athenna-reader"));
     assert!(files.iter().all(|(path, text)| {
         helpers::is_helper(path) && text.to_lowercase().contains("you only read.")
     }));
@@ -179,7 +180,6 @@ fn each_tool_has_helpers_that_only_read() {
             .contains("\ntools: Read, Grep, Glob\nmodel: haiku\n---\n")
     );
     assert!(text(".claude/agents/athenna-reviewer.md").contains("\nmodel: inherit\n"));
-    assert!(text(".codex/agents/athenna-reader.toml").contains("\nmodel = \"gpt-6-luna\"\n"));
     assert!(!text(".codex/agents/athenna-reviewer.toml").contains("\nmodel"));
     assert!(
         text(".opencode/agents/athenna-reader.md")
@@ -193,8 +193,8 @@ fn each_tool_has_helpers_that_only_read() {
 fn opencode_has_no_reader_without_a_model() {
     let files = helpers::files(&Settings::default());
 
-    assert_eq!(files.len(), 5);
-    assert!(rules(&Settings::default()).contains("athenna-reader"));
+    assert_eq!(files.len(), 4);
+    assert!(!rules(&Settings::default()).contains("athenna-reader"));
     assert!(settings(r#"{"opencode_model":"gemini"}"#).is_err());
     assert!(settings(r#"{"opencode_model":"a/b\npermission: {}"}"#).is_err());
 }
@@ -207,17 +207,16 @@ fn a_project_turns_the_reader_off() {
     let run = |settings: &Settings| {
         let mut files = Files::open(folder.path(), false).unwrap();
 
-        files.write_rules(&rules(settings)).unwrap();
+        files.write_rules(RULES).unwrap();
         files.write_helpers(&helpers::files(settings)).unwrap();
         files.write_skills(OLD).unwrap();
         files.close().unwrap()
     };
 
     run(&Settings::default());
-    assert!(text(&folder, "AGENTS.md").contains("athenna-reader"));
+    assert!(folder.path().join(path).exists());
     assert!(run(&off).contains(&(path.to_string(), Change::Deleted)));
     assert!(!folder.path().join(path).exists());
-    assert!(!text(&folder, "AGENTS.md").contains("athenna-reader"));
 }
 
 /// The skills send the agent to the guide, and a section may change its name.
