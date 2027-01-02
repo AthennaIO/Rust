@@ -17,12 +17,10 @@ import results from '../../../../benchmarks/results.json'
 import { Glyph } from '../shared/glyph'
 import { REPOSITORY } from '../shared/links'
 
-const { apps } = results
+type App = (typeof results.apps)[number]
 
-type App = (typeof apps)[number]
-
-// Axum is a library of routes and not a complete framework, so it is only in the table.
-const frameworks = apps.filter(app => !app.library)
+// Axum is a library of routes: it is a reference for who works on Athenna, in `benchmarks/`.
+const frameworks = results.apps.filter(app => !app.library)
 const [athenna, ...others] = frameworks
 const count = new Intl.NumberFormat('en-US')
 const names = new Intl.ListFormat('en-US')
@@ -329,14 +327,11 @@ function Proof() {
             </tr>
           </thead>
           <tbody>
-            {apps.map(app => (
+            {frameworks.map(app => (
               <tr key={app.name} className={app === athenna ? 'own' : undefined}>
                 <th>
                   {app.name} {app.version}
-                  <small>
-                    {app.runs ? `${app.language}, ${app.runs}` : app.language}
-                    {app.library && ', only a library of routes'}
-                  </small>
+                  <small>{app.runs ? `${app.language}, ${app.runs}` : app.language}</small>
                 </th>
                 <td>{count.format(app.read.rate)}</td>
                 <td>{count.format(app.write.rate)}</td>
@@ -349,7 +344,6 @@ function Proof() {
         </table>
       </div>
       <p>
-        Axum is a library and not a framework: it shows what the rest of Athenna costs.{' '}
         <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
       </p>
     </details>

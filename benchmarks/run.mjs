@@ -29,7 +29,7 @@ const APPS = [
   { name: 'Laravel PHP', language: 'PHP', image: 'laravel', runs: 'PHP-FPM' },
   { name: 'Django', language: 'Python', image: 'django', runs: 'Gunicorn' },
   { name: 'Rails', language: 'Ruby', image: 'rails', runs: 'Puma' },
-  // Only a library of routes: it is in the table, and not in the charts.
+  // Only a library of routes: it is in `results.json`, and not on the website.
   { name: 'Axum', language: 'Rust', image: 'axum', library: true }
 ].filter(app => !process.env.ONLY || process.env.ONLY.split(',').includes(app.image))
 

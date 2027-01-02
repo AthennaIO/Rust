@@ -383,7 +383,10 @@ fn measured() -> String {
         results["agent"]["test"],
     );
 
-    for app in results["apps"].as_array().into_iter().flatten() {
+    let apps = results["apps"].as_array().into_iter().flatten();
+
+    // A library is only a reference for who works on Athenna, as in the home.
+    for app in apps.filter(|app| app["library"] != true) {
         text.push_str(&format!(
             "| {} {} ({}) | {} ms | {} MB | {} | {} |\n",
             app["name"].as_str().unwrap_or_default(),
