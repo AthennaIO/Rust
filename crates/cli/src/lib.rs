@@ -1,4 +1,4 @@
-//! The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
+//! The `athenna` command: the lint, the map, the guide and the reviews of a Rust project.
 //!
 //! This crate is part of the [Athenna Framework](https://athenna.io). `athenna lint` finds
 //! what makes the code hard to read for a person, and `athenna check` runs everything that

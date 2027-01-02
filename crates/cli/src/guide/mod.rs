@@ -87,12 +87,6 @@ fn pages(folder: &Path) -> Result<Vec<Page>> {
         pages.extend(read_folder(name, &manifest.with_file_name("guide"))?);
     }
 
-    if pages.is_empty() {
-        return Err(wrong(
-            "This project does not use Athenna: add `athenna-framework` to `Cargo.toml`.",
-        ));
-    }
-
     pages.extend(OWN.map(|(file, text)| Page::new("cli", file, text)));
     pages.sort_by(|one, other| one.name.cmp(&other.name));
     pages.dedup_by(|one, other| one.name == other.name);
@@ -127,11 +121,16 @@ fn list(pages: &[Page]) -> String {
     let lines = pages
         .iter()
         .map(|page| format!("{:width$}  {}\n", page.name, page.title()));
+    let missing = if pages.iter().all(|page| page.name.starts_with("cli/")) {
+        "This project does not use Athenna: add `athenna-framework` to `Cargo.toml` to see the rest."
+    } else {
+        "A package that is not here is not in the `features` of `Cargo.toml`, or not ready yet."
+    };
 
     format!(
-        "{}\nRead one with `athenna guide http/routing`, or find it with `--search \"words\"`.\n\
-         A package that is not here is not in the `features` of `Cargo.toml`, or not ready yet.",
-        lines.collect::<String>()
+        "{}\nRead one with `athenna guide {}`, or find it with `--search \"words\"`.\n{missing}",
+        lines.collect::<String>(),
+        pages.first().map_or("cli/agents", |page| &page.name)
     )
 }
 

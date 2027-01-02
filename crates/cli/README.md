@@ -1,8 +1,16 @@
 # athenna-cli
 
-> The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
+> The `athenna` command: the lint, the map, the guide and the reviews of a Rust project, for people and coding agents.
 
 Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna map`, `athenna agents`, `athenna review` and `athenna inspect`.
+
+## Install
+
+It needs Rust 1.100 or newer:
+
+```shell
+cargo install athenna-cli --locked
+```
 
 ## Use
 

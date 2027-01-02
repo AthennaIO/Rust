@@ -33,7 +33,7 @@ Nothing here is only for agents. You may run the same commands yourself.
 ## Installing the Command
 
 The command is a program of its own, so you install it once in your computer, and not in
-each project:
+each project. It needs Rust 1.100 or newer:
 
 ```shell
 cargo install athenna-cli --locked
@@ -103,6 +103,8 @@ athenna guide http/routing               # the summary and the sections of one
 athenna guide http/routing#named-routes  # only this section
 athenna guide --search "lock"            # the sections with this word
 ```
+
+In a project that does not use Athenna, it only has the pages about this command.
 
 It shows a page in parts, so the agent reads only what it needs. To see a whole page, add
 `--all`.

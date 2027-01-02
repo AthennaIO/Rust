@@ -87,6 +87,15 @@ fn the_list_has_every_page() {
     assert!(list(&pages()).starts_with("http/errors    HTTP Errors\n"));
 }
 
+#[test]
+fn a_project_without_athenna_has_the_pages_of_this_command() {
+    let list = list(&OWN.map(|(file, text)| Page::new("cli", file, text)));
+
+    assert!(list.starts_with("cli/agents  Coding with AI Agents\n"));
+    assert!(list.contains("`athenna guide cli/agents`"));
+    assert!(list.contains("add `athenna-framework` to `Cargo.toml`"));
+}
+
 /// The project does not depend on this package, so nothing else would show a page that is
 /// missing here.
 #[test]

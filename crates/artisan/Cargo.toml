@@ -8,7 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 homepage.workspace = true
-publish.workspace = true
+repository.workspace = true
 
 [features]
 # `CommandLogger::fake()`, `CommandPrompt::fake()` and `TestCommand`, to check the commands in a

@@ -1,6 +1,6 @@
 [package]
 name = "athenna-cli"
-description = "The athenna command: checks a project, creates new ones and runs the make:* generators."
+description = "The athenna command: the lint, the map, the guide and the reviews of a Rust project, for people and coding agents."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 homepage.workspace = true
-publish.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "athenna"
