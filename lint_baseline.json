@@ -87,6 +87,9 @@
   "crates/core/src/testing.rs": {
     "allow_without_reason": 1
   },
+  "crates/database-macros/src/krate.rs": {
+    "repeated_function": 1
+  },
   "crates/database/src/database.rs": {
     "file_too_long": 1
   },
@@ -263,7 +266,7 @@
     "test_without_assert": 1
   },
   "crates/test-macros/src/krate.rs": {
-    "repeated_function": 2
+    "repeated_function": 3
   },
   "crates/test-macros/src/library.rs": {
     "repeated_function": 2

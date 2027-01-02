@@ -421,6 +421,7 @@ dependencies = [
  "athenna-artisan",
  "athenna-common",
  "athenna-config",
+ "athenna-database-macros",
  "athenna-ioc",
  "athenna-logger",
  "athenna-test",
@@ -434,6 +435,19 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "athenna-database-macros"
+version = "0.1.0"
+dependencies = [
+ "athenna-database",
+ "heck",
+ "pluralizer",
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

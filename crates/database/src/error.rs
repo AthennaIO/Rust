@@ -92,6 +92,21 @@ pub enum DatabaseError {
         connection: String,
     },
 
+    /// A query of a model that must find a row found none, as `User::find_or_fail(7)`.
+    /// The message names the model, never the key or the condition.
+    #[error("{model} not found in the database")]
+    #[exception(
+        status = 404,
+        code = "E_NOT_FOUND_DATA_ERROR",
+        help = "Use `find()`, which returns `None`, when the row may not exist."
+    )]
+    ModelNotFound {
+        /// The name of the model, as `User`.
+        model: String,
+        /// The name of the connection.
+        connection: String,
+    },
+
     /// A value repeats one of a unique index.
     #[error("{}", violation("unique", .constraint, .table, .columns.join(", ")))]
     #[exception(

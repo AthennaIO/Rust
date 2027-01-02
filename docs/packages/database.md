@@ -12,7 +12,7 @@
 - The filters of a request go in `apply(filters)`. `.trusted()` skips their checks, for an internal query.
 - PostgreSQL first, then Mongo. MySQL and SQLite later, as features. The `fake` driver is left out: the test databases run the real SQL.
 - In development, the tables follow the models (`db:sync`): only additive changes run, a rename is found when it is clear, and the rest is printed and refused. `make:migration --from-models` writes the migration of production, and `migration:check` fails in CI when the models and the migrations differ.
-- `create!(User { .. })` fails to compile when a required column is missing.
+- `User::create(values! { .. })` fails to compile when a required column is missing. `values!` is imported from `athenna::database`, out of the prelude, and the verb is a function of the model (decided on 2027-01-01, instead of `create!(User { .. })`).
 - Transactions in two forms: `Database::transaction(..)`, which every query inside joins, models included; and `start_transaction()`, which rolls back when dropped without a commit.
 - Unique and not-null values are checked by the constraints of the database, never by a query before the write. `validations.isToValidateUnique` and `isToValidateNullable` go away.
 - Projections, `#[version]` (optimistic locking), embedded types and typed soft deletes. No repositories with derived methods: the query builder is the main way.
@@ -28,6 +28,7 @@
 - Read replicas: `.read([hosts])` sends a plain `SELECT` outside a transaction to a replica at random. After a write or a transaction, the reads of the same request, or command, stay on the primary (`.sticky(false)` turns it off); a read on the primary does not stick. `.use_write_connection()` sends one read to the primary (decided on 2026-12-31, with the name of Laravel for Rust, as Node has no replicas; the query builder has it too). A replica that does not connect is skipped for 30 seconds. The helpers of the schema always read the primary.
 - Behind PgBouncer (`DB_POOLER`): no named statements, a transaction for each query with its `statement_timeout`, and `CREATE DATABASE`-like statements run alone, without values.
 - `trx.truncate()` and `trx.drop_table()` run inside a transaction of `start_transaction()`; `create_table` and `alter_table` join them with the schema builder (part 4). The helpers that only read, as `has_table`, stay out of `Transaction` (decided on 2026-12-31): they need no transaction. PostgreSQL refuses `CREATE DATABASE` and `DROP DATABASE` inside one. A rollback undoes `TRUNCATE` and `DROP TABLE` in PostgreSQL only: MySQL commits them at once, so its driver must say so in these docs.
+- Part 2 (models) has its design approved on 2027-01-01, in six slices. The first is written: `#[model]` in `athenna-database-macros`, a typed constant for each column (`User::age`, a `ModelColumn<User, i32>`), `User::query()` with every read of 1b returning models, and `find`, `find_or_fail`, `find_or`, `find_many`, `exists`, `pluck` and `pluck_many`, each with a key of the type of the key or a condition. A model query reads the columns of the model with their table, never `*`, and has no `select`, `group_by` or `having`. Its 404 is `DatabaseError::ModelNotFound`, with the code of `NotFoundData`, naming the model and never the key.
 - `DB_DEBUG`, `.slow_query(..)` and `Database::listen(..)` give the SQL, the time and the place in the code (the line of `raw()`), never the values. `Database::assert_query_count(n)` in tests.
 
 ## Security
@@ -42,7 +43,7 @@
 ## Performance and memory
 
 - The faker exists only in test builds.
-- `save` compares only the changed columns, without a copy of the whole row.
+- There is no `save`: `user.update(values! { .. })` writes only the columns that changed, compared with the model, without a copy of the whole row (decided on 2027-01-01).
 - Count and page of `paginate` and `cursor_paginate`, and relations at the same level, run together outside a transaction; `.without_total()` counts nothing. A limit above `database.max_limit` (10,000) is the maximum, unless `.trusted()`.
 - `chunk_by_id` and `lazy_by_id` read a table of any size in groups, each after the last key of the one before, with one group in memory.
 - A relation loads with one query and one array of keys (`= ANY($1)`), without repeated keys, and a `limit` in `with` applies to each parent.

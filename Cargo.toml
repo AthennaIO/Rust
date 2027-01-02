@@ -60,6 +60,7 @@ athenna-http-macros = { path = "crates/http-macros", version = "0.1.0" }
 athenna-core = { path = "crates/core", version = "0.1.0" }
 athenna-core-macros = { path = "crates/core-macros", version = "0.1.0" }
 athenna-database = { path = "crates/database", version = "0.1.0" }
+athenna-database-macros = { path = "crates/database-macros", version = "0.1.0" }
 athenna-queue = { path = "crates/queue", version = "0.1.0" }
 athenna-event = { path = "crates/event", version = "0.1.0" }
 athenna-cron = { path = "crates/cron", version = "0.1.0" }

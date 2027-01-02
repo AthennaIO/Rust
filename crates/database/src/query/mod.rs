@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 pub use condition::{
     Column, Condition, FullText, Operand, RawExpr, Relevance, Selected, col, exists, full_text, raw,
 };
+pub(crate) use paginate::lazy;
 pub use paginate::{CursorPaginate, Paginate};
 pub use write::{Create, CreateMany, Update};
 
@@ -1022,6 +1023,31 @@ impl QueryBuilder {
         self
     }
 
+    /// Run in the transaction, which must be of the connection of the query: a model runs
+    /// on its own connection, and a transaction of another would read another database.
+    pub(crate) fn in_transaction(mut self, transaction: &crate::Transaction) -> Self {
+        let (connection, scope) = transaction.parts();
+
+        match &self.target {
+            Target::Connection(Ok(own)) | Target::Transaction(own, _)
+                if own.name() != connection.name() =>
+            {
+                let reason = format!(
+                    "the transaction is of the connection `{}`, and the query of `{}`",
+                    connection.name(),
+                    own.name()
+                );
+
+                self.fail(&reason)
+            }
+            Target::Connection(Err(_)) => self,
+            _ => {
+                self.target = Target::Transaction(connection, scope);
+                self
+            }
+        }
+    }
+
     /// The most time that PostgreSQL may take to run the query: past it, the query stops with
     /// [`DatabaseError::QueryTimeout`]. It replaces the `statement_timeout` of the connection
     /// for this query only, in a transaction too, where the timeout ends the transaction, as
@@ -1439,7 +1465,7 @@ impl QueryBuilder {
         }
     }
 
-    fn connection_name(&self) -> String {
+    pub(crate) fn connection_name(&self) -> String {
         match &self.target {
             Target::Connection(Ok(connection)) | Target::Transaction(connection, _) => {
                 connection.name().to_string()

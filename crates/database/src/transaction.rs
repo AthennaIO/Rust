@@ -752,6 +752,11 @@ impl std::fmt::Debug for Transaction {
 }
 
 impl Transaction {
+    /// Its connection and its scope, for a query that runs in it.
+    pub(crate) fn parts(&self) -> (Connection, Scope) {
+        (self.connection.clone(), self.scope.clone())
+    }
+
     pub(crate) async fn begin(
         connection: Connection,
         options: TransactionOptions,

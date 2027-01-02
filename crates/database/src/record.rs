@@ -123,6 +123,18 @@ impl Record {
         })
     }
 
+    /// Take the value of the column out of the row and convert it, without copying it: the
+    /// model of a row reads each column once.
+    pub(crate) fn take<T: DeserializeOwned>(&mut self, column: &str) -> Result<T, DatabaseError> {
+        let value = self.0.remove(column).ok_or_else(|| DatabaseError::Decode {
+            reason: format!(r#"the result has no column "{column}""#),
+        })?;
+
+        T::deserialize(value).map_err(|error| DatabaseError::Decode {
+            reason: format!(r#"the column "{column}": {}"#, reason(&error)),
+        })
+    }
+
     /// The value of a column, `None` when it is not there.
     ///
     /// # Examples
@@ -268,5 +280,20 @@ pub(crate) fn reason(error: &impl std::fmt::Display) -> String {
             message
         }
         None => "the value does not convert".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+    use serde_json::json;
+
+    #[test]
+    fn take_moves_the_value_out_of_the_row() {
+        let mut record = Record::from_json(json!({ "id": 7, "name": "Ana" })).unwrap();
+
+        assert_eq!(record.take::<i64>("id").unwrap(), 7);
+        assert!(record.get::<Option<i64>>("id").is_err());
+        assert_eq!(record.get::<String>("name").unwrap(), "Ana");
     }
 }

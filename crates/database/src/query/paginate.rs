@@ -34,7 +34,7 @@ const CURSOR: GeneralPurpose = GeneralPurpose::new(
 const POINTS_TO_NEXT: &str = "_pointsToNextItems";
 
 /// How the rows of a page become its items.
-type Decode<T> = fn(Vec<Record>) -> Result<Vec<T>, DatabaseError>;
+pub(crate) type Decode<T> = fn(Vec<Record>) -> Result<Vec<T>, DatabaseError>;
 
 fn records(rows: Vec<Record>) -> Result<Vec<Record>, DatabaseError> {
     Ok(rows)
@@ -443,7 +443,7 @@ impl QueryBuilder {
     }
 
     /// The groups of `chunk_by_id()` and its forms.
-    fn chunks<T: Send + 'static>(
+    pub(crate) fn chunks<T: Send + 'static>(
         mut self,
         size: u64,
         key: String,
@@ -619,7 +619,7 @@ fn key_value(row: &mut Record, index: usize, key: &Key) -> Result<Json, Database
 }
 
 /// The rows of the groups, one by one.
-fn lazy<T: Send + 'static>(
+pub(crate) fn lazy<T: Send + 'static>(
     chunks: BoxStream<'static, Result<Vec<T>, DatabaseError>>,
 ) -> BoxStream<'static, Result<T, DatabaseError>> {
     chunks
@@ -671,7 +671,7 @@ impl<T> fmt::Debug for Paginate<T> {
 }
 
 impl<T> Paginate<T> {
-    fn new(query: QueryBuilder, page: u64, limit: u64, decode: Decode<T>) -> Self {
+    pub(crate) fn new(query: QueryBuilder, page: u64, limit: u64, decode: Decode<T>) -> Self {
         Self {
             query,
             page,
@@ -838,7 +838,7 @@ impl<T> fmt::Debug for CursorPaginate<T> {
 }
 
 impl<T> CursorPaginate<T> {
-    fn new(query: QueryBuilder, limit: u64, decode: Decode<T>) -> Self {
+    pub(crate) fn new(query: QueryBuilder, limit: u64, decode: Decode<T>) -> Self {
         Self {
             query,
             limit,

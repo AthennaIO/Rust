@@ -24,6 +24,7 @@ athenna-config = { workspace = true }
 athenna-ioc = { workspace = true }
 athenna-logger = { workspace = true }
 athenna-artisan = { workspace = true }
+athenna-database-macros = { workspace = true }
 base64 = { workspace = true }
 jiff = { workspace = true, optional = true }
 serde = { workspace = true }

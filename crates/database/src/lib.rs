@@ -16,6 +16,8 @@
 //! # }
 //! ```
 
+extern crate self as athenna_database;
+
 mod config;
 mod database;
 mod driver;
@@ -23,6 +25,7 @@ mod drivers;
 mod error;
 mod listen;
 mod lock;
+pub mod model;
 mod provider;
 mod query;
 mod raw;
@@ -35,6 +38,7 @@ mod testing;
 mod transaction;
 mod value;
 
+pub use athenna_database_macros::model;
 pub use config::{ConnectionConfig, DatabaseConfig, SslMode};
 pub use database::{Connection, Database};
 pub use driver::{Capabilities, Driver, DriverFactory, Helper, NoTransactions, Session, Statement};
@@ -56,6 +60,21 @@ pub use value::Value;
 /// What the macros of Athenna call. Not for applications.
 #[doc(hidden)]
 pub mod __private {
+    pub use serde;
+
+    /// The value of the column, taken out of the row, for the model that `#[model]` reads.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::DatabaseError::Decode`] when the column is not there or does not convert.
+    #[doc(hidden)]
+    pub fn column<T: serde::de::DeserializeOwned>(
+        record: &mut crate::Record,
+        column: &str,
+    ) -> Result<T, crate::DatabaseError> {
+        record.take(column)
+    }
+
     /// Copy the database of each connection for the test of this process:
     /// `#[athenna::test(database = copy)]` calls it before the setup.
     ///
@@ -89,7 +108,7 @@ pub mod __private {
 pub mod prelude {
     pub use crate::{
         ConnectionConfig, Database, DatabaseConfig, DatabaseError, Isolation, QueryBuilder, RawSql,
-        Record, SslMode, Transaction, col, exists, full_text, raw,
+        Record, SslMode, Transaction, col, exists, full_text, model, raw,
     };
 }
 
