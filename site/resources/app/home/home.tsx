@@ -39,7 +39,7 @@ const KINDS = [
   [Tools, 'MCP servers', 'Your application as tools that an agent can call.', 'Coming next'],
   [Loop, 'AI agents', 'Agents that use your services as tools, and remember.', 'Planned'],
   [Consumer, 'Event consumers', 'Many services read one event, from Kafka or NATS.', 'Planned'],
-  [Realtime, 'Real time', 'WebSockets for chats, presence and live screens.', 'Planned'],
+  [Realtime, 'Real time', 'WebSockets for chats, presence and live screens.', 'Ready'],
   [Graph, 'GraphQL', 'Each screen asks only for the fields it shows.', 'Planned'],
   [Rpc, 'RPC', 'Typed calls between services, with gRPC and its contracts.', 'Planned'],
   [Serverless, 'Serverless', 'The same routes, unchanged, on AWS Lambda.', 'Ready'],
@@ -103,7 +103,7 @@ const KIT = [
 const QUESTIONS: [string, ReactNode][] = [
   [
     'What can I build with it?',
-    'Today: APIs, sites, React applications, command line tools and serverless functions. Workers, scheduled tasks and MCP servers come next, and real time, AI agents, event consumers, GraphQL, RPC, desktop apps, the edge and bots are planned. They share the same services, settings and tests.'
+    'Today: APIs, sites, React applications, real time with WebSockets, command line tools and serverless functions. Workers, scheduled tasks and MCP servers come next, and AI agents, event consumers, GraphQL, RPC, desktop apps, the edge and bots are planned. They share the same services, settings and tests.'
   ],
   [
     'Do I need to know Rust well?',

@@ -160,8 +160,9 @@ impl Guide {
         let mut text = format!(
             "# Athenna\n\n\
              > Athenna is a Rust framework for many kinds of application on one foundation: APIs, \
-             sites, command line tools and serverless functions. It has routing, validation, \
-             sessions, cache, storage, views, a console and tests, with one way to do each thing.\n\n\
+             sites, real time with WebSockets, command line tools and serverless functions. It has \
+             routing, validation, sessions, cache, storage, views, a console and tests, with one way \
+             to do each thing.\n\n\
              Install it with `cargo add athenna-framework`, and call it `athenna` in the code. The \
              crate `athenna` of crates.io is another project.\n\n\
              Every page of the guide is Markdown: put `.md` at the end of its address. The text after \

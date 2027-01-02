@@ -191,6 +191,7 @@ are the ones you will use first:
 | `storage` | [Files](../../storage/guide/storage.md) on the disk. With `s3`, also in Amazon S3, R2 and MinIO. |
 | `crypt` | [Encryption](../../crypt/guide/encryption.md) and [hashing](../../crypt/guide/hashing.md). |
 | `http-client` | A [client](../../common/guide/http-client.md) to call other APIs. |
+| `websocket` | A [client](../../websocket/guide/websocket.md) of WebSockets. With `http`, also [routes](../../websocket/guide/server.md), and with `channels`, [channels](../../websocket/guide/channels.md). |
 | `swagger` | The [documentation of your API](../../http/guide/openapi.md), written from your routes. |
 | `test` | [Asserts, mocks and test clients](../../test/guide/testing.md), for `--dev`. |
 
