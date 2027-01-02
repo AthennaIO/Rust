@@ -12,6 +12,7 @@
 - [In the Browser](#in-the-browser)
 - [Presence](#presence)
 - [Receiving Messages](#receiving-messages)
+- [Taking Someone Out](#taking-someone-out)
 - [React](#react)
 - [When the Connection Falls](#when-the-connection-falls)
 - [Configuration](#configuration)
@@ -216,8 +217,8 @@ There is no request in a `ChannelContext`, so it has no headers and no session. 
 and `ctx.others()`.
 
 > [!WARNING]
-> The middlewares and the `join` run when the person enters, and not for each message. Who loses
-> the access stays until the connection ends. When that matters, check it again in the method.
+> The middlewares and the `join` run when the person enters, and not for each message. When you
+> take the access of someone away, [take the person out](#taking-someone-out) too.
 
 ### Whispers
 
@@ -236,6 +237,46 @@ chat.onWhisper('typing', ({ name }) => console.log(`${name} is typing…`))
 ```
 
 The server does not check a whisper, so anyone in the channel may write anything in one.
+
+## Taking Someone Out
+
+A logout closes the connections of its browser by itself, when the session ends with
+`invalidate()` or `flush()`. The channels need the middleware `session` for it:
+
+```rust
+# use athenna::prelude::*;
+pub async fn logout(ctx: Context) -> Result<Response> {
+    ctx.session.invalidate()?;
+
+    ctx.response.redirect_to("/")
+}
+```
+
+`ctx.session.forget("user_id")` closes nothing, as the session goes on.
+
+To close every connection of a person, as when you block an account, say first who the person of
+a connection is, beside the channels. It runs after the middlewares, and `None` is a guest:
+
+```rust standalone_crate,no_run
+# use athenna::prelude::*;
+WebSocket::identify(async |ctx: Context| Ok(ctx.data.get::<u64>("user_id").ok()));
+```
+
+Then take the access away, and call `disconnect()`:
+
+```rust
+# use athenna::prelude::*;
+# async fn save_as_blocked(_: u64) -> Result<()> { Ok(()) }
+pub async fn block(user_id: u64) -> Result<()> {
+    save_as_blocked(user_id).await?;
+
+    WebSocket::disconnect(user_id).await
+}
+```
+
+The browsers connect again and ask to enter each channel. So who lost the access is refused, and
+who still has it only reads the data again. Use it with tokens too, as they have no session. A
+session that only expires closes nothing, and a public channel does not know who is in it.
 
 ## React
 
@@ -312,6 +353,9 @@ TestRequest::new().join("orders.7").await.assert_refused(403);
 # Ok(())
 # }
 ```
+
+After a logout or a `disconnect()`, `order.assert_disconnected().await` checks that the server
+closed the connection.
 
 To know only if something was sent, nobody needs to be in the channel:
 

@@ -162,3 +162,25 @@ for (const signal of ['SIGINT', 'SIGKILL'] as const) {
     }
   })
 }
+
+test('comes back after a disconnect, unless the person lost the access', async () => {
+  const ana = connect('ana')
+  const blocked = connect('blocked')
+  const errors: ChannelError[] = []
+  const order = ana.channel('orders.7')
+  const other = blocked.channel('orders.7')
+  let times = 0
+
+  ana.onReconnect(() => times++)
+  other.onError(error => errors.push(error))
+  await until(() => order.status === 'joined' && other.status === 'joined')
+
+  const before = ana.id
+
+  await server.disconnect('ana')
+  await server.disconnect('blocked')
+  await until(() => times === 1 && order.status === 'joined')
+  assert.notEqual(ana.id, before)
+  await until(() => other.status === 'refused')
+  assert.equal(errors[0]?.status, 401)
+})

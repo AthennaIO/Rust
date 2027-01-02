@@ -9,6 +9,7 @@ use athenna_config::Config;
 use athenna_http::{TestRequest, TestResponse};
 use serde::Serialize;
 
+use super::session::CONNECT_AGAIN;
 use super::{Kind, registry};
 use crate::{SocketRequest, TestSocket, WebSocket, WebSocketConfig};
 
@@ -375,6 +376,33 @@ impl TestChannel {
         let message = tokio::time::timeout(QUIET, next(&mut self.socket)).await;
 
         assert!(message.is_err(), "expected nothing, but {message:?} came");
+        self
+    }
+
+    /// Check that the server closed the connection, as after [`WebSocket::disconnect()`] or a
+    /// logout. The messages that came before it are left out.
+    ///
+    /// # Panics
+    ///
+    /// When it is still open after 5 seconds, or closed for another reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athenna_websocket::TestChannel;
+    ///
+    /// async fn check(mut order: TestChannel) {
+    ///     order.assert_disconnected().await;
+    /// }
+    /// ```
+    pub async fn assert_disconnected(&mut self) -> &mut Self {
+        let closed = tokio::time::timeout(SOON, async {
+            while let Ok(Some(_)) = self.socket.receive().await {}
+        })
+        .await;
+
+        assert!(closed.is_ok(), "the connection is still open");
+        assert_eq!(self.socket.close_code(), Some(CONNECT_AGAIN));
         self
     }
 

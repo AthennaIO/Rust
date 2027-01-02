@@ -576,6 +576,10 @@ WebSocket::channel("orders.:id", OrderChannel::join) // `Result<bool>`, or `Opti
     .on("move", OrderChannel::moved); // `(&self, ctx: ChannelContext, data: Move)`, validated
 WebSocket::presence("rooms.:id", RoomChannel::join).middleware("auth");
 
+// A logout closes the connections of its browser. To close all the ones of a person:
+WebSocket::identify(async |ctx: Context| Ok(ctx.data.get::<u64>("user_id").ok()));
+WebSocket::disconnect(user_id).await?; // after the access was taken away
+
 WebSocket::to("orders.7").except(&ctx).send("paid", json!({ "total": 42 })).await?;
 
 let mut order = TestRequest::new().authorize("Bearer token").join("orders.7").await;
@@ -590,5 +594,5 @@ The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.
 
 - Write like the Laravel docs: "You may…", short sections, a colon before each example, tables for lists of methods.
 - The first example of a page shows `use athenna::prelude::*;`, the next ones hide it with `# `.
-- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `WebSocket::fake(`, `WebSocket::channel(`, `WebSocket::presence(`, `WebSocket::public(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
+- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `WebSocket::fake(`, `WebSocket::channel(`, `WebSocket::presence(`, `WebSocket::public(`, `WebSocket::identify(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
 - Only neutral names in examples: Ana, Lima, example.com.

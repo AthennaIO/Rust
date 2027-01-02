@@ -1,7 +1,8 @@
 //! The connections of this server and the channels that they are in.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, RwLock};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
+use std::time::Instant;
 
 use athenna_common::{Result, Value, json};
 use tokio::sync::Notify;
@@ -17,7 +18,20 @@ static ROOMS: LazyLock<RwLock<HashMap<String, Arc<Room>>>> = LazyLock::new(Defau
 pub(crate) struct Connection {
     pub(crate) id: Arc<str>,
     pub(crate) sender: SocketSender,
-    slow: Notify,
+    pub(crate) opened: Instant,
+    /// Whose it is, which only `owner` changes.
+    codes: Mutex<HashSet<String>>,
+    end: OnceLock<End>,
+    ended: Notify,
+}
+
+/// Why the server closes a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    /// Too many messages wait for the browser.
+    Slow,
+    /// The person was disconnected, or logged out.
+    Disconnected,
 }
 
 impl Connection {
@@ -25,21 +39,42 @@ impl Connection {
         Ok(Self {
             id: new_id()?.into(),
             sender,
-            slow: Notify::new(),
+            opened: Instant::now(),
+            codes: Mutex::default(),
+            end: OnceLock::new(),
+            ended: Notify::new(),
         })
     }
 
     /// Send without waiting. A connection that does not keep up is told to end, so it never
     /// holds who sends nor the others.
     fn push(&self, message: Message) {
-        if !self.sender.try_give(message) {
-            self.slow.notify_one();
+        if self.end.get().is_none() && !self.sender.try_give(message) {
+            self.end(End::Slow);
         }
     }
 
-    /// Wait until too many messages wait for this connection.
-    pub(crate) async fn is_slow(&self) {
-        self.slow.notified().await;
+    /// Close it. From now on it receives nothing, even while a method of it still runs.
+    pub(crate) fn end(&self, end: End) {
+        // The first reason stays.
+        let _ = self.end.set(end);
+
+        self.ended.notify_one();
+    }
+
+    /// Wait until the connection has to close.
+    pub(crate) async fn ended(&self) -> End {
+        loop {
+            if let Some(end) = self.end.get() {
+                return *end;
+            }
+
+            self.ended.notified().await;
+        }
+    }
+
+    pub(crate) fn codes(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.codes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

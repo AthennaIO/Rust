@@ -189,6 +189,7 @@ pub mod __private {
     pub use crate::schema::{Answer, Part, Parts, Status, schema_of};
     /// What `athenna-websocket` uses to take a connection.
     pub mod upgrade {
+        pub use crate::session::changes::{SessionChange, on_session_change};
         #[cfg(feature = "testing")]
         pub use crate::testing::open;
         pub use crate::upgrade::{

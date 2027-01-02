@@ -11,15 +11,16 @@ use athenna_http::{BadRequestException, Context, ForbiddenException};
 use serde::de::DeserializeOwned;
 
 use super::context::{ChannelContext, Place};
-use super::hub::{self, Connection};
+use super::hub::{self, Connection, End};
 use super::member::Member;
+use super::owner::{self, Owner};
 use super::protocol::{self, CLIENT, Incoming, Subscription};
 use super::registry::{self, Channel};
 use super::{Kind, grant};
 use crate::{Message, Socket, WebSocketConfig};
 
 /// The code of Pusher that tells the browser to connect again at once.
-const CONNECT_AGAIN: u16 = 4200;
+pub(crate) const CONNECT_AGAIN: u16 = 4200;
 
 /// Talk with a browser until the connection ends.
 pub(crate) async fn talk(ctx: Context, mut socket: Socket) -> Result<()> {
@@ -37,15 +38,20 @@ pub(crate) async fn talk(ctx: Context, mut socket: Socket) -> Result<()> {
 
     loop {
         let message = tokio::select! {
-            message = socket.receive() => message?,
-            () = session.connection.is_slow() => {
-                session.fail(too_slow()).await;
+            // First, so no other message of who was disconnected is read.
+            biased;
+            end = session.connection.ended() => {
+                if end == End::Slow {
+                    session.fail(too_slow()).await;
+                }
+
                 // Out of the channels before the close, which may take a while.
                 drop(session);
                 socket.close_with(CONNECT_AGAIN, "").await?;
 
                 return Ok(());
             }
+            message = socket.receive() => message?,
         };
         let Some(message) = message else {
             return Ok(());
@@ -126,7 +132,7 @@ impl Session {
     }
 
     async fn enter(&mut self, subscription: Subscription) -> Result<()> {
-        let (channel, place) = match self.check(&subscription) {
+        let (channel, place, owner) = match self.check(&subscription) {
             Ok(checked) => checked,
             Err(error) => {
                 let answer = protocol::refused(&subscription.channel, &upgrade::shown(&error));
@@ -137,6 +143,12 @@ impl Session {
             }
         };
         let is_presence = channel.kind == Kind::Presence;
+
+        if !owner::add(&self.connection, &owner) {
+            self.connection.end(End::Disconnected);
+
+            return Ok(());
+        }
 
         hub::join(
             &subscription.channel,
@@ -150,7 +162,7 @@ impl Session {
     }
 
     /// Find the channel and check that this connection may enter it.
-    fn check(&self, subscription: &Subscription) -> Result<(Arc<Channel>, Arc<Place>)> {
+    fn check(&self, subscription: &Subscription) -> Result<(Arc<Channel>, Arc<Place>, Owner)> {
         let wire = &subscription.channel;
         let (kind, name) = split(wire);
         let (channel, params) = registry::find(name)
@@ -170,9 +182,10 @@ impl Session {
 
         let data = &subscription.channel_data;
         let mut member = None;
+        let mut owner = Owner::default();
 
         if kind != Kind::Public {
-            grant::check(&subscription.auth, &self.connection.id, wire, data)?;
+            owner = grant::check(&subscription.auth, &self.connection.id, wire, data)?;
             member = serde_json::from_str(data)
                 .ok()
                 .and_then(|data| Member::from_json(&data));
@@ -185,7 +198,7 @@ impl Session {
             socket_id: Arc::clone(&self.connection.id),
         };
 
-        Ok((channel, Arc::new(place)))
+        Ok((channel, Arc::new(place), owner))
     }
 
     fn leave(&mut self, wire: &str) {
@@ -249,6 +262,8 @@ impl Drop for Session {
         for wire in wires {
             self.leave(&wire);
         }
+
+        owner::remove(&self.connection);
     }
 }
 

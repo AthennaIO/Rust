@@ -1,6 +1,7 @@
 //! The session of a user: values kept among requests, as who is logged in or a message
 //! for the next page.
 
+pub(crate) mod changes;
 pub(crate) mod store;
 mod stores;
 
@@ -81,6 +82,8 @@ struct Started {
     stored: Option<String>,
     /// The ids that `regenerate()` left, destroyed when the session is saved.
     left: Vec<String>,
+    /// `flush()` was called, as in a logout.
+    ended: bool,
 }
 
 /// What a store keeps of a session. No `Debug`: it has the values and the token.
@@ -470,6 +473,7 @@ impl Session {
         self.with(|session| {
             session.payload.data = Value::Object(serde_json::Map::new());
             session.payload.flash = Flash::default();
+            session.ended = true;
         })
     }
 
@@ -801,6 +805,7 @@ async fn load(
             stored: store.map(|_| payload.id.clone()),
             payload,
             left: Vec::new(),
+            ended: false,
         },
         None => Started {
             payload: Payload {
@@ -813,6 +818,7 @@ async fn load(
             },
             stored: None,
             left: Vec::new(),
+            ended: false,
         },
     })
 }
@@ -865,6 +871,7 @@ async fn save(
         mut payload,
         stored,
         left,
+        ended,
     } = *started;
 
     // The values flashed a request ago go away, and the new ones last one more.
@@ -936,13 +943,23 @@ async fn save(
     ctx.response
         .cookie(cookie_of(config, name, value, lifetime));
 
-    let mut inner = ctx.session.lock();
+    // Only now: a browser that connects again before it would still find the old session.
+    let told = changes::tell(&payload.id, &left, ended);
 
-    if is_upgrade {
-        inner.kept = Some(Box::new(payload.clone()));
+    {
+        let mut inner = ctx.session.lock();
+
+        if is_upgrade {
+            inner.kept = Some(Box::new(payload.clone()));
+        }
+
+        inner.saved = Some(Box::new(payload.data));
     }
 
-    inner.saved = Some(Box::new(payload.data));
+    // The logout worked, so its answer stays.
+    if let Err(error) = told {
+        crate::dispatch::report(ctx.clone(), error).await;
+    }
 
     Ok(())
 }

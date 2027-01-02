@@ -13,8 +13,9 @@ use athenna_http::{
 use super::join::{Entry, JoinAnswer, JoinHandler};
 use super::member::Member;
 use super::on::{MessageHandler, erase};
+use super::owner::{self, Owner};
 use super::registry::{self, Channel};
-use super::{Kind, grant, session};
+use super::{Kind, grant, identify, session};
 use crate::{WebSocket, WebSocketConfig};
 
 /// The messages that wait for a browser. Past them, the connection closes and the browser
@@ -122,6 +123,7 @@ fn open_endpoint(path: &str) {
         return;
     }
 
+    upgrade::on_session_change(owner::session_changed);
     upgrade::outside_groups(|| {
         // The key is of Pusher, to tell applications apart. Here there is only one.
         WebSocket::route(&format!("{path}/app/:key"), session::talk)
@@ -156,13 +158,16 @@ async fn enter<M, H: JoinHandler<M>>(
         );
     };
     let wire = channel.kind.wire(&name);
+    let user = identify::user(&ctx).await?;
+    // Without the middleware `session` there is none.
+    let owner = Owner::new(user.as_deref(), ctx.session.id().ok().as_deref())?;
     let Some(member) = member else {
-        let auth = grant::sign(&socket_id, &wire, "")?;
+        let auth = grant::sign(&socket_id, &wire, "", &owner)?;
 
         return ctx.response.send(json!({ "auth": auth }));
     };
     let data = member.checked()?.to_json().to_string();
-    let auth = grant::sign(&socket_id, &wire, &data)?;
+    let auth = grant::sign(&socket_id, &wire, &data, &owner)?;
 
     ctx.response
         .send(json!({ "auth": auth, "channel_data": data }))

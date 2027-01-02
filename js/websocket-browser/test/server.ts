@@ -44,6 +44,10 @@ export class Server {
     }
   }
 
+  async disconnect(user: string) {
+    await fetch(`http://127.0.0.1:${this.port}/disconnect/${user}`, { method: 'POST' })
+  }
+
   async send(channel: string, event: string, data: object, id?: string | null) {
     const response = await fetch(`http://127.0.0.1:${this.port}/send/${channel}/${event}`, {
       method: 'POST',

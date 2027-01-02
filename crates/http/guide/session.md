@@ -134,6 +134,8 @@ for one more request, and `keep(["status"])` keeps only some.
 ### Deleting Data
 
 `forget(key)` removes one value and `flush()` removes all of them, but the token of CSRF.
+`flush()` also closes the [channels](../../websocket/guide/channels.md#taking-someone-out) of
+the browser, which connects again by itself.
 
 ### Regenerating the Session ID
 
@@ -152,7 +154,8 @@ async fn login(ctx: Context) -> Result<Response> {
 ```
 
 `regenerate()` also gives a new token of CSRF, and the old id is destroyed at the end of the
-request. When a user logs out, `invalidate()` does the same and removes every value.
+request. When a user logs out, `invalidate()` does the same and removes every value. It closes
+the [channels](../../websocket/guide/channels.md#taking-someone-out) of the browser too.
 `regenerate_token()` changes only the token.
 
 ## Validation Errors and Old Input

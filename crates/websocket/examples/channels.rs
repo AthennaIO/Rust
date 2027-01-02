@@ -7,6 +7,10 @@ use athenna_http::prelude::*;
 use athenna_validator::prelude::*;
 use athenna_websocket::prelude::*;
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The account `blocked` loses the access when `/disconnect/blocked` is called.
+static IS_BLOCKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Serialize, Validate)]
 struct Move {
@@ -20,12 +24,19 @@ async fn auth(ctx: Context) -> Result<()> {
         return Err(UnauthorizedException::new("Send a token."));
     };
 
-    ctx.data.set("user", token.replace("Bearer ", ""));
+    let user = token.replace("Bearer ", "");
+
+    if user == "blocked" && IS_BLOCKED.load(Ordering::Acquire) {
+        return Err(UnauthorizedException::new("The account is blocked."));
+    }
+
+    ctx.data.set("user", user);
 
     Ok(())
 }
 
 fn channels() {
+    WebSocket::identify(async |ctx: Context| Ok(ctx.data.get::<String>("user").ok()));
     WebSocket::public("news");
     WebSocket::channel("orders.:id", async |ctx: Context| {
         Ok(ctx.request.param::<u64>("id")? < 100)
@@ -64,6 +75,13 @@ async fn main() -> Result<()> {
             .send(&event, ctx.request.body())
             .await?;
 
+        ctx.response.send(())
+    });
+    Route::post("/disconnect/:user", async |ctx: Context| {
+        let user: String = ctx.request.param("user")?;
+
+        IS_BLOCKED.fetch_or(user == "blocked", Ordering::AcqRel);
+        WebSocket::disconnect(user).await?;
         ctx.response.send(())
     });
     Route::get("/", async |ctx: Context| {

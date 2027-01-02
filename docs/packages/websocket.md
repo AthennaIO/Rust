@@ -60,6 +60,17 @@ Approved on 2027-01-01.
 - `WebSocket::to()` fails for a channel that nobody declared, as it is a mistake of the code. `send()` and `members()` are async, so the channels of many servers need no change in a project.
 - The library is not Laravel Echo nor pusher-js, but pusher-js is in its tests, to prove the protocol.
 
+### Taking a person out
+
+Approved on 2027-01-01, as the first half of part 4.
+
+- The end of a session, with `flush()` or `invalidate()`, closes the connections of its browser, and `WebSocket::disconnect(user)` all the ones of a person. `http` tells it through a hidden listener, as it does not know this package, and only after the session is saved: a browser that came back before would still find the old one.
+- `regenerate()` closes nothing: the connections follow the new id.
+- `WebSocket::identify()` says who the person is, as a `join` that returns a `bool` does not. Without it, `disconnect()` is an error, as it would find nobody.
+- The connection closes, instead of only leaving the channels, as the signature to enter is valid for one minute in the same connection. One that opened before the disconnect and did not use its signature yet is closed when it tries.
+- The code is 4200. With one of 4000 to 4099, the browser would not come back, and another device that is still logged in would lose its channels.
+- The signature carries who the person and the session are as codes, an HMAC with a key derived from `APP_KEY`, since a script of the page may read it.
+
 ## Security
 
 - No error and no `{:?}` has the query of a URL, a header or the content of a message.
@@ -75,7 +86,7 @@ Approved on 2027-01-01.
 
 ## Left out for now
 
-- The channels of many servers, through Redis, and taking a person out of a channel before the connection ends, as in a logout.
+- The channels of many servers, through Redis. It is the second half of part 4.
 - Sending an event of the package `event`, or through a queue, to a channel. Both have no code yet.
 - A limit of messages in a time for `WebSocket::route()`.
 - Compression, WebSocket over HTTP/2, a proxy of `HTTPS_PROXY` and opening again a lost connection.
