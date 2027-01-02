@@ -211,6 +211,8 @@ cargo add athenna-framework --no-default-features --features validator
 
 - [Coding with AI Agents](../../cli/guide/agents.md): teach your coding agent to write Athenna
   code, with one command.
+- [Directory Structure](structure.md): where each file goes, and how the folders grow with your
+  project.
 - [Configuration](../../config/guide/configuration.md): the settings of each environment.
 - [Service Container](../../ioc/guide/container.md): how your code receives what it uses.
 - [Routing](../../http/guide/routing.md): groups, names and parameters of routes.

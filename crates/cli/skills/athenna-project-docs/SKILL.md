@@ -53,7 +53,7 @@ Why we ask again: the webhook may arrive twice, late or never.
 
 When the provider is down: the order stays pending, and a command asks again each hour.
 
-Code: `src/services/payment_service.rs`, `src/controllers/webhook_controller.rs`.
+Code: `src/services/payment_service.rs`, `src/http/controllers/webhook_controller.rs`.
 ```
 
 ## Rules

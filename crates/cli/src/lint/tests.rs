@@ -274,6 +274,30 @@ fn each_thing_has_its_place() {
 }
 
 #[test]
+fn a_controller_is_found_in_any_folder() {
+    let settings = Settings::default();
+    let query = "fn a() { Database::raw(\"SELECT 1\"); }";
+    let text = format!(
+        "#[service]\nstruct S;\nimpl S {{ {query} }}\n#[controller]\nstruct C;\nimpl C {{ {query} }}"
+    );
+
+    for path in ["src/domains/orders/http/order_controller.rs", "src/lib.rs"] {
+        assert_eq!(
+            lint_in(path, &text, &settings),
+            [(Rule::QueryInController, 6)],
+            "{path}"
+        );
+    }
+
+    let mcp = format!("#[athenna::mcp_controller]\nstruct C;\nimpl C {{ {query} }}");
+
+    assert_eq!(
+        lint_in("src/a.rs", &mcp, &settings),
+        [(Rule::QueryInController, 3)]
+    );
+}
+
+#[test]
 fn a_test_has_to_check_something() {
     let helper = "fn total_is(a: u8) { assert_eq!(a, 1); }\n#[test]\nfn adds() { total_is(1); }";
 

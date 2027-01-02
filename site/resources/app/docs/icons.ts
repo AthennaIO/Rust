@@ -19,6 +19,7 @@ import {
   Filter,
   Fingerprint,
   FlaskConical,
+  FolderTree,
   Gauge,
   Globe,
   HardDrive,
@@ -83,6 +84,7 @@ export const GROUPS: Record<string, LucideIcon> = {
 
 export const PAGES: Record<string, LucideIcon> = {
   installation: Package,
+  'directory-structure': FolderTree,
   configuration: SlidersHorizontal,
   deployment: CloudUpload,
   'coding-with-ai-agents': Sparkles,

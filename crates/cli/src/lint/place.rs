@@ -32,6 +32,7 @@ pub(super) fn check(source: &Source, findings: &mut Findings) {
 
     let mut calls = Calls {
         reads_env: !matches!(inside, ["config", ..] | ["main"] | []),
+        controllers: controllers(&source.syntax),
         is_controller: inside.contains(&"controllers"),
         source,
         findings,
@@ -42,12 +43,45 @@ pub(super) fn check(source: &Source, findings: &mut Findings) {
 
 struct Calls<'a> {
     reads_env: bool,
+    /// The structs with `#[controller]`, or `#[mcp_controller]`.
+    controllers: Vec<&'a syn::Ident>,
     is_controller: bool,
     source: &'a Source,
     findings: &'a mut Findings,
 }
 
-impl<'a> Visit<'a> for Calls<'_> {
+/// A project chooses its folders, so a controller is also known by its attribute.
+fn controllers(syntax: &syn::File) -> Vec<&syn::Ident> {
+    syntax
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Struct(item) if item.attrs.iter().any(is_controller) => Some(&item.ident),
+            _ => None,
+        })
+        .collect()
+}
+
+fn is_controller(attribute: &syn::Attribute) -> bool {
+    attribute
+        .path()
+        .segments
+        .last()
+        .is_some_and(|name| name.ident == "controller" || name.ident == "mcp_controller")
+}
+
+impl<'a> Visit<'a> for Calls<'a> {
+    fn visit_item_impl(&mut self, item: &'a syn::ItemImpl) {
+        let before = self.is_controller;
+
+        if let syn::Type::Path(of) = &*item.self_ty {
+            self.is_controller |= self.controllers.iter().any(|name| of.path.is_ident(*name));
+        }
+
+        visit::visit_item_impl(self, item);
+        self.is_controller = before;
+    }
+
     fn visit_expr_call(&mut self, call: &'a syn::ExprCall) {
         let line = call.span().start().line;
 

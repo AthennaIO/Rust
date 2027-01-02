@@ -54,9 +54,9 @@ is ignored, so the path stays inside the folder:
 
 ```rust
 # use athenna::prelude::*;
-assert_eq!(Path::storage("logs/../app.log"), Path::pwd("src/storage/app.log"));
-assert_eq!(Path::storage("/app.log"), Path::pwd("src/storage/app.log"));
-assert_eq!(Path::logs(""), Path::pwd("src/storage/logs"));
+assert_eq!(Path::storage("logs/../app.log"), Path::pwd("storage/app.log"));
+assert_eq!(Path::storage("/app.log"), Path::pwd("storage/app.log"));
+assert_eq!(Path::logs(""), Path::pwd("storage/logs"));
 ```
 
 > [!WARNING]
@@ -82,9 +82,9 @@ assert_eq!(Path::logs(""), Path::pwd("src/storage/logs"));
 | `Path::resources()` | `resources` | `resources` |
 | `Path::api_resources()` | `src/resources` | `api_resources` |
 | `Path::routes()` | `src/routes` | `routes` |
-| `Path::storage()` | `src/storage` | `storage` |
+| `Path::storage()` | `storage` | `storage` |
 | `Path::tests()` | `tests` | `tests` |
-| `Path::logs()` | `src/storage/logs` | `logs` |
+| `Path::logs()` | `storage/logs` | `logs` |
 | `Path::views()` | `resources/views` | `views` |
 | `Path::static_files()` | `public/static` | `static` |
 | `Path::assets()` | `public/assets` | `assets` |

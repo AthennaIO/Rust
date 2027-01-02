@@ -119,7 +119,7 @@ fn a_panic_in_a_request_is_written_once_with_its_place() {
         .collect();
 
     assert_eq!(panics.len(), 1, "{:#?}", running.seen);
-    assert!(panics[0].contains("src/routes.rs:"), "{}", panics[0]);
+    assert!(panics[0].contains("src/routes/http.rs:"), "{}", panics[0]);
     assert!(
         !running
             .seen

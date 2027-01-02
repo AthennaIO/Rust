@@ -1,6 +1,6 @@
 use athenna::prelude::*;
 
-use crate::controllers::{DocsController, SearchController, SiteController};
+use crate::http::controllers::{DocsController, SearchController, SiteController};
 
 /// The routes of the website.
 #[routes]

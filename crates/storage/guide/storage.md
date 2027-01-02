@@ -55,7 +55,7 @@ the default disk, `fs` when it is not set. Without a configuration, Athenna has 
 
 | Disk | Where the files are |
 | --- | --- |
-| `fs` | The folder `src/storage`, from `Path::storage("")` |
+| `fs` | The folder `storage`, from `Path::storage("")` |
 | `fake` | The memory of the program, for the tests |
 
 Return the section from a `#[config]` function to create your own disks. Each disk starts

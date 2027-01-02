@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 /// use athenna_common::prelude::*;
 ///
 /// assert_eq!(Path::views("users/index.html"), Path::pwd("resources/views/users/index.html"));
-/// assert_eq!(Path::storage("logs/../app.log"), Path::pwd("src/storage/app.log"));
+/// assert_eq!(Path::storage("logs/../app.log"), Path::pwd("storage/app.log"));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Path;
@@ -107,9 +107,9 @@ dirs! {
     resources, set_resources, "resources", "resources", "the resources, such as views";
     api_resources, set_api_resources, "api_resources", "src/resources", "the API resources";
     routes, set_routes, "routes", "src/routes", "the routes";
-    storage, set_storage, "storage", "src/storage", "the files the application saves";
+    storage, set_storage, "storage", "storage", "the files the application saves";
     tests, set_tests, "tests", "tests", "the tests";
-    logs, set_logs, "logs", "src/storage/logs", "the logs";
+    logs, set_logs, "logs", "storage/logs", "the logs";
     views, set_views, "views", "resources/views", "the views";
     static_files, set_static_files, "static", "public/static", "the static files";
     assets, set_assets, "assets", "public/assets", "the assets";
@@ -203,7 +203,7 @@ impl Path {
     ///
     /// ```
     /// # use athenna_common::prelude::*;
-    /// assert_eq!(Path::dirs().storage, "src/storage");
+    /// assert_eq!(Path::dirs().storage, "storage");
     /// ```
     pub fn dirs() -> PathDirs {
         read().clone()

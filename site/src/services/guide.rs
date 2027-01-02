@@ -4,14 +4,18 @@ use std::path::{Path as StdPath, PathBuf};
 use athenna::prelude::*;
 use serde::Serialize;
 
-use crate::markdown;
-use crate::search::Entry;
+use super::markdown;
+use super::search::Entry;
 
 /// The address of the website.
 pub(crate) const SITE: &str = "https://rust.athenna.io";
 
 /// The files of the repository, for a link to something that is not a page.
 pub(crate) const REPOSITORY: &str = "https://github.com/AthennaIO/Rust/blob/develop";
+
+/// What the robots may read.
+pub(crate) const ROBOTS: &str =
+    "User-agent: *\nAllow: /\n\nSitemap: https://rust.athenna.io/sitemap.xml\n";
 
 /// One page of the guide.
 #[derive(Debug, Clone, Serialize)]
@@ -360,7 +364,7 @@ fn read(path: &StdPath) -> Result<String> {
 
 /// What `benchmarks/run.mjs` measured, for `llms.txt`. The home shows the same file.
 fn measured() -> String {
-    let results: Value = include_str!("../../benchmarks/results.json")
+    let results: Value = include_str!("../../../benchmarks/results.json")
         .parse()
         .unwrap_or_default();
     let mut text = format!(

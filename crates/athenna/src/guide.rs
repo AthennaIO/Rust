@@ -22,6 +22,11 @@ page!(
     "../../core/guide/installation.md"
 );
 page!(
+    feature = "core",
+    DirectoryStructure,
+    "../../core/guide/structure.md"
+);
+page!(
     feature = "config",
     Configuration,
     "../../config/guide/configuration.md"

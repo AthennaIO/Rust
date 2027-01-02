@@ -391,7 +391,7 @@
   "crates/vite/src/tags.rs": {
     "nested_too_deep": 1
   },
-  "site/src/markdown.rs": {
+  "site/src/services/markdown.rs": {
     "nested_too_deep": 1
   }
 }

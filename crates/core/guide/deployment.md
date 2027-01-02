@@ -139,7 +139,7 @@ runs. Put them next to the program on your server:
 
 - `public/`, with the files that the server gives as they are.
 - `resources/views/`, with your [views](../../view/guide/views.md).
-- `src/storage/`, which your application writes to, as uploads and the files of the logs.
+- `storage/`, which your application writes to, as uploads and the files of the logs.
 
 Start the program from the folder of your application, the one with `public/` and
 `resources/`. When your process manager starts it from somewhere else, give it

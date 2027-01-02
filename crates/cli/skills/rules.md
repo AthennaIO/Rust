@@ -18,6 +18,7 @@ This project uses [Athenna](https://athenna.io), a framework for Rust.
 
 - One language in the whole project: names, comments, logs, errors and tests. Texts for the customer go in `resources/`.
 - A comment only says a reason that the code cannot show. No history, no date, no name of who asked.
+- Follow the folders that the project has. When one kind of file has grown too much to find things in, suggest the layout by subject, and never move the files without a yes: see `athenna-code-placement`.
 - Long code that does one thing is fine. Move a part out when it has a use of its own, and never to have fewer lines.
 - Never hide an error. Return it with `?`, or write why it does not matter.
 
@@ -35,7 +36,7 @@ Read the skill before the task, in `.agents/skills/<name>/SKILL.md`:
 
 - `athenna-human-in-the-loop`: the request does not say what the business wants, or the action is hard to undo.
 - `athenna-project-docs`: a rule of the business or the way the system works changes.
-- `athenna-code-placement`: where a piece of code goes.
+- `athenna-code-placement`: where a piece of code goes, and when the folders of the project should change.
 - `athenna-validation`: where to check an input or a rule.
 - `athenna-record-access`: a route reads or changes something that belongs to somebody.
 - `athenna-responses`: what a route answers, and with which status.

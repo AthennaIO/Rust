@@ -3,9 +3,9 @@ use std::sync::{Arc, OnceLock};
 
 use athenna::prelude::*;
 
+use super::guide::{Guide, SITE};
+use super::search::{Entry, Index};
 use crate::config::SiteConfig;
-use crate::guide::{Guide, SITE};
-use crate::search::{Entry, Index};
 
 /// The pages of the website, rendered now or by `docs:build`.
 #[service]

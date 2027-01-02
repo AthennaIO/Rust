@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 
-use crate::guide::{Heading, REPOSITORY, SITE};
+use super::guide::{Heading, REPOSITORY, SITE};
 
 /// One line of a page, and the language of the code block that it is in.
 struct Line<'a> {

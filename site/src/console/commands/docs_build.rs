@@ -2,11 +2,7 @@ use std::collections::BTreeSet;
 
 use athenna::prelude::*;
 
-use crate::guide::{Guide, SITE};
-use crate::pages::Pages;
-
-pub(crate) const ROBOTS: &str =
-    "User-agent: *\nAllow: /\n\nSitemap: https://rust.athenna.io/sitemap.xml\n";
+use crate::services::{Guide, Pages, ROBOTS, SITE};
 
 /// Write every page of the website in `build/site`. Run `npm run build` before it.
 #[command("docs:build", load_app)]

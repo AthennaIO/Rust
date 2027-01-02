@@ -13,6 +13,7 @@ Changed on 2026-12-27, with the plan of `artisan`.
 - The `athenna` command creates projects with `athenna new`, and updates itself.
 - The code of the `make:*` commands, `template:customize` and `configure` lives here, above `artisan` and `view`. The development build of an application receives it, so they run inside the application with `cargo artisan make:controller UserController`, and read its folders and templates.
 - They exist only in a development build: the program of production does not carry them.
+- A project has one of two layouts (decided on 2027-01-02): by kind, as in Node.js, which is how a new one starts, or by subject, in `src/domains`, for a big one. A rule that the project wrote wins over both. What serves a whole channel is in `src/http`, `src/mcp` and `src/console` in the two. The agent suggests the change and waits for a yes, and nothing moves files alone. The page is `crates/core/guide/structure.md`, and the skill `athenna-code-placement`. `Path::storage()` is `storage`, at the root, and not `src/storage` as in Node.js: what the application writes is not code.
 - A `make:*` also writes the `mod` line of the new file in its parent module, because Rust ignores a file that no module declares.
 - The templates are inside the crate, and a project replaces them in the section `rc.templates`.
 

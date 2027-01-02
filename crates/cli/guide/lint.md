@@ -55,11 +55,11 @@ It shows each rule once, with what to do and the places:
 ```text
 env_outside_config (1)
   Read the variable in a struct of `src/config`, and use `Config::get` here.
-  src/order_service.rs:25 this reads a variable of the environment
+  src/services/order_service.rs:25 this reads a variable of the environment
 
 ignored_error (1)
   Return it with `?`, or write it in the log. When it does not matter, say why in a comment above.
-  src/order_service.rs:25 `let _ =` hides an error
+  src/services/order_service.rs:25 `let _ =` hides an error
 ```
 
 Each rule shows its first 10 places. Use `--all` to see every one, and `--json` in a program.

@@ -118,7 +118,7 @@ when the task is about it, so they cost almost nothing until then:
 
 | Skill | When the agent reads it |
 | --- | --- |
-| `athenna-code-placement` | It is about to create a file, or a controller is growing. |
+| `athenna-code-placement` | It is about to create a file, or a controller or the whole project is growing. |
 | `athenna-validation` | A route, a webhook or a command receives data. |
 | `athenna-record-access` | The code reads or changes something that belongs to somebody. |
 | `athenna-responses` | A route answers data or an error. |

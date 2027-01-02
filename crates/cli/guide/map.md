@@ -36,15 +36,15 @@ athenna map
 
 ```text
 ROUTES
-  GET /v1/orders/:id > OrderController::show  [auth]  src/order_controller.rs:12
-  POST /v1/orders/:id/refund > OrderController::refund  [auth]  src/order_controller.rs:16
+  GET /v1/orders/:id > OrderController::show  [auth]  src/http/controllers/order_controller.rs:12
+  POST /v1/orders/:id/refund > OrderController::refund  [auth]  src/http/controllers/order_controller.rs:16
 COMMANDS
-  orders:refund_late: RefundLate  src/commands.rs:7
+  orders:refund_late: RefundLate  src/console/commands/refund_late_command.rs:7
 SERVICES
-  OrderService: find, refund  src/order_service.rs:6
-  PaymentService: refund  src/payment_service.rs:4
+  OrderService: find, refund  src/services/order_service.rs:6
+  PaymentService: refund  src/services/payment_service.rs:4
 MIDDLEWARES
-  auth: Authenticate  src/middlewares.rs:4
+  auth: Authenticate  src/http/middlewares/authenticate.rs:4
 DOCS
   docs/business/refunds.md: Refunds
 TABLES
@@ -62,21 +62,21 @@ athenna map POST /v1/orders/:id/refund
 ```
 
 ```text
-POST /v1/orders/:id/refund  src/routes.rs:9
+POST /v1/orders/:id/refund  src/routes/http.rs:9
   runs before: auth
   in total, at any depth:
     reads: sessions
     changes: orders
     calls other services: pay.example.com
     nothing is in doubt: each call that it found was followed
-  > Authenticate::handle  src/middlewares.rs:7
+  > Authenticate::handle  src/http/middlewares/authenticate.rs:7
       reads: sessions
-  > OrderController::refund  src/order_controller.rs:16
-    > OrderService::refund  src/order_service.rs:15
+  > OrderController::refund  src/http/controllers/order_controller.rs:16
+    > OrderService::refund  src/services/order_service.rs:15
         changes: orders
-      > OrderService::find  src/order_service.rs:11
+      > OrderService::find  src/services/order_service.rs:11
           reads: orders
-      > PaymentService::refund  src/payment_service.rs:7
+      > PaymentService::refund  src/services/payment_service.rs:7
           calls: pay.example.com
 ```
 
@@ -97,8 +97,8 @@ The end of the answer has who calls it, and every route and command that ends up
 
 ```text
   used by:
-    RefundLate::handle  src/commands.rs:12
-    OrderController::refund  src/order_controller.rs:16
+    RefundLate::handle  src/console/commands/refund_late_command.rs:12
+    OrderController::refund  src/http/controllers/order_controller.rs:16
   reached from, also through others:
     POST /v1/orders/:id/refund
     command orders:refund_late
@@ -118,8 +118,8 @@ athenna map orders
 ```text
 table orders
   used by:
-    OrderService::refund  src/order_service.rs:15  changes it
-    OrderService::find  src/order_service.rs:11  reads it
+    OrderService::refund  src/services/order_service.rs:15  changes it
+    OrderService::find  src/services/order_service.rs:11  reads it
   reached from, also through others:
     GET /v1/orders/:id
     POST /v1/orders/:id/refund

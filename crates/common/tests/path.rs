@@ -18,8 +18,8 @@ fn the_folders_start_where_the_program_runs() {
         Path::views("users/index.html"),
         pwd().join("resources/views/users/index.html")
     );
-    assert_eq!(Path::storage("app.log"), pwd().join("src/storage/app.log"));
-    assert_eq!(Path::logs(""), pwd().join("src/storage/logs"));
+    assert_eq!(Path::storage("app.log"), pwd().join("storage/app.log"));
+    assert_eq!(Path::logs(""), pwd().join("storage/logs"));
     assert_eq!(Path::api_resources(""), pwd().join("src/resources"));
     assert_eq!(
         Path::static_files("app.css"),
@@ -69,7 +69,7 @@ fn the_change_can_use_other_folders() {
     // The function runs without the lock, so calling `Path` inside it does not hang.
     Path::merge_dirs(|dirs| dirs.logs = Path::storage("other-logs").display().to_string());
 
-    assert_eq!(Path::logs(""), pwd().join("src/storage/other-logs"));
+    assert_eq!(Path::logs(""), pwd().join("storage/other-logs"));
 }
 
 #[test]

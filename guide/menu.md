@@ -5,6 +5,7 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
 
 - ## Getting Started
     - [Installation](../crates/core/guide/installation.md)
+    - [Directory Structure](../crates/core/guide/structure.md)
     - [Configuration](../crates/config/guide/configuration.md)
     - [Deployment](../crates/core/guide/deployment.md)
 - ## AI Agents
