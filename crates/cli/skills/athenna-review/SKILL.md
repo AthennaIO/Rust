@@ -5,23 +5,25 @@ description: Use when somebody asks for a review of a change, a branch, a pull r
 
 # Review a change
 
-Run `athenna check` first, and fix what it shows. Then:
+Run `athenna check` first, and fix what it shows. Then prepare the review, which calls no AI:
 
 ```shell
-athenna ai:review        # what changed in this branch, and the open comments of its pull request
-athenna ai:review --pr 12 # the comments of another pull request
-athenna ai:review --only security,performance # only these subjects
-athenna ai:review --json # the same, to read with a program
+athenna ai:review --prepare                             # what changed, and the open comments of its pull request
+athenna ai:review --prepare --pr 12                     # with the comments of another pull request
+athenna ai:review --prepare --only security,performance # only these subjects
+athenna ai:inspect GET /orders/:id --prepare            # a route as it is today, and not a change
 ```
 
-It takes some minutes and uses the plan of the person, so run it once, at the end, and not after each edit. It only reads.
+It writes one file for each reviewer, and prints their paths and what is already known. Then you run the reviewers yourself, so the person sees each one work:
 
-To read a route as it is today, and not a change:
+1. **For a route only:** start one helper `athenna-reviewer` with the file `route`, and wait for its steps. Put them in the message of each of the next ones. When it says that the route was not found, stop and tell the person.
+2. Start one `athenna-reviewer` for each file, all at the same time. The message of each one is only `Read <path> and do what it says.` Do not add your opinion about the change.
+3. Number all the findings. Start one more `athenna-reviewer` with the file `check` and the findings. **Never skip this step:** it throws away the wrong ones, and you wrote the change, so you do not judge it alone. Without findings, there is nothing to check.
+4. Show only what it says that is real, with its level, and how many were left out.
 
-```shell
-athenna ai:inspect GET /orders/:id               # its steps, and what is wrong in them
-athenna ai:inspect POST /orders --only security  # only this subject
-```
+Say when a reviewer did not answer: this part was not reviewed, and it is not "nothing found". When your tool has no helpers, do each file yourself, one at a time.
+
+It takes some minutes and uses the plan of the person, so do it once, at the end, and not after each edit. The reviewers only read.
 
 An old problem that it finds is not part of your task. Tell the person, and fix it only when they ask.
 
@@ -29,13 +31,12 @@ An old problem that it finds is not part of your task. Tell the person, and fix 
 
 | Part | Do |
 | --- | --- |
-| `IMPORTANT` | Read the code. Fix it, with a test that fails before the fix |
-| `SMALL` | Fix it when it is quick and is part of the task. If not, tell about it |
-| `COMMENTS TO FIX` | Fix it, as an important one |
-| `COMMENTS FOR A PERSON TO DECIDE` | Ask the person, one at a time: see the skill `athenna-human-in-the-loop` |
-| `COMMENTS THAT DO NOT HOLD` | Change nothing, and tell why |
-| `LOOK` | Tell it to the person, always |
-| `DID NOT RUN` | Say that this part was not reviewed. It is not "nothing found" |
+| `important` | Read the code. Fix it, with a test that fails before the fix |
+| `small` | Fix it when it is quick and is part of the task. If not, tell about it |
+| A comment with `fix` | Fix it, as an important one |
+| A comment with `ask` | Ask the person, one at a time: see the skill `athenna-human-in-the-loop` |
+| A comment with `disagree` | Change nothing, and tell why |
+| `LOOK`, in what `--prepare` printed | Tell it to the person, always |
 
 ## Rules
 

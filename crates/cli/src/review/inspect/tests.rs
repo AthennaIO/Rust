@@ -63,7 +63,7 @@ async fn shows_the_steps_and_what_is_wrong_in_them() {
     let route = json!({ "found": true, "reason": "", "steps": steps });
     let reviewer = agent(&folder, &route);
     let name = "GET /orders/:id".to_string();
-    let review = inspect(&reviewer, name, Some("data"), folder.path())
+    let review = inspect(&reviewer, name, Some("data"), folder.path(), None)
         .await
         .unwrap();
     let text = review.text();
@@ -96,7 +96,7 @@ async fn a_route_that_is_not_there_is_an_error() {
         ),
     ] {
         let reviewer = agent(&folder, &route);
-        let found = inspect(&reviewer, "/nothing".to_string(), None, folder.path()).await;
+        let found = inspect(&reviewer, "/nothing".to_string(), None, folder.path(), None).await;
 
         assert!(found.unwrap_err().to_string().contains(message));
     }
@@ -112,6 +112,7 @@ async fn a_route_that_is_not_there_is_an_error() {
         "/orders".to_string(),
         Some("data"),
         folder.path(),
+        None,
     )
     .await
     .unwrap();

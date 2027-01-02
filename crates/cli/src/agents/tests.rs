@@ -5,7 +5,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::files::{Change, Files, claude_ignores_rules, with_block};
-use super::reader::{self, Settings};
+use super::helpers::{self, Settings};
 use super::skills::{RULES, SKILLS, rules};
 use crate::guide;
 
@@ -161,32 +161,39 @@ fn settings(text: &str) -> athenna_common::Result<Settings> {
 }
 
 #[test]
-fn each_tool_has_a_reader_that_only_reads() {
+fn each_tool_has_helpers_that_only_read() {
     let all = settings(r#"{"opencode_model":"google/gemini-2.5-flash"}"#).unwrap();
-    let files = reader::files(&all);
-    let [(_, claude), (_, codex), (_, opencode)] = &files[..] else {
-        panic!("{files:?}");
+    let files = helpers::files(&all);
+    let text = |path: &str| {
+        let (_, text) = files.iter().find(|(name, _)| name == path).unwrap();
+
+        text.as_str()
     };
 
-    assert!(claude.contains("\ntools: Read, Grep, Glob\nmodel: haiku\n---\n"));
-    assert!(codex.contains("\nmodel = \"gpt-6-luna\"\n"));
-    assert!(opencode.contains("\nmodel: google/gemini-2.5-flash\npermission:\n  \"*\": deny\n"));
+    assert_eq!(files.len(), 6);
+    assert!(files.iter().all(|(path, text)| {
+        helpers::is_helper(path) && text.to_lowercase().contains("you only read.")
+    }));
     assert!(
-        files
-            .iter()
-            .all(|(_, text)| text.contains("You only read."))
+        text(".claude/agents/athenna-reader.md")
+            .contains("\ntools: Read, Grep, Glob\nmodel: haiku\n---\n")
     );
-    assert_eq!(
-        files.iter().map(|(path, _)| *path).collect::<Vec<_>>(),
-        reader::PATHS
+    assert!(text(".claude/agents/athenna-reviewer.md").contains("\nmodel: inherit\n"));
+    assert!(text(".codex/agents/athenna-reader.toml").contains("\nmodel = \"gpt-6-luna\"\n"));
+    assert!(!text(".codex/agents/athenna-reviewer.toml").contains("\nmodel"));
+    assert!(
+        text(".opencode/agents/athenna-reader.md")
+            .contains("\nmodel: google/gemini-2.5-flash\npermission:\n  \"*\": deny\n")
     );
+    assert!(!helpers::is_helper(".claude/agents/ours.md"));
+    assert!(!helpers::is_helper(".claude/agents/athenna-a/../../x.md"));
 }
 
 #[test]
 fn opencode_has_no_reader_without_a_model() {
-    let files = reader::files(&Settings::default());
+    let files = helpers::files(&Settings::default());
 
-    assert_eq!(files.len(), 2);
+    assert_eq!(files.len(), 5);
     assert!(rules(&Settings::default()).contains("athenna-reader"));
     assert!(settings(r#"{"opencode_model":"gemini"}"#).is_err());
     assert!(settings(r#"{"opencode_model":"a/b\npermission: {}"}"#).is_err());
@@ -201,7 +208,7 @@ fn a_project_turns_the_reader_off() {
         let mut files = Files::open(folder.path(), false).unwrap();
 
         files.write_rules(&rules(settings)).unwrap();
-        files.write_readers(&reader::files(settings)).unwrap();
+        files.write_helpers(&helpers::files(settings)).unwrap();
         files.write_skills(OLD).unwrap();
         files.close().unwrap()
     };

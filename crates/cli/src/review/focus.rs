@@ -16,7 +16,10 @@ const COMMENTS: &str = include_str!("../../review/comments.md");
 const ROUTE: &str = include_str!("../../review/route.md");
 const WRITE: &str = include_str!("../../review/write.md");
 const INSPECT: &str = include_str!("../../review/inspect.md");
+const STEPS: &str = include_str!("../../review/steps_in_message.md");
 const VERIFY: &str = include_str!("../../review/verify.md");
+/// The most comments that one reviewer checks well.
+pub(super) const COMMENTS_CHECKED: usize = 60;
 /// How much of the `AGENTS.md` of the project a reviewer gets.
 const PROJECT: usize = 20_000;
 
@@ -33,7 +36,7 @@ pub(super) enum Focus {
 }
 
 impl Focus {
-    const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 5] = [
         Self::Access,
         Self::Attack,
         Self::Data,
@@ -127,6 +130,13 @@ pub(super) struct Context<'a> {
 }
 
 impl Context<'_> {
+    /// The comments of the pull request that are checked.
+    pub(super) fn comments(&self) -> &[Comment] {
+        let all = self.pull.map_or(&[][..], |pull| &pull.comments[..]);
+
+        &all[..all.len().min(COMMENTS_CHECKED)]
+    }
+
     fn text(&self) -> String {
         let rules = std::fs::read_to_string(self.root.join("AGENTS.md")).unwrap_or_default();
         let rules: String = rules.chars().take(PROJECT).collect();
@@ -147,6 +157,13 @@ impl Context<'_> {
         }
 
         if let Some(route) = self.route {
+            if route.steps.is_empty() {
+                text.push_str(STEPS);
+                text.push_str(&block("name of the route", &route.name));
+
+                return text;
+            }
+
             text.push_str(&block("steps of the route", &json!(route).to_string()));
             text.push_str(&block("files of the route", &self.change.text));
 
@@ -214,6 +231,11 @@ pub(super) fn verify_prompt(findings: &[Finding], context: &Context) -> String {
         block("findings", &json!(list).to_string()),
         context.text()
     )
+}
+
+/// The same work, for a helper that gets the findings in its message.
+pub(super) fn check_prompt(context: &Context) -> String {
+    format!("{VERIFY}{}", context.text())
 }
 
 pub(super) fn write_prompt(findings: &[Finding], pull: &Pull, context: &Context) -> String {

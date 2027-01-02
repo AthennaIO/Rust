@@ -9,6 +9,7 @@ mod tests;
 
 use std::path::Path;
 
+use athenna_artisan::CommandLogger;
 use athenna_artisan::prelude::*;
 use athenna_common::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ use super::change::Change;
 use super::focus::{self, Context};
 use super::report::Review;
 use super::reviewer::Reviewer;
-use super::{SUBJECTS, asks, finding, keep_only, run, subjects};
+use super::{SUBJECTS, asks, finding, keep_only, prepare, route_asks, run, subjects};
 use crate::lint::Project;
 
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -46,6 +47,10 @@ pub struct InspectCommand {
     /// Write the result as JSON.
     #[opt]
     json: bool,
+
+    /// Write the texts of the reviewers in files, for the helpers of your agent. It calls no AI.
+    #[opt]
+    prepare: bool,
 }
 
 /// A route, and what runs for it.
@@ -82,6 +87,13 @@ impl Command for InspectCommand {
         }
 
         let root = Project::find(&std::env::current_dir()?)?.root;
+
+        if self.prepare {
+            println!("{}", prepared(name, self.only.as_deref(), &root)?);
+
+            return Ok(());
+        }
+
         let reviewer = Reviewer::find(self.with.as_deref(), self.model.clone(), &root).await?;
 
         if !self.json {
@@ -91,10 +103,33 @@ impl Command for InspectCommand {
             ));
         }
 
-        let review = inspect(&reviewer, name, self.only.as_deref(), &root).await?;
+        let logger = (!self.json).then_some(&self.logger);
+        let review = inspect(&reviewer, name, self.only.as_deref(), &root, logger).await?;
 
         review.show(self.json)
     }
+}
+
+/// The texts of the reviewers, before anybody knows the steps of the route.
+fn prepared(name: String, only: Option<&str>, root: &Path) -> Result<String> {
+    let change = Change::whole(root, std::iter::empty());
+    let route = Route {
+        name,
+        steps: Vec::new(),
+    };
+    let context = Context {
+        root,
+        change: &change,
+        pull: None,
+        route: Some(&route),
+    };
+    let mut asks = route_asks(&context);
+
+    if let Some(only) = only {
+        keep_only(&mut asks, only, &SUBJECTS[..4])?;
+    }
+
+    prepare::route(&route.name, &asks, &context)
 }
 
 async fn inspect(
@@ -102,6 +137,7 @@ async fn inspect(
     name: String,
     only: Option<&str>,
     root: &Path,
+    logger: Option<&CommandLogger>,
 ) -> Result<Review> {
     let answer = reviewer
         .ask(&focus::route_prompt(&name), &focus::route_schema())
@@ -154,7 +190,7 @@ async fn inspect(
             .push(format!("Only this was reviewed: {only}"));
     }
 
-    run(reviewer, asks, &context, &[], &mut review).await;
+    run(reviewer, asks, &context, &mut review, logger).await;
     review.add_secrets(&change);
     review.route = Some(route);
     Ok(review)

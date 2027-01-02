@@ -1,6 +1,6 @@
 //! The rules and the skills, which live in the folder `skills` of this crate.
 
-use super::reader::{RULE, Settings};
+use super::helpers::{RULE, Settings};
 
 /// The block of `AGENTS.md`, without the part about the reader.
 pub(super) const RULES: &str = include_str!("../../skills/rules.md");

@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use athenna_common::prelude::*;
 use sha2::{Digest, Sha256};
 
-use super::reader;
+use super::helpers;
 
 const START: &str = "<!-- athenna:start: written by `athenna agents`, which replaces it -->";
 const END: &str = "<!-- athenna:end -->";
@@ -64,7 +64,7 @@ impl Files {
     }
 
     /// Write the helpers of each tool. It comes before the skills, which delete the old files.
-    pub(super) fn write_readers(&mut self, files: &[(&str, String)]) -> Result<()> {
+    pub(super) fn write_helpers(&mut self, files: &[(String, String)]) -> Result<()> {
         for (path, text) in files {
             self.write_file(path, text)?;
         }
@@ -144,8 +144,8 @@ impl Files {
 
         for (path, hash) in old {
             // The record is a file of the project, so it may say anything.
-            let is_ours = path.starts_with(&format!("{SKILLS}/athenna-"))
-                || reader::PATHS.contains(&path.as_str());
+            let is_ours =
+                path.starts_with(&format!("{SKILLS}/athenna-")) || helpers::is_helper(&path);
 
             if !is_ours || !is_inside(&path) {
                 continue;

@@ -1,11 +1,12 @@
 # Code Review
 
-> **TL;DR** `athenna ai:review` reviews your change with the coding agent that you already have,
-> with security first. `athenna ai:review --post` writes what it found in the pull request,
+> **TL;DR** Ask your coding agent for a review, and you see each reviewer work in your own tool.
+> In the terminal, `athenna ai:review` does the same, with security first. `athenna ai:review --post` writes what it found in the pull request,
 > after you choose the comments. `athenna ai:inspect GET /orders/:id` reviews one route that
 > already exists.
 
 - [Introduction](#introduction)
+- [Asking Your Agent](#asking-your-agent)
 - [Reviewing a Change](#reviewing-a-change)
     - [The Reviewers](#the-reviewers)
     - [Choosing the Subjects](#choosing-the-subjects)
@@ -22,9 +23,34 @@ Tests prove what somebody thought of testing. A review looks for the rest: the c
 changes the number in the address and sees the order of another one, the query that gets slow
 with a hundred thousand rows, the message that goes twice.
 
-The review runs on your computer, with Claude Code or Codex, in the account that you already
-have. Athenna charges nothing for it. You need the `athenna` command: see
+The review runs on your computer, in the account that your agent already has. Athenna charges nothing for it. You need the `athenna` command: see
 [Installing the Command](agents.md#installing-the-command).
+
+There are two ways, with the same reviewers and the same texts:
+
+| Way | Use it |
+| --- | --- |
+| [Asking your agent](#asking-your-agent) | While you work, in Claude Code, Codex or OpenCode |
+| [`athenna ai:review`](#reviewing-a-change) | In the terminal, or to write in the pull request |
+
+## Asking Your Agent
+
+After `athenna agents`, ask in your own words:
+
+```text
+Review my change.
+Review only the security of GET /orders/:id.
+```
+
+Your agent starts one helper, `athenna-reviewer`, for each subject, and your tool shows them
+while they read. Then one more tries to prove that each finding is wrong, and you get what is
+left. They use the model of your conversation.
+
+The agent takes the texts from `athenna ai:review --prepare`, which writes them in
+`target/athenna/review` and calls no AI. Any other agent that reads files may use them too.
+
+Here the agent follows instructions, and it may forget a step. The command always does all of
+them.
 
 ## Reviewing a Change
 
@@ -73,8 +99,8 @@ athenna ai:review --with codex
 athenna ai:review --with claude --model sonnet
 ```
 
-For any other agent, `--prompt` shows the texts of the reviewers and runs nothing. For a
-program, `--json` gives the result.
+The command works with Claude Code and Codex. For any other agent, see
+[Asking Your Agent](#asking-your-agent). For a program, `--json` gives the result.
 
 ## Comments of the Pull Request
 
@@ -117,7 +143,7 @@ To only see the steps, without an AI, use the [map](map.md#one-route).
 
 ## Time and Cost
 
-Both commands use your agent, so they spend what you pay for it. In our tests with small
+Both ways use your agent, so they spend what you pay for it. In our tests with small
 changes, one review took between 1 and 2 minutes and cost between US$ 0.40 and 0.60. A large
 change takes longer and costs more, and a smaller change also gets a better review.
 

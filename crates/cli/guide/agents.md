@@ -63,7 +63,7 @@ That is all. The next time your agent opens the project, it already knows the ru
 | `AGENTS.md` | The rules, in a block between two marks. The rest of the file is yours. |
 | `.agents/skills/` | The [skills](#skills), which an agent opens only when it needs one. |
 | `.claude/skills/` | A link to each skill, for Claude Code. |
-| `.claude/agents/`, `.codex/agents/` | The [reader](#the-reader), a cheaper helper of your agent. |
+| `.claude/agents/`, `.codex/agents/` | The [reader](#the-reader), a cheaper helper of your agent, and the [reviewer](review.md#asking-your-agent). |
 | `.agents/athenna.json` | What was written, so an update knows what you changed. |
 
 Add all of them to Git, so the whole team and every agent follow the same rules.

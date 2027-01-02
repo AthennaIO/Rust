@@ -97,18 +97,7 @@ impl Review {
             }
         }
 
-        for (level, title) in [(Level::Important, "IMPORTANT"), (Level::Small, "SMALL")] {
-            for finding in self
-                .findings
-                .iter()
-                .filter(|finding| finding.level == level)
-            {
-                text.push_str(&format!(
-                    "\n{title}  {}:{}\n  {}\n  Effect: {}\n  Fix: {}\n",
-                    finding.file, finding.line, finding.problem, finding.effect, finding.fix
-                ));
-            }
-        }
+        text.push_str(&self.found());
 
         if self.findings.is_empty() && self.files > 0 && self.failed.is_empty() {
             text.push_str("\nThe reviewers found nothing to fix.\n");
@@ -124,6 +113,30 @@ impl Review {
         }
 
         text.push_str(&self.end());
+        text
+    }
+
+    /// What is known before the reviewers read: the keys in the code, and the warnings.
+    pub(super) fn look(&self) -> String {
+        format!("{}{}\n", self.found(), self.end())
+    }
+
+    fn found(&self) -> String {
+        let mut text = String::new();
+
+        for (level, title) in [(Level::Important, "IMPORTANT"), (Level::Small, "SMALL")] {
+            for finding in self
+                .findings
+                .iter()
+                .filter(|finding| finding.level == level)
+            {
+                text.push_str(&format!(
+                    "\n{title}  {}:{}\n  {}\n  Effect: {}\n  Fix: {}\n",
+                    finding.file, finding.line, finding.problem, finding.effect, finding.fix
+                ));
+            }
+        }
+
         text
     }
 

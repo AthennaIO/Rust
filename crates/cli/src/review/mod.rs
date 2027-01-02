@@ -10,6 +10,7 @@ mod finding;
 mod focus;
 mod inspect;
 mod post;
+mod prepare;
 mod pull;
 mod report;
 mod reviewer;
@@ -19,6 +20,7 @@ mod tests;
 
 use std::path::Path;
 
+use athenna_artisan::CommandLogger;
 use athenna_artisan::prelude::*;
 use athenna_common::prelude::*;
 use serde_json::Value;
@@ -32,9 +34,6 @@ pub use inspect::InspectCommand;
 use pull::{Comment, Pull};
 use report::Review;
 use reviewer::{Answer, Reviewer};
-
-/// The most comments that one reviewer checks well.
-const COMMENTS: usize = 60;
 
 /// Review what changed, with the coding agent of this computer. It changes nothing.
 ///
@@ -66,9 +65,9 @@ pub struct ReviewCommand {
     #[opt]
     json: bool,
 
-    /// Show the texts for the reviewers, to use with another agent. It costs nothing.
-    #[opt(name = "prompt")]
-    shows_prompt: bool,
+    /// Write the texts of the reviewers in files, for the helpers of your agent. It calls no AI.
+    #[opt]
+    prepare: bool,
 
     /// Write the findings in the pull request, as comments. It shows them and asks first.
     #[opt]
@@ -111,12 +110,11 @@ impl Command for ReviewCommand {
             pull: pull.as_ref().ok(),
             route: None,
         };
-        let comments = pull.as_ref().map_or(&[][..], |pull| &pull.comments[..]);
+        let all = pull.as_ref().map_or(0, |pull| pull.comments.len());
 
-        review.skip_comments(comments.len().saturating_sub(COMMENTS));
+        review.skip_comments(all.saturating_sub(focus::COMMENTS_CHECKED));
 
-        let comments = &comments[..comments.len().min(COMMENTS)];
-        let mut asks = asks(&context, comments);
+        let mut asks = asks(&context, context.comments());
 
         if let Some(only) = &self.only {
             keep_only(&mut asks, only, &SUBJECTS)?;
@@ -125,10 +123,9 @@ impl Command for ReviewCommand {
                 .push(format!("Only this was reviewed: {only}"));
         }
 
-        if self.shows_prompt {
-            for ask in asks {
-                println!("===== {} =====\n{}", ask.name, ask.prompt);
-            }
+        if self.prepare {
+            review.add_secrets(&change);
+            println!("{}", prepare::change(&asks, &context, &review)?);
 
             return Ok(());
         }
@@ -144,7 +141,9 @@ impl Command for ReviewCommand {
             ));
         }
 
-        run(&reviewer, asks, &context, comments, &mut review).await;
+        let logger = (!self.json).then_some(&self.logger);
+
+        run(&reviewer, asks, &context, &mut review, logger).await;
         review.add_secrets(&change);
         review.show(self.json)?;
 
@@ -186,6 +185,17 @@ struct Ask {
     schema: Value,
 }
 
+impl Ask {
+    fn of(focus: Focus, context: &Context) -> Self {
+        Self {
+            name: focus.name(),
+            group: focus.group(),
+            prompt: focus.prompt(context),
+            schema: focus::findings_schema(),
+        }
+    }
+}
+
 const PULL: &str = "comments";
 /// What `--only` takes. The comments are the last one, because only a pull request has them.
 const SUBJECTS: [&str; 5] = ["security", "data", "performance", "quality", PULL];
@@ -194,12 +204,11 @@ fn asks(context: &Context, comments: &[Comment]) -> Vec<Ask> {
     let mut asks = Vec::new();
 
     if !context.change.files.is_empty() {
-        asks.extend(Focus::of(context.change).into_iter().map(|focus| Ask {
-            name: focus.name(),
-            group: focus.group(),
-            prompt: focus.prompt(context),
-            schema: focus::findings_schema(),
-        }));
+        asks.extend(
+            Focus::of(context.change)
+                .into_iter()
+                .map(|focus| Ask::of(focus, context)),
+        );
     }
 
     if !comments.is_empty() {
@@ -212,6 +221,11 @@ fn asks(context: &Context, comments: &[Comment]) -> Vec<Ask> {
     }
 
     asks
+}
+
+/// Every subject of a route, also while nobody knows its files.
+fn route_asks(context: &Context) -> Vec<Ask> {
+    Focus::ALL.map(|focus| Ask::of(focus, context)).into()
 }
 
 /// The names of `--only`, or an error when one is not in the list.
@@ -247,9 +261,14 @@ async fn run(
     reviewer: &Reviewer,
     asks: Vec<Ask>,
     context: &Context<'_>,
-    comments: &[Comment],
     review: &mut Review,
+    logger: Option<&CommandLogger>,
 ) {
+    let say = |text: String| {
+        if let Some(logger) = logger {
+            logger.info(text);
+        }
+    };
     let mut running = JoinSet::new();
 
     for ask in asks {
@@ -265,7 +284,18 @@ async fn run(
     while let Some(done) = running.join_next().await {
         match done {
             Ok((name, group, answer)) => {
-                review.receive(name, group, answer, context.root, comments);
+                let before = review.findings.len();
+                let did_answer = answer.is_ok();
+
+                review.receive(name, group, answer, context.root, context.comments());
+
+                if did_answer && name != PULL {
+                    let count = review.findings.len() - before;
+
+                    say(format!("{name}: read, with {count} finding(s) to check"));
+                } else if did_answer {
+                    say(format!("{name}: read"));
+                }
             }
             Err(error) => review.failed.push(format!("a reviewer stopped: {error}")),
         }
@@ -276,6 +306,10 @@ async fn run(
     }
 
     finding::sort(&mut review.findings);
+    say(format!(
+        "Trying to prove that each of the {} finding(s) is wrong",
+        review.findings.len()
+    ));
 
     let prompt = focus::verify_prompt(&review.findings, context);
     let answer = reviewer.ask(&prompt, &focus::verify_schema()).await;
