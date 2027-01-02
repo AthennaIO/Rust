@@ -30,7 +30,7 @@ fn text(id: usize, text: &str, more: &Value) -> Value {
 fn texts(comments: &Value) -> Texts {
     serde_json::from_value(json!({
         "opening": "I read the change and left some ideas.",
-        "note": "Written with the help of an AI, with athenna review.",
+        "note": "Written with the help of an AI, with athenna ai:review.",
         "comments": comments,
     }))
     .unwrap()

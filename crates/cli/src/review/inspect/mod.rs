@@ -1,6 +1,6 @@
-//! `athenna inspect`: reads one route as it is today, from the door to the answer.
+//! `athenna ai:inspect`: reads one route as it is today, from the door to the answer.
 //!
-//! A first agent finds the route and its steps. Then the reviewers of `athenna review` read
+//! A first agent finds the route and its steps. Then the reviewers of `athenna ai:review` read
 //! them, each one for its subject. Each step needs a line that exists, so a route that is not
 //! there is an error, and never a route without problems.
 
@@ -25,7 +25,7 @@ const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 /// Read one route from the door to the answer, with the coding agent of this computer.
 ///
 /// It shows the steps of the route and what is wrong in them today. It changes nothing.
-#[command("inspect")]
+#[command("ai:inspect")]
 pub struct InspectCommand {
     /// The route, as `GET /orders/:id`. The method may be left out when only one answers.
     #[argument]
@@ -173,7 +173,7 @@ fn name(words: &[String]) -> Result<String> {
             Ok(format!("{} {path}", method.to_uppercase()))
         }
         _ => Err(wrong(
-            "Say the route with its path, as `athenna inspect GET /orders/:id`.".to_string(),
+            "Say the route with its path, as `athenna ai:inspect GET /orders/:id`.".to_string(),
         )),
     }
 }

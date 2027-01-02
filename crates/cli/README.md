@@ -2,7 +2,7 @@
 
 > The `athenna` command: the lint, the map, the guide and the reviews of a Rust project, for people and coding agents.
 
-Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna map`, `athenna agents`, `athenna review` and `athenna inspect`.
+Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna map`, `athenna agents`, `athenna ai:review` and `athenna ai:inspect`.
 
 ## Install
 
@@ -27,9 +27,9 @@ athenna guide --search "lock"           # the sections that have a word
 athenna map              # the routes, commands, services, tables and docs of the project, in short lines
 athenna map Orders::find # what it uses, and the routes and commands that end up in it
 athenna agents           # the rules and the skills for coding agents; run it after an update
-athenna review           # reviews the change and the comments of its pull request, with your agent
-athenna review --post    # writes the findings in the pull request, after you choose them
-athenna inspect GET /orders/:id  # reads one route from the door to the answer, with your agent
+athenna ai:review        # reviews the change and the comments of its pull request, with your agent
+athenna ai:review --post # writes the findings in the pull request, after you choose them
+athenna ai:inspect GET /orders/:id # reads one route from the door to the answer, with your agent
 ```
 
 The limits are in `Cargo.toml`, and these are the defaults:

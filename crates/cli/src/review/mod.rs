@@ -1,4 +1,4 @@
-//! `athenna review`: a review of the change, in the computer of who made it, with the agent
+//! `athenna ai:review`: a review of the change, in the computer of who made it, with the agent
 //! that the person already has.
 //!
 //! Each reviewer looks at one subject and only reads. Then another one tries to prove that
@@ -39,7 +39,7 @@ const COMMENTS: usize = 60;
 /// Review what changed, with the coding agent of this computer. It changes nothing.
 ///
 /// It reads the open comments of the pull request of the branch too, and never answers them.
-#[command("review")]
+#[command("ai:review")]
 pub struct ReviewCommand {
     /// Compare with this branch or commit, and not with the one that receives the change.
     #[opt]

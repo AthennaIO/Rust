@@ -88,7 +88,7 @@ With the rules in place, a task usually goes like this:
 3. It writes the code and a test that fails without it.
 4. It runs [`athenna check`](lint.md#checking-everything), and only says "ready" when it
    passes.
-5. You run [`athenna review`](review.md), which looks for what the tests do not see.
+5. You run [`athenna ai:review`](review.md), which looks for what the tests do not see.
 
 You do not have to ask for these steps. They are in the rules.
 
@@ -175,6 +175,8 @@ You do not fill any form, and `athenna map` lists these pages.
 
 ## All the Commands
 
+The commands with `ai:` call the coding agent of your computer, so they use its tokens. The other ones only read your code:
+
 | Command | What it does | Uses your AI agent |
 | --- | --- | --- |
 | `athenna agents` | Writes the rules and the skills. | No |
@@ -182,5 +184,5 @@ You do not fill any form, and `athenna map` lists these pages.
 | [`athenna map`](map.md) | Shows where each thing is, and what depends on it. | No |
 | [`athenna lint`](lint.md) | Finds what makes the code hard to read. | No |
 | [`athenna check`](lint.md#checking-everything) | Runs everything that has to pass. | No |
-| [`athenna review`](review.md) | Reviews a change. | Yes |
-| [`athenna inspect`](review.md#inspecting-a-route) | Reviews one route that already exists. | Yes |
+| [`athenna ai:review`](review.md) | Reviews a change. | Yes |
+| [`athenna ai:inspect`](review.md#inspecting-a-route) | Reviews one route that already exists. | Yes |

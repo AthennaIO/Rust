@@ -1,8 +1,8 @@
 # Code Review
 
-> **TL;DR** `athenna review` reviews your change with the coding agent that you already have,
-> with security first. `athenna review --post` writes what it found in the pull request,
-> after you choose the comments. `athenna inspect GET /orders/:id` reviews one route that
+> **TL;DR** `athenna ai:review` reviews your change with the coding agent that you already have,
+> with security first. `athenna ai:review --post` writes what it found in the pull request,
+> after you choose the comments. `athenna ai:inspect GET /orders/:id` reviews one route that
 > already exists.
 
 - [Introduction](#introduction)
@@ -31,14 +31,14 @@ have. Athenna charges nothing for it. You need the `athenna` command: see
 In your branch, run:
 
 ```shell
-athenna review
+athenna ai:review
 ```
 
 It compares your branch with the one that receives the change, and includes what has no
 commit yet. To compare with another one, use `--base`:
 
 ```shell
-athenna review --base main
+athenna ai:review --base main
 ```
 
 ### The Reviewers
@@ -59,7 +59,7 @@ a review is still an opinion: you decide.
 To spend less, ask only for what matters in this change:
 
 ```shell
-athenna review --only security,data
+athenna ai:review --only security,data
 ```
 
 The subjects are `security`, `data`, `performance`, `quality` and `comments`.
@@ -69,8 +69,8 @@ The subjects are `security`, `data`, `performance`, `quality` and `comments`.
 The first agent installed is used. You may choose the agent and the model:
 
 ```shell
-athenna review --with codex
-athenna review --with claude --model sonnet
+athenna ai:review --with codex
+athenna ai:review --with claude --model sonnet
 ```
 
 For any other agent, `--prompt` shows the texts of the reviewers and runs nothing. For a
@@ -91,7 +91,7 @@ use `--pr 42`.
 To share the findings with your team, add `--post`:
 
 ```shell
-athenna review --post
+athenna ai:review --post
 ```
 
 The comments sound like a colleague talking, in the language of the pull request. Before
@@ -104,10 +104,10 @@ never approves and never blocks the pull request. What somebody already said is 
 ## Inspecting a Route
 
 A review sees only what changed, so an old problem stays hidden. To look at a route as it is
-today, use `athenna inspect`:
+today, use `athenna ai:inspect`:
 
 ```shell
-athenna inspect GET /orders/:id
+athenna ai:inspect GET /orders/:id
 ```
 
 It follows the route from the door to the answer, shows each step, and the same reviewers read

@@ -4,8 +4,8 @@
 //! what makes the code hard to read for a person, and `athenna check` runs everything that
 //! has to pass before the code is ready. `athenna agents` writes the rules and the skills for
 //! coding agents, `athenna guide` shows the guide of the version in use, and `athenna map`
-//! shows where each thing is and what depends on it. `athenna review` reviews a change with
-//! the agent of the person, and `athenna inspect` one route. See `docs/packages/cli.md` for
+//! shows where each thing is and what depends on it. `athenna ai:review` reviews a change with
+//! the agent of the person, and `athenna ai:inspect` one route. See `docs/packages/cli.md` for
 //! what comes next.
 
 mod agents;

@@ -60,10 +60,11 @@ Approved on 2027-01-01, and new: Node.js did not have it.
   - 3 questions about what depends on what, 4 times each: 107 thousand tokens on average without the map, 30 thousand with the text and 27 thousand with the JSON.
   - A change in the code and its docs, 17 times each, with the map only in the rules: 23% cheaper and 18% faster, with about the same tokens.
 
-### `athenna review`
+### `athenna ai:review`
 
 Approved on 2027-01-01, and new: Node.js did not have it.
 
+- `ai:` marks the commands that call the coding agent of the person, so they use its tokens (decided on 2027-01-01). The other ones only read the code.
 - It runs in the computer of who made the change, with the agent that the person already has: Claude Code or Codex. `--prompt` shows the texts for any other one.
 - It compares with the branch that receives the change, and takes what has no commit yet too. Files that usually have secrets, as `.env`, and generated ones stay out.
 - There are five reviewers: two of security (who can see and do it, and what an attacker sends), data, performance and quality. Each one gets the skills of its subject, so the review asks for what the skills teach. `--only security` runs only some, which is faster and costs less.
@@ -78,7 +79,7 @@ Approved on 2027-01-01, and new: Node.js did not have it.
 - It is not in `athenna check`, because it costs and its answer changes.
 - It reads only GitHub today. GitLab needs `glab`, and nobody asked for it yet.
 
-#### `athenna review --post`
+#### `athenna ai:review --post`
 
 Approved on 2027-01-01. It writes the findings in the pull request, so the rest of the team sees them too.
 
@@ -90,13 +91,13 @@ Approved on 2027-01-01. It writes the findings in the pull request, so the rest 
 - A key or a password never goes, because it would show where it is. In a public repository, a problem of security comes not chosen, with a warning.
 - The code has to be the same as the one of the pull request: everything with a commit and pushed.
 
-### `athenna inspect`
+### `athenna ai:inspect`
 
 Approved on 2027-01-01, and new: Node.js did not have it.
 
-- `athenna inspect GET /orders/:id` reads one route as it is today, from the door to the answer. `athenna review` sees only what changed, so an old problem needs this one.
+- `athenna ai:inspect GET /orders/:id` reads one route as it is today, from the door to the answer. `athenna ai:review` sees only what changed, so an old problem needs this one.
 - A first agent finds the route and its steps: groups, middlewares, controller, services, queries and what runs later. Each step is shown, and needs the exact text of a line that exists.
-- Then the five reviewers of `athenna review` read these files, and the last one tries to prove that each finding is wrong. `--only`, `--with`, `--model` and `--json` are the same.
+- Then the five reviewers of `athenna ai:review` read these files, and the last one tries to prove that each finding is wrong. `--only`, `--with`, `--model` and `--json` are the same.
 - A route that is not found is an error with the ones that look like it, and never a route without problems.
 - It reads the code and does not run the project, so it works when the project does not compile. The steps are what an agent understood, and `route:list` has the exact list of the routes.
 

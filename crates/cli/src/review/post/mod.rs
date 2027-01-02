@@ -1,4 +1,4 @@
-//! `athenna review --post`: writes the findings in the pull request, as a colleague says them.
+//! `athenna ai:review --post`: writes the findings in the pull request, as a colleague says them.
 //!
 //! An agent writes the texts, and the person reads and chooses them before anything leaves
 //! the computer. It goes as one review, which never approves and never blocks.
@@ -82,7 +82,7 @@ pub(super) fn check(root: &Path, pull: &Result<Pull, String>) -> Result<()> {
 
     if !std::io::stdin().is_terminal() {
         return Err(wrong(
-            "A person has to read the comments before they are written. Run `athenna review \
+            "A person has to read the comments before they are written. Run `athenna ai:review \
              --post` in a terminal.",
         ));
     }
@@ -290,10 +290,10 @@ pub(super) fn body(
         ));
     }
 
-    let note = if texts.note.contains("athenna review") {
+    let note = if texts.note.contains("athenna ai:review") {
         texts.note.trim()
     } else {
-        "Written with the help of an AI, by `athenna review`."
+        "Written with the help of an AI, by `athenna ai:review`."
     };
 
     text.push_str(&format!("\n\n<sub>{note}</sub>"));
