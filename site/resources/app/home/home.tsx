@@ -114,7 +114,9 @@ const QUESTIONS: [string, ReactNode][] = [
     <>
       Any that can read a web page or a file, such as Claude Code, Cursor, Codex and GitHub Copilot.
       Give yours the address of <a href="/llms.txt">llms.txt</a>, or use the copy button on any page
-      of the docs.
+      of the docs. For Claude Code, Codex and OpenCode, <code>athenna agents</code> also writes the
+      rules, the skills and the helpers: see{' '}
+      <a href="/docs/coding-with-ai-agents">Coding with AI Agents</a>.
     </>
   ],
   [

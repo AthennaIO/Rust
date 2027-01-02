@@ -1,4 +1,13 @@
-import { BookOpenText, CircleCheck, Lightbulb, Signpost } from 'lucide-react'
+import {
+  BookOpenText,
+  CircleCheck,
+  Lightbulb,
+  Map,
+  MessageCircleQuestion,
+  Signpost,
+  Sparkles,
+  UsersRound
+} from 'lucide-react'
 import { Glyph } from '../shared/glyph'
 import { Owl } from '../shared/owl'
 
@@ -50,6 +59,110 @@ function Session() {
   )
 }
 
+/** What the person sees while the reviewers read. */
+function Review() {
+  return (
+    <div className="chat">
+      <header>
+        <b>Coding agent</b>
+        <span>Example review</span>
+      </header>
+      <ol>
+        <li className="ask">Review my change.</li>
+        <li className="did">
+          <span>Started five reviewers, each one with its subject</span>
+        </li>
+        <li>
+          <ul className="crew">
+            <li>
+              <b>Access</b> who can see and do each thing
+            </li>
+            <li>
+              <b>Attack</b> what somebody could send
+            </li>
+            <li>
+              <b>Data</b> two requests at the same time
+            </li>
+            <li>
+              <b>Performance</b> what grows with your users
+            </li>
+            <li>
+              <b>Quality</b> tests and what was asked for
+            </li>
+          </ul>
+        </li>
+        <li className="did">
+          <span>Started one more, which tries to prove each finding wrong</span>
+        </li>
+        <li>
+          <pre className="no">
+            <b>important</b>
+            {
+              ' src/services/orders.rs:21\nAnyone with a login can read the order of another person.'
+            }
+          </pre>
+        </li>
+        <li className="did">
+          <span>
+            Filtered the order by its owner, with a test that failed before.{' '}
+            <code>athenna check</code> passed.
+          </span>
+        </li>
+      </ol>
+    </div>
+  )
+}
+
+/** What `athenna agents` puts in the project. */
+function Team() {
+  return (
+    <div className="in team">
+      <h3>A whole way of working, in one command</h3>
+      <p className="lead">
+        <code>athenna agents</code> prepares your project for Claude Code, Codex and OpenCode. It is
+        free, and it uses the account that you already have.
+      </p>
+      <div className="duo flip">
+        <Review />
+        <ul className="gives">
+          <li>
+            <Glyph of={Sparkles} />
+            <b>Rules and skills that come with it</b>
+            <p>
+              Where each thing goes, who may see a record, what to test, and how to grow. The agent
+              opens each one <a href="/docs/coding-with-ai-agents">when it needs it</a>.
+            </p>
+          </li>
+          <li>
+            <Glyph of={UsersRound} />
+            <b>A review before yours</b>
+            <p>
+              Security comes first, and you see each reviewer work.{' '}
+              <a href="/docs/code-review">Nothing reaches the pull request</a> before you choose it.
+            </p>
+          </li>
+          <li>
+            <Glyph of={Map} />
+            <b>Less to read, less to pay</b>
+            <p>
+              A <a href="/docs/project-map">map of the project</a> without an AI, and a helper in a
+              small model that reads the code for the large one.
+            </p>
+          </li>
+          <li>
+            <Glyph of={MessageCircleQuestion} />
+            <b>It asks when the choice is yours</b>
+            <p>
+              A rule of the business is a question to you, and not a guess. The{' '}
+              <a href="/docs/code-quality">lint</a> stops the rest of the slop.
+            </p>
+          </li>
+        </ul>
+      </div>
+    </div>
+  )
+}
+
 /** The lines of code that pass by, and the owl that reads them. `home.js` moves them. */
 function Watch() {
   return (
@@ -88,8 +201,8 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
           have to guess
         </h2>
         <p className="lead">
-          Agents write good code when the framework is predictable and the answer is easy to find.
-          Athenna is built around both.
+          Athenna is made to be developed with coding agents. The answer is easy to find, the
+          compiler corrects the mistakes, and a review looks for what is left.
         </p>
         <div className="duo">
           <ul className="gives">
@@ -128,6 +241,7 @@ export function Agents({ pages, examples }: { pages: number; examples: number })
           <Session />
         </div>
       </div>
+      <Team />
       <Watch />
     </section>
   )

@@ -198,7 +198,7 @@ picks.forEach((p, i) => {
 // What is below the fold rises when it arrives
 if (!still) {
   const all = $$(
-      '.sec h2,.sec .lead,.back .spon,.kinds li,.kit,.soon,.tabs,.shows,.gives li,.chat,.watch .t,.faq details,.end h2,.end p,.end .acts'
+      '.sec h2,.team h3,.sec .lead,.back .spon,.kinds li,.kit,.soon,.tabs,.shows,.gives li,.chat,.watch .t,.faq details,.end h2,.end p,.end .acts'
     ).filter(e => e.getBoundingClientRect().top > innerHeight),
     near = new Map()
   all.forEach(e => e.classList.add('wait'))
@@ -233,10 +233,10 @@ tabs.forEach((t, i) => {
     }
   }
 })
-// The session of the agent, one step at a time
-const steps = $$('.chat li')
-if (still) steps.forEach(s => s.classList.add('on'))
-else {
+// Each session of the agent, one step at a time
+$$('.chat').forEach(chat => {
+  const steps = [...chat.querySelectorAll('ol > li')]
+  if (still) return steps.forEach(s => s.classList.add('on'))
   const io = new IntersectionObserver(
     ([e]) => {
       if (!e.isIntersecting) return
@@ -249,8 +249,8 @@ else {
     },
     { threshold: 0.35 }
   )
-  io.observe($('.chat'))
-}
+  io.observe(chat)
+})
 // The lanes: a wrong piece stops, shows its error, gets fixed and goes on
 const OK = [
   'Route::get("/orders", OrderController::index)',
