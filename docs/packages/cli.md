@@ -73,7 +73,7 @@ Approved on 2027-01-01, and new: Node.js did not have it.
 - `ai:` marks the commands that call the coding agent of the person, so they use its tokens (decided on 2027-01-01). The other ones only read the code.
 - It runs in the computer of who made the change, with the agent that the person already has: Claude Code or Codex.
 - `--prepare` writes the same texts in `target/athenna/review` and calls no AI. The skill `athenna-review` gives each file to a helper `athenna-reviewer`, so the person sees them work, and it works in OpenCode and inside the sandbox of Codex, which blocks the internet for commands (approved on 2027-01-01). It took the place of `--prompt`, which printed everything in one text.
-  - In a change with planted mistakes, the command and the helpers of Claude Code found the same 7 problems, twice each, for about the same time and US$ 0.51 and 0.37. Codex and OpenCode, with a free model, found 6 of them, without the missing tests.
+  - In a change with planted mistakes, the command and the helpers of Claude Code found the same 7 problems, twice each, for about the same time and US$ 0.51 and 0.37. Codex, and OpenCode with a free model, found 6 of them in one run each, without the missing tests.
   - The command stays: it always runs the last check, and `--post` and a CI need it.
 - It compares with the branch that receives the change, and takes what has no commit yet too. Files that usually have secrets, as `.env`, and generated ones stay out.
 - There are five reviewers: two of security (who can see and do it, and what an attacker sends), data, performance and quality. Each one gets the skills of its subject, so the review asks for what the skills teach. `--only security` runs only some, which is faster and costs less.

@@ -49,8 +49,11 @@ left. They use the model of your conversation.
 The agent takes the texts from `athenna ai:review --prepare`, which writes them in
 `target/athenna/review` and calls no AI. Any other agent that reads files may use them too.
 
-Here the agent follows instructions, and it may forget a step. The command always does all of
-them.
+Two things are different from the command:
+
+- The agent follows instructions, and it may forget a step. The command always does all of them.
+- Codex blocks the internet for the commands that it runs, so the comments of the pull request
+  are not read there, and the review tells you. For them, run the command in your terminal.
 
 ## Reviewing a Change
 
@@ -151,8 +154,8 @@ This is why `athenna check` does not run it: run it when the work is ready.
 
 ## Privacy and Safety
 
-- **It only reads.** The reviewers cannot change your files. Only `--post` writes something,
-  and only in the pull request, after you confirm.
+- **It only reads.** The reviewers do not change your files. `--prepare` writes its texts in
+  `target/`, which Git ignores, and `--post` writes in the pull request, after you confirm.
 - **Your code goes to your agent**, as in any other task that you give to it, and to nobody
   else.
 - **Keys are found without an AI.** A key or a password in the change is hidden before the

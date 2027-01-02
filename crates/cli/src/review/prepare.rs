@@ -96,6 +96,7 @@ fn save(root: &Path, name: &str, text: &str) -> Result<String> {
 mod tests {
     use super::super::change::Change;
     use super::super::inspect::Route;
+    use super::super::pull::Comment;
     use super::super::tests::{project, write as write_file};
     use super::super::{asks, route_asks};
     use super::*;
@@ -125,6 +126,38 @@ mod tests {
         assert!(read("check.md").contains("fn three()"));
         assert!(!root.join(FOLDER).join("old.md").exists());
         assert_eq!(Change::read(root, None).unwrap().files, ["src/orders.rs"]);
+    }
+
+    #[test]
+    fn the_comments_have_their_own_reviewer_and_answer() {
+        let folder = project();
+        let root = folder.path();
+
+        write_file(root, "src/orders.rs", "fn one() {}\n");
+
+        let change = Change::read(root, None).unwrap();
+        let context = Context {
+            root,
+            change: &change,
+            pull: None,
+            route: None,
+        };
+        let comment = Comment {
+            author: "ana".to_string(),
+            is_bot: false,
+            file: "src/orders.rs".to_string(),
+            line: 1,
+            is_outdated: false,
+            text: "Why did it go away?".to_string(),
+            url: "https://example.com/1".to_string(),
+        };
+        let review = Review::new(&change, &Err("there is none".to_string()));
+        let text = super::change(&asks(&context, &[comment]), &context, &review).unwrap();
+        let file = fs::read_to_string(root.join(FOLDER).join("comments.md")).unwrap();
+
+        assert!(text.contains("  comments  target/athenna/review/comments.md\n"));
+        assert!(file.contains("Why did it go away?") && file.contains("id | verdict |"));
+        assert!(!file.contains("No findings."));
     }
 
     #[test]
