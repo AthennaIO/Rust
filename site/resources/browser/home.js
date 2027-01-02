@@ -169,11 +169,32 @@ if (!still) {
       }),
     { threshold: 0.5 }
   )
-  $$('.stat').forEach(s => {
+  $$('.stat,.board').forEach(s => {
     s.classList.add('hold')
     io.observe(s)
   })
 }
+// Each result of the server opens its chart
+const picks = $$('.picks button'),
+  charts = $$('.charts>div'),
+  open = n => {
+    picks.forEach((p, i) => {
+      p.setAttribute('aria-selected', i === n)
+      p.tabIndex = i === n ? 0 : -1
+    })
+    charts.forEach((c, i) => c.classList.toggle('on', i === n))
+  }
+picks.forEach((p, i) => {
+  p.onclick = () => open(i)
+  p.onkeydown = e => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (!d) return
+    e.preventDefault()
+    const n = (i + d + picks.length) % picks.length
+    open(n)
+    picks[n].focus()
+  }
+})
 // What is below the fold rises when it arrives
 if (!still) {
   const all = $$(

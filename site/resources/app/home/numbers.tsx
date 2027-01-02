@@ -1,47 +1,12 @@
 // What was measured, by `benchmarks/run.mjs`. Nothing here is written by hand: the file of the
 // results is the one that the script writes, so a number changes only with a new measure.
-import {
-  BrainCircuit,
-  Fingerprint,
-  Gauge,
-  Hourglass,
-  LifeBuoy,
-  ListChecks,
-  MemoryStick,
-  Rocket,
-  Ruler,
-  ScanText,
-  ShieldCheck,
-  Timer
-} from 'lucide-react'
+import { BrainCircuit, ScanText, Timer } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import results from '../../../../benchmarks/results.json'
 import { Glyph } from '../shared/glyph'
-import { REPOSITORY } from '../shared/links'
+import { Server } from './server'
 
-const { apps, agent } = results
-
-type App = (typeof apps)[number]
-
-// Axum is a library of routes and not a complete framework, so it is only in the table.
-const frameworks = apps.filter(app => !app.library)
-const [athenna, ...others] = frameworks
-const count = new Intl.NumberFormat('en-US')
-const names = new Intl.ListFormat('en-US')
-const size = (part: number) => ({ '--part': part }) as CSSProperties
-
-/** Athenna against the best of the others. The same application changes by a few percent from one
- * measure to another, so less than 5% is a tie. */
-function against(route: 'read' | 'write') {
-  const rate = athenna[route].rate
-  const [best] = others.toSorted((a, b) => b[route].rate - a[route].rate)
-  const percent = Math.round((rate / best[route].rate - 1) * 100)
-
-  if (Math.abs(percent) < 5) return `Athenna ties with ${best.name}`
-  if (percent > 0) return `Athenna answers ${percent}% more than ${best.name}, the second one`
-
-  return `ahead of Athenna, ${names.format(others.filter(app => app[route].rate > rate).map(app => app.name))}`
-}
+const { agent } = results
 
 function Card({
   icon,
@@ -50,7 +15,7 @@ function Card({
   className = '',
   children
 }: {
-  icon: typeof Gauge
+  icon: typeof Timer
   title: string
   text: ReactNode
   className?: string
@@ -68,130 +33,6 @@ function Card({
   )
 }
 
-/** One bar for each framework, the best first. The one of Athenna has the color. */
-function Bars({
-  value,
-  unit = '',
-  more = false
-}: {
-  value: (app: App) => number
-  unit?: string
-  /** A bigger value is better. */
-  more?: boolean
-}) {
-  const sorted = frameworks.toSorted((a, b) => (value(a) - value(b)) * (more ? -1 : 1))
-  const top = Math.max(...frameworks.map(value))
-
-  return (
-    <ul className="bars">
-      {sorted.map(app => (
-        <li key={app.name} className={app === athenna ? 'own' : undefined}>
-          <span>{app.name}</span>
-          <i>
-            <b style={size(value(app) / top)} />
-          </i>
-          <em>
-            {count.format(value(app))}
-            {unit}
-          </em>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** What Athenna does in each request of the measure, as `benchmarks/athenna` leaves it. */
-const ON = [
-  [ShieldCheck, 'Security headers', 'The ones that protect a JSON, in every answer.'],
-  [Fingerprint, 'Request id', 'In every answer, and in a span that gives it to every log.'],
-  [
-    ListChecks,
-    'Validation',
-    'The path of every request and the body of each write, with the error of each field.'
-  ],
-  [Hourglass, 'Time limits', '30 seconds for the method, and no slow client holds a connection.'],
-  [Ruler, 'Size limits', 'For the body, the headers and each part of the path.'],
-  [LifeBuoy, 'Safe failures', 'A panic becomes an answer 500, and the server goes on.']
-] as const
-
-/** The state that Athenna was measured in, before its numbers. */
-function State() {
-  return (
-    <div className="state">
-      <h4>Measured as it runs in production</h4>
-      <p>
-        This is how a new project runs, with routes that validate what they receive. We turned
-        nothing in this list off to win.
-      </p>
-      <ul>
-        {ON.map(([icon, title, text]) => (
-          <li key={title}>
-            <Glyph of={icon} />
-            <span>
-              <b>{title}</b>
-              {text}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p>
-        <b>What was off.</b> In every application: the log of each request, the sessions, the login
-        and the database. In Athenna, the limit of requests too, because it would refuse the load.
-      </p>
-    </div>
-  )
-}
-
-function Table() {
-  return (
-    <details className="proof">
-      <summary>See every number and how it was measured</summary>
-      <p>
-        Measured on {results.date}, on {results.machine}. Each application is the same two routes,
-        one that reads and one that validates a body of JSON, in the mode of production, in a
-        container with one core. {results.connections} connections for {results.seconds} seconds,
-        after {results.warm} seconds to warm up, {results.rounds} times each, and the table has the
-        median. The log of each request, the sessions and the database are off in all of them. The
-        ones in Rust and in Go are built with a profile of a short run, as{' '}
-        <a href="/docs/deployment#building-with-a-profile">our guide teaches</a>: .NET and Java do
-        the same by themselves while they run. Axum is a library of routes, and it shows what the rest of Athenna costs. What your agent waits
-        for is the build of development, and not the one of production.{' '}
-        <a href={`${REPOSITORY}/tree/develop/benchmarks`}>Run it on your computer</a>.
-      </p>
-      <div className="table" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <th>Application</th>
-              <th>Runs on</th>
-              <th>Starts in</th>
-              <th>Memory at rest</th>
-              <th>Memory under load</th>
-              <th>Reads a second</th>
-              <th>Writes a second</th>
-            </tr>
-          </thead>
-          <tbody>
-            {apps.map(app => (
-              <tr key={app.name}>
-                <th>
-                  {app.name} {app.version}
-                </th>
-                <td>{app.runs ? `${app.language}, ${app.runs}` : app.language}</td>
-                <td>{count.format(app.ready)} ms</td>
-                <td>{app.idle} MB</td>
-                <td>{app.busy} MB</td>
-                <td>{count.format(app.read.rate)}</td>
-                <td>{count.format(app.write.rate)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  )
-}
-
 export type NumbersProps = {
   pages: number
   examples: number
@@ -201,8 +42,6 @@ export type NumbersProps = {
 }
 
 export function Numbers({ pages, examples, index, page }: NumbersProps) {
-  const [second] = others.toSorted((a, b) => a.busy - b.busy)
-
   return (
     <section className="sec" id="numbers">
       <div className="in">
@@ -239,7 +78,7 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
           <Card
             icon={Timer}
             title="To know that the code is wrong"
-            text="From a change in a route to the answer of the compiler, with the line and how to fix it."
+            text="From a change in a route to the answer of the compiler, with the line and how to fix it. It is the build of development."
           >
             <strong>
               {agent.check} <small>s</small>
@@ -257,32 +96,7 @@ export function Numbers({ pages, examples, index, page }: NumbersProps) {
             <Loop seconds={agent.test} steps={['Change', 'cargo test', 'Pass']} />
           </Card>
         </div>
-        <h3 className="who">What your server spends</h3>
-        <State />
-        <div className="stats">
-          <Card
-            icon={MemoryStick}
-            title="Memory under load"
-            text={`${second.name}, the second one, takes ${(second.busy / athenna.busy).toFixed(1)} times as much. A small machine is enough.`}
-          >
-            <Bars value={app => app.busy} unit=" MB" />
-          </Card>
-          <Card
-            icon={Rocket}
-            title="Time to start"
-            text="From the command to the first answer. It is what a new server, a deploy or a cold start waits for."
-          >
-            <Bars value={app => app.ready} unit=" ms" />
-          </Card>
-          <Card
-            icon={Gauge}
-            title="Requests a second, on one core"
-            text={`A route that validates a body of JSON: ${against('write')}. On the route that only reads, ${against('read')}.`}
-          >
-            <Bars value={app => app.write.rate} more />
-          </Card>
-        </div>
-        <Table />
+        <Server />
       </div>
     </section>
   )
