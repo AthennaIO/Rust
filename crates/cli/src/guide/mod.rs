@@ -16,6 +16,15 @@ use serde_json::Value;
 
 pub(crate) use page::Page;
 
+/// The pages of this command, which is not a package of the project. They are in the program,
+/// so they are always of its version.
+const OWN: [(&str, &str); 4] = [
+    ("agents", include_str!("../../guide/agents.md")),
+    ("lint", include_str!("../../guide/lint.md")),
+    ("map", include_str!("../../guide/map.md")),
+    ("review", include_str!("../../guide/review.md")),
+];
+
 /// How many sections a search shows.
 const FOUND: usize = 15;
 
@@ -84,6 +93,7 @@ fn pages(folder: &Path) -> Result<Vec<Page>> {
         ));
     }
 
+    pages.extend(OWN.map(|(file, text)| Page::new("cli", file, text)));
     pages.sort_by(|one, other| one.name.cmp(&other.name));
     pages.dedup_by(|one, other| one.name == other.name);
     Ok(pages)

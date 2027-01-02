@@ -36,7 +36,7 @@ Approved on 2027-01-01, and new: Node.js had neither.
 
 Approved on 2027-01-01, and new: Node.js had neither.
 
-- `guide` reads the folder `guide` of each package of Athenna that `cargo metadata` finds in the project, so it shows the version in use and needs no internet. The pages are not inside the program, whose version may be another one.
+- `guide` reads the folder `guide` of each package of Athenna that `cargo metadata` finds in the project, so it shows the version in use and needs no internet. The pages are not inside the program, whose version may be another one. Only the four pages about this command are, because the project does not depend on it.
 - It shows a page in parts: first the summary and the sections, then only the section asked. It leaves out the lines that only the compiler needs, and turns the links between pages into names that it takes.
 - `agents` writes a block between two marks in `AGENTS.md`, the skills in `.agents/skills`, which most of the tools read, and a link to each one in `.claude/skills`. It creates no `CLAUDE.md`, because Claude Code reads `AGENTS.md` when there is none, and only warns when the one that exists does not import it.
 - `.agents/athenna.json` has the SHA-256 of each file written. A file that somebody changed stays, and `--force` replaces it. It goes in the Git of the project.

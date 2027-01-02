@@ -7,6 +7,11 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
     - [Installation](../crates/core/guide/installation.md)
     - [Configuration](../crates/config/guide/configuration.md)
     - [Deployment](../crates/core/guide/deployment.md)
+- ## AI Agents
+    - [Coding with AI Agents](../crates/cli/guide/agents.md)
+    - [Project Map](../crates/cli/guide/map.md)
+    - [Code Quality](../crates/cli/guide/lint.md)
+    - [Code Review](../crates/cli/guide/review.md)
 - ## Architecture Concepts
     - [Application Lifecycle](../crates/core/guide/lifecycle.md)
     - [Service Container](../crates/ioc/guide/container.md)

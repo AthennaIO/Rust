@@ -1,4 +1,6 @@
-use super::{Page, list, read, search};
+use std::path::Path;
+
+use super::{OWN, Page, list, read, search};
 
 const TEXT: &str = "# Routing
 
@@ -83,4 +85,18 @@ fn a_search_finds_the_sections_with_all_the_words() {
 #[test]
 fn the_list_has_every_page() {
     assert!(list(&pages()).starts_with("http/errors    HTTP Errors\n"));
+}
+
+/// The project does not depend on this package, so nothing else would show a page that is
+/// missing here.
+#[test]
+fn has_every_page_of_this_command() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("guide");
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+
+    names.sort();
+    assert_eq!(names, OWN.map(|(name, _)| format!("{name}.md")));
 }

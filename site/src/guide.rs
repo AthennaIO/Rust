@@ -333,6 +333,8 @@ fn install(file: &StdPath) -> Option<String> {
         ("common", "http-client.md") => ("", "http-client"),
         ("database", _) => ("", "postgres"),
         ("vite", _) => ("", "http,vite"),
+        // The `athenna` command is a program, and its first page says how to install it.
+        ("cli", _) => return None,
         (name, _) if CORE.contains(&name) => return None,
         (name, _) => ("", name),
     };
@@ -439,6 +441,7 @@ mod tests {
         let guide = Guide::load().unwrap();
 
         assert_eq!(guide.find("configuration").unwrap().install, None);
+        assert_eq!(guide.find("project-map").unwrap().install, None);
         assert!(guide.find("cache").unwrap().markdown.starts_with(
             "# Cache\n\n```shell\ncargo add athenna-framework --features cache\n```\n\n> **TL;DR** "
         ));

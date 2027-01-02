@@ -3,7 +3,22 @@
 import { createHighlighter } from 'shiki'
 import dracula from 'shiki/themes/dracula.mjs'
 
-const LANGUAGES = ['rust', 'html', 'ini', 'js', 'json', 'shell', 'toml', 'tsx', 'text']
+const LANGUAGES = [
+  'rust',
+  'dockerfile',
+  'html',
+  'ini',
+  'js',
+  'json',
+  'jsx',
+  'lua',
+  'nginx',
+  'shell',
+  'sql',
+  'toml',
+  'tsx',
+  'text'
+]
 const KINDS = ['note', 'tip', 'warning', 'caution', 'tldr']
 
 // Dracula, with its colors as variables of the CSS: one HTML has it and its light version.

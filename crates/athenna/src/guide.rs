@@ -1,3 +1,5 @@
+// athenna-allow file_too_long: a list with one entry for each page of the guide
+
 //! The pages of the guide, so `cargo test --doc` compiles their examples as a project
 //! would write them, with `use athenna::prelude::*`.
 //!
@@ -30,6 +32,16 @@ page!(
     Deployment,
     "../../core/guide/deployment.md"
 );
+
+// AI Agents
+page!(
+    feature = "common",
+    CodingWithAgents,
+    "../../cli/guide/agents.md"
+);
+page!(feature = "common", ProjectMap, "../../cli/guide/map.md");
+page!(feature = "common", CodeQuality, "../../cli/guide/lint.md");
+page!(feature = "common", CodeReview, "../../cli/guide/review.md");
 
 // Architecture Concepts
 page!(
