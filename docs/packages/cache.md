@@ -17,6 +17,7 @@
 - `add()`, `remember()` and `lock()` use the names of Laravel (decided on 2026-12-25). A lock has `acquire()`, `release()`, `get()`, `block()` and `owner()`.
 - The options of the stores are `StoreConfig`: `StoreConfig::memory()` and `StoreConfig::redis(url)`, then `.ttl()`, `.prefix()`, `.enabled()`, `.max_items()`, `.max_entry_size()`, `.database()` and the others. The texts are `String`s, so `env()` fills them, and an empty text is no option.
 - `RedisDriver::client()` gives the `ConnectionManager` of redis, and `key()` the key with the prefix. The crate `redis` is re-exported as `athenna::cache::redis`.
+- The hidden `RedisDriver::listen()` opens a connection that only hears a channel of pub/sub, for the channels of `websocket` (2027-01-01). It is not the shared one, which only runs commands.
 - A driver of the project implements the trait `Driver` and is created with `StoreFactory::create_driver(name, |store, config| ...)`.
 - Each action writes a `debug` event of `tracing`, with the store and the key, never the value.
 - `CacheProvider` builds the driver of each store when the application starts, without reaching Redis, and closes the connections on the shutdown.

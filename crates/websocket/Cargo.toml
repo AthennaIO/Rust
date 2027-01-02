@@ -18,12 +18,15 @@ client = ["dep:rustls", "dep:rustls-platform-verifier", "dep:tokio-rustls", "dep
 server = ["dep:athenna-config", "dep:athenna-http", "dep:athenna-ioc"]
 # `WebSocket::channel()`, the groups of connections, in the protocol of Pusher.
 channels = ["server", "dep:athenna-crypt"]
+# `websocket.store`, which connects the channels of many servers. Alone it does nothing.
+redis = ["dep:athenna-cache", "athenna-cache/redis"]
 # The data of a message of a channel as a `#[derive(Validate)]`.
 validator = ["dep:athenna-validator"]
 # `WebSocket::fake()` and the `.websocket()` of `TestRequest`, for the tests of a project.
 testing = ["athenna-common/testing", "athenna-http?/testing"]
 
 [dependencies]
+athenna-cache = { workspace = true, optional = true }
 athenna-common.workspace = true
 athenna-config = { workspace = true, optional = true }
 athenna-crypt = { workspace = true, optional = true }
@@ -45,12 +48,13 @@ tracing.workspace = true
 url = { workspace = true, optional = true }
 
 [dev-dependencies]
+athenna-common = { workspace = true, features = ["http-client"] }
 athenna-ioc.workspace = true
 athenna-logger.workspace = true
 athenna-http = { workspace = true, features = ["cache", "swagger", "validator"] }
 athenna-validator.workspace = true
-athenna-websocket = { path = ".", features = ["channels", "client", "testing", "validator"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+athenna-websocket = { path = ".", features = ["channels", "client", "redis", "testing", "validator"] }
+tokio = { workspace = true, features = ["process", "rt-multi-thread", "signal"] }
 
 [[example]]
 name = "channels"

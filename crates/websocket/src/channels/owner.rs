@@ -8,8 +8,8 @@ use athenna_common::Result;
 use athenna_crypt::framework;
 use athenna_http::__private::upgrade::SessionChange;
 
-use super::grant;
-use super::hub::{Connection, End};
+use super::connection::{Connection, End};
+use super::{cluster, grant};
 
 const USER: &str = "athenna:websocket:v1:user";
 
@@ -37,6 +37,13 @@ impl Owner {
             session: code(SESSION, session)?,
         })
     }
+}
+
+/// A change of whose the connections are, which the other servers have to know.
+#[derive(Debug, Clone)]
+pub(crate) enum OwnerChange {
+    Ended(String),
+    Moved { from: String, to: String },
 }
 
 #[derive(Default)]
@@ -124,24 +131,42 @@ pub(crate) fn remove(connection: &Connection) {
 }
 
 /// Close every connection of a person.
-pub(crate) fn disconnect(user: &str) -> Result<()> {
-    close(&Owner::new(Some(user), None)?.user);
-    Ok(())
+pub(crate) async fn disconnect(user: &str) -> Result<()> {
+    let code = Owner::new(Some(user), None)?.user;
+
+    close(&code);
+
+    match cluster::current()? {
+        Some(cluster) => cluster.disconnect(code).await,
+        None => Ok(()),
+    }
 }
 
 /// Close the connections of a session that ended, and follow the ones whose id changed.
 pub(crate) fn session_changed(change: SessionChange<'_>) -> Result<()> {
     let code = |id| Owner::new(None, Some(id)).map(|owner| owner.session);
 
-    match change {
-        SessionChange::Ended(id) => close(&code(id)?),
-        SessionChange::Moved { from, to } => rename(&code(from)?, &code(to)?),
+    let change = match change {
+        SessionChange::Ended(id) => OwnerChange::Ended(code(id)?),
+        SessionChange::Moved { from, to } => OwnerChange::Moved {
+            from: code(from)?,
+            to: code(to)?,
+        },
+    };
+
+    match &change {
+        OwnerChange::Ended(code) => close(code),
+        OwnerChange::Moved { from, to } => rename(from, to),
+    }
+
+    if let Some(cluster) = cluster::current()? {
+        cluster.owner(change);
     }
 
     Ok(())
 }
 
-fn close(code: &str) {
+pub(crate) fn close(code: &str) {
     let mut owners = owners();
 
     owners.remember(code, None);
@@ -151,7 +176,7 @@ fn close(code: &str) {
     }
 }
 
-fn rename(from: &str, to: &str) {
+pub(crate) fn rename(from: &str, to: &str) {
     let mut owners = owners();
 
     owners.remember(from, Some(to.to_string()));

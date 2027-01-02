@@ -69,7 +69,9 @@ impl WebSocket {
     ///
     /// # Errors
     ///
-    /// Without [`WebSocket::identify()`], as nobody would be found, and without an `APP_KEY`.
+    /// Without [`WebSocket::identify()`], as nobody would be found, and without an `APP_KEY`. With
+    /// many servers, when Redis does not answer: the connections of this server are closed, and
+    /// the ones of the others close when Redis comes back.
     ///
     /// # Examples
     ///
@@ -82,7 +84,6 @@ impl WebSocket {
     ///     WebSocket::disconnect(user_id).await
     /// }
     /// ```
-    #[allow(clippy::unused_async, reason = "with many servers it will wait")]
     pub async fn disconnect(user: impl Display + Send) -> Result<()> {
         if declared().is_none() {
             return Err(Exception::new(
@@ -92,6 +93,6 @@ impl WebSocket {
             .help("Say it with `WebSocket::identify()`, beside the channels."));
         }
 
-        owner::disconnect(&user.to_string())
+        owner::disconnect(&user.to_string()).await
     }
 }

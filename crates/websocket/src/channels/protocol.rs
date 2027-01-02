@@ -3,6 +3,7 @@
 use athenna_common::{Exception, Value, json};
 use serde::Deserialize;
 
+use super::member::Member;
 use crate::Message;
 
 /// The answer to a message with an `id`, which Pusher does not have.
@@ -63,6 +64,22 @@ pub(crate) fn succeeded(channel: &str, data: &Value) -> Message {
         "pusher_internal:subscription_succeeded",
         Some(channel),
         data,
+    )
+}
+
+pub(crate) fn member_added(channel: &str, member: &Member) -> Message {
+    event(
+        "pusher_internal:member_added",
+        Some(channel),
+        &member.to_json(),
+    )
+}
+
+pub(crate) fn member_removed(channel: &str, user: &str) -> Message {
+    event(
+        "pusher_internal:member_removed",
+        Some(channel),
+        &json!({ "user_id": user }),
     )
 }
 

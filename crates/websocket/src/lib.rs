@@ -26,6 +26,9 @@
 // Without the client and the server, nothing opens a connection.
 #![cfg_attr(not(any(feature = "client", feature = "server")), allow(dead_code))]
 
+// Only the channels of many servers use it.
+#[cfg(all(feature = "redis", not(feature = "channels")))]
+use athenna_cache as _;
 // Only the messages of the channels are validated.
 #[cfg(all(feature = "validator", not(feature = "channels")))]
 use athenna_validator as _;

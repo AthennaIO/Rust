@@ -42,8 +42,8 @@ storage = ["dep:athenna-storage", "athenna-http?/storage"]
 # The driver `s3` of `storage`, for Amazon S3, R2 and MinIO.
 s3 = ["storage", "athenna-storage?/s3"]
 cache = ["dep:athenna-cache", "athenna-http?/cache"]
-# The store `redis` of `cache`.
-redis = ["cache", "athenna-cache?/redis", "athenna-http?/redis"]
+# The store `redis` of `cache`, and the channels of `websocket` in many servers.
+redis = ["cache", "athenna-cache?/redis", "athenna-http?/redis", "athenna-websocket?/redis"]
 # It keeps its counters in a store of `cache`.
 throttle = ["dep:athenna-throttle", "cache"]
 validator = ["dep:athenna-validator", "athenna-http?/validator", "athenna-websocket?/validator"]

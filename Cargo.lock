@@ -806,6 +806,7 @@ dependencies = [
 name = "athenna-websocket"
 version = "0.1.0"
 dependencies = [
+ "athenna-cache",
  "athenna-common",
  "athenna-config",
  "athenna-crypt",

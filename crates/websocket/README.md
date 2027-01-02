@@ -39,7 +39,8 @@ Or use it through `athenna-framework`, which gathers every package:
 athenna-framework = { version = "0.1", features = ["channels"] }
 ```
 
-The features `client`, `server` and `channels` bring only that part. The library of the browser
+The features `client`, `server` and `channels` bring only that part, and `redis` connects the
+channels of many servers. The library of the browser
 is `@athenna/websocket-browser`, in `js/websocket-browser` of this repository.
 
 The feature `testing` has `WebSocket::fake()` and the `.websocket()` of `TestRequest`, for your

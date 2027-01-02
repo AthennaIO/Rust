@@ -4,7 +4,7 @@
 
 - Crate: `athenna-websocket`
 - Crates underneath: tokio-tungstenite for the protocol, rustls and rustls-platform-verifier for the TLS of the client
-- Depends on: [common](common.md), and the server on [config](config.md), [http](http.md) and [ioc](ioc.md)
+- Depends on: [common](common.md), and the server on [config](config.md), [http](http.md) and [ioc](ioc.md). Many servers use [cache](cache.md)
 - Guide: [WebSocket Client](../../crates/websocket/guide/websocket.md) , [WebSocket Server](../../crates/websocket/guide/server.md) and [WebSocket Channels](../../crates/websocket/guide/channels.md)
 - Library of the browser: `@athenna/websocket-browser`, in `js/websocket-browser`
 
@@ -15,7 +15,7 @@ The Node.js version has no WebSocket, so nothing is ported.
 Approved on 2027-01-01.
 
 - It is a package of its own, and not part of `http`, as in other frameworks. It consumes, serves and has channels, and the three use the same `Socket`.
-- The parts, in order: the client, the server, the channels, and the channels of many servers through Redis. The first three are written.
+- The parts, in order: the client, the server, the channels, and the channels of many servers through Redis. All of them are written.
 - The server runs in the port and in the process of `http`, with routes of its own. The middlewares refuse before the connection opens. Only the site itself may connect from a browser, unless the configuration allows other origins.
 - A browser opens a connection with its session, or with a signed URL that opens once when it has a token, and each channel has an authorization of its own.
 - The channels speak the protocol of Pusher, and the browser uses a JavaScript library of Athenna.
@@ -71,6 +71,18 @@ Approved on 2027-01-01, as the first half of part 4.
 - The code is 4200. With one of 4000 to 4099, the browser would not come back, and another device that is still logged in would lose its channels.
 - The signature carries who the person and the session are as codes, an HMAC with a key derived from `APP_KEY`, since a script of the page may read it.
 
+### Many servers
+
+Approved on 2027-01-01, as the second half of part 4. Reverb, of PHP, is the model.
+
+- The feature `redis` and `websocket.store`, both off by default. The `redis` of the facade turns the one of this package on, and it does not turn `channels` on, so who only wants the client gets no server.
+- One pub/sub channel for each application. One task writes in Redis, in order and in batches, as a leave and a logout cannot wait. Another one listens, in a connection of its own, and opens it again by itself: the one of `redis` needs RESP3 for it.
+- A server gives an event to its own browsers first, and ignores it when it comes back. Redis counts the messages of every server, in the script that sends them, so a missing one is noticed, and each server numbers its own, so a repeated one is dropped.
+- `send()` waits for Redis for one second at most, and not at all once it is known to be down. It is not an error: with `?`, a payment that was already saved would answer 500. The events wait up to 60 seconds, 10,000 of them or 16 MB, and a whisper never does. `disconnect()` is an error, as it is about security, and its order waits without a limit of time, up to the same 10,000 messages. What is dropped leaves a hole in the count, so the other servers notice it.
+- A server that missed something closes its connections, over 5 seconds, with 4200. When nothing was sent while it did not hear, as when the connection falls for a moment, nobody is disconnected. A Redis that comes back without its data, or with an old copy, closes everyone, as nobody can tell what was lost. For that, a server sends nothing while it does not hear: it would take its own messages for lost ones. One way repairs the events, the presence and the access at once, and the version 0.1.0 of the library already knows it. The plan had an event `athenna:missed`, which did less.
+- The presence lives in Redis, changed by scripts of Lua, so two servers never announce the same person twice. Who enters or leaves while Redis does not answer is seen in that server alone, and the browsers that saw it start again after it. A server says that it is up every 10 seconds, and after 30 without it another one takes its people out.
+- The tests start real servers, and cut or freeze a proxy to Redis.
+
 ## Security
 
 - No error and no `{:?}` has the query of a URL, a header or the content of a message.
@@ -78,15 +90,22 @@ Approved on 2027-01-01, as the first half of part 4.
 - A message has a limit, 16 MB in the client and 64 KB in the server. A bigger one closes the connection with 1009.
 - Only the host of the origin is compared with the one of the request: behind a proxy with TLS that is not in `http.trusted_proxies`, the application sees `http`. A page of the same host without TLS is accepted.
 
+- Redis ignores the number of the database in pub/sub, so the name of the channel comes from the prefix of the store and from `APP_KEY`.
+- What a server tells the others is signed with a key derived from `APP_KEY`, so writing in Redis does not send to a browser. The list of a presence channel is not signed.
+
 ## Performance and memory
 
 - One task reads and writes each connection. At most 16 messages wait in each direction, and then the sender waits.
 - The buffer to read has 16 KB for each connection, where tungstenite uses 128 KB.
 - A ping leaves every 30 seconds. A side that is silent for two of them is lost.
 
+- 5,000 connections of the channels take 225 MB in the server, about 45 KB for each one. 50 events for all of them arrive whole, in less than 0.3 seconds, in the same server or in another one. An event for another server takes about 1 millisecond more, and up to 8 while that server is under this load (measured on 2027-01-01, in a Mac with Redis in Docker, and the clients in the same computer).
+- Taking 3,000 people of a dead server out of the presence channels takes 0.2 seconds.
+
 ## Left out for now
 
-- The channels of many servers, through Redis. It is the second half of part 4.
+- Keeping the events that a browser lost, as with the streams of Redis. `onReconnect` reads the data again.
+- Redis Cluster, which `cache` does not have either.
 - Sending an event of the package `event`, or through a queue, to a channel. Both have no code yet.
 - A limit of messages in a time for `WebSocket::route()`.
 - Compression, WebSocket over HTTP/2, a proxy of `HTTPS_PROXY` and opening again a lost connection.

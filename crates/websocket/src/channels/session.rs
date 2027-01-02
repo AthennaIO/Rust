@@ -10,8 +10,10 @@ use athenna_http::__private::upgrade;
 use athenna_http::{BadRequestException, Context, ForbiddenException};
 use serde::de::DeserializeOwned;
 
+use super::cluster::{self, Cluster};
+use super::connection::{Connection, End};
 use super::context::{ChannelContext, Place};
-use super::hub::{self, Connection, End};
+use super::hub;
 use super::member::Member;
 use super::owner::{self, Owner};
 use super::protocol::{self, CLIENT, Incoming, Subscription};
@@ -25,13 +27,38 @@ pub(crate) const CONNECT_AGAIN: u16 = 4200;
 /// Talk with a browser until the connection ends.
 pub(crate) async fn talk(ctx: Context, mut socket: Socket) -> Result<()> {
     let config = Config::get::<WebSocketConfig>();
+    let cluster = cluster::current()?;
+
+    if let Some(cluster) = &cluster {
+        cluster.listen().await;
+    }
+
     let mut session = Session {
-        connection: Arc::new(Connection::new(socket.sender())?),
+        connection: Connection::open(socket.sender())?,
+        cluster: cluster.clone(),
         joined: HashMap::new(),
         max_channels: config.max_channels,
         rate: Rate::new(config.max_messages_per_second),
         ctx,
     };
+    let ending = converse(&mut session, &mut socket).await;
+
+    // Out of the channels before the close, which may take a while.
+    drop(session);
+
+    if let Some(cluster) = cluster {
+        cluster.flush().await;
+    }
+
+    if ending?.is_some() {
+        socket.close_with(CONNECT_AGAIN, "").await?;
+    }
+
+    Ok(())
+}
+
+/// Receive the messages of the browser until it goes, or until the server has to close.
+async fn converse(session: &mut Session, socket: &mut Socket) -> Result<Option<End>> {
     let established = protocol::established(&session.connection.id);
 
     session.send(established).await?;
@@ -45,16 +72,12 @@ pub(crate) async fn talk(ctx: Context, mut socket: Socket) -> Result<()> {
                     session.fail(too_slow()).await;
                 }
 
-                // Out of the channels before the close, which may take a while.
-                drop(session);
-                socket.close_with(CONNECT_AGAIN, "").await?;
-
-                return Ok(());
+                return Ok(Some(end));
             }
             message = socket.receive() => message?,
         };
         let Some(message) = message else {
-            return Ok(());
+            return Ok(None);
         };
 
         session.receive(&message).await?;
@@ -70,6 +93,7 @@ fn too_slow() -> Exception {
 struct Session {
     ctx: Context,
     connection: Arc<Connection>,
+    cluster: Option<Arc<Cluster>>,
     /// The channels that it is in, by the name that the browser knows.
     joined: HashMap<String, Joined>,
     max_channels: usize,
@@ -150,12 +174,26 @@ impl Session {
             return Ok(());
         }
 
-        hub::join(
-            &subscription.channel,
-            &self.connection,
-            place.member.clone(),
-            is_presence,
-        );
+        match (&self.cluster, &place.member) {
+            (Some(cluster), Some(member)) if is_presence => {
+                // The same connection may enter again, as someone else.
+                self.leave_as_member(&subscription.channel);
+                hub::reserve(&subscription.channel, &self.connection, member);
+
+                let state = cluster
+                    .enter(&subscription.channel, &self.connection.id, member)
+                    .await;
+
+                hub::confirm(&subscription.channel, &self.connection, state);
+            }
+            _ => hub::join(
+                &subscription.channel,
+                &self.connection,
+                place.member.clone(),
+                is_presence,
+            ),
+        }
+
         self.joined
             .insert(subscription.channel, Joined { channel, place });
         Ok(())
@@ -203,9 +241,22 @@ impl Session {
 
     fn leave(&mut self, wire: &str) {
         if let Some(joined) = self.joined.remove(wire) {
-            let is_presence = joined.channel.kind == Kind::Presence;
+            match joined.channel.kind {
+                Kind::Presence => self.leave_as_member(wire),
+                _ => drop(hub::take(wire, &self.connection.id)),
+            }
+        }
+    }
 
-            hub::leave(wire, &self.connection.id, is_presence);
+    /// Leave a presence channel, and tell who stays.
+    fn leave_as_member(&self, wire: &str) {
+        let Some(member) = hub::take(wire, &self.connection.id) else {
+            return;
+        };
+
+        match &self.cluster {
+            Some(cluster) => cluster.leave(wire, &self.connection.id, &member),
+            None => hub::left_alone(wire, member.id()),
         }
     }
 
@@ -251,6 +302,11 @@ impl Session {
         let message = protocol::event(&incoming.event, Some(wire), &incoming.data);
 
         hub::publish(wire, &message, Some(&self.connection.id));
+
+        if let Some(cluster) = &self.cluster {
+            cluster.whisper(wire, &message, Some(&self.connection.id));
+        }
+
         Ok(Value::Null)
     }
 }
@@ -264,6 +320,7 @@ impl Drop for Session {
         }
 
         owner::remove(&self.connection);
+        self.connection.close();
     }
 }
 

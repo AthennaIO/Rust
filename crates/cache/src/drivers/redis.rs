@@ -222,6 +222,15 @@ impl RedisDriver {
         Ok(connection)
     }
 
+    /// Hear a channel of Redis, in a connection of its own. `athenna-websocket` uses it.
+    #[doc(hidden)]
+    pub async fn listen(&self, channel: &str) -> Result<redis::aio::PubSub, CacheError> {
+        let mut connection = self.client.get_async_pubsub().await.map_err(failed)?;
+
+        connection.subscribe(channel).await.map_err(failed)?;
+        Ok(connection)
+    }
+
     /// Run a command in the connection of the store.
     async fn run<T: FromRedisValue>(&self, command: &Cmd) -> Result<T, CacheError> {
         let mut connection = self.client().await?;

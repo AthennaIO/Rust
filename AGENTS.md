@@ -582,6 +582,8 @@ WebSocket::disconnect(user_id).await?; // after the access was taken away
 
 WebSocket::to("orders.7").except(&ctx).send("paid", json!({ "total": 42 })).await?;
 
+// Many servers: the feature `redis` and `WEBSOCKET_STORE=redis`, a store of the cache.
+
 let mut order = TestRequest::new().authorize("Bearer token").join("orders.7").await;
 
 order.assert_receives("paid", json!({ "total": 42 })).await;

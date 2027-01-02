@@ -213,6 +213,12 @@ pub async fn report(ctx: &Context, error: Exception) {
     crate::dispatch::report(ctx.clone(), error).await;
 }
 
+/// Write an error without a request in the log of the errors.
+#[doc(hidden)]
+pub fn log(error: &Exception) {
+    athenna_logger::Log::channel_or_vanilla("exception").error(error.to_log());
+}
+
 /// Wait for a step, and turn its panic into an error.
 #[doc(hidden)]
 pub async fn caught<T>(step: impl Future<Output = Result<T>>) -> Result<T> {

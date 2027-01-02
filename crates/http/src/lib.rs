@@ -193,8 +193,8 @@ pub mod __private {
         #[cfg(feature = "testing")]
         pub use crate::testing::open;
         pub use crate::upgrade::{
-            Io, Upgraded, caught, header, host, matches, outside_groups, report, rooted, route,
-            shown, upgrade,
+            Io, Upgraded, caught, header, host, log, matches, outside_groups, report, rooted,
+            route, shown, upgrade,
         };
     }
     pub use athenna_common::{Exception, Value};

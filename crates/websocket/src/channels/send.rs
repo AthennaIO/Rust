@@ -5,7 +5,7 @@ use athenna_http::{Context, RouteSchema};
 use serde::Serialize;
 
 use super::member::Member;
-use super::{Kind, hub, protocol, registry};
+use super::{Kind, cluster, hub, protocol, registry};
 use crate::WebSocket;
 
 /// The header with the connection of the browser that made a request.
@@ -97,7 +97,8 @@ impl ChannelSender {
     /// # Errors
     ///
     /// When no channel has this name, when the name of the event is one of the protocol, or
-    /// when the value cannot be written as JSON.
+    /// when the value cannot be written as JSON. Redis down is not an error: it goes to the
+    /// log, and the event reaches this server now and the others later.
     ///
     /// # Examples
     ///
@@ -109,19 +110,25 @@ impl ChannelSender {
     ///     WebSocket::to(format!("orders.{order}")).send("paid", json!({ "total": 42 })).await
     /// }
     /// ```
-    #[allow(clippy::unused_async, reason = "with many servers it will wait")]
     pub async fn send(&self, event: &str, value: impl Serialize + Send) -> Result<()> {
         if let Some(error) = protocol::reserved(event) {
             return Err(error);
         }
 
         let wire = self.wire()?;
+        let cluster = cluster::current()?;
         let value = serde_json::to_value(value)?;
         let message = protocol::event(event, Some(&wire), &value);
 
         hub::publish(&wire, &message, self.except.as_deref());
         #[cfg(feature = "testing")]
         super::testing::record(&self.name, event, value);
+
+        if let Some(cluster) = cluster {
+            cluster
+                .publish(&wire, &message, self.except.as_deref())
+                .await;
+        }
 
         Ok(())
     }
@@ -130,7 +137,8 @@ impl ChannelSender {
     ///
     /// # Errors
     ///
-    /// When no channel has this name, or when it is not a presence one.
+    /// When no channel has this name, or when it is not a presence one. With many servers, when
+    /// Redis does not answer.
     ///
     /// # Examples
     ///
@@ -142,7 +150,6 @@ impl ChannelSender {
     ///     Ok(WebSocket::to(format!("rooms.{room}")).members().await?.is_empty())
     /// }
     /// ```
-    #[allow(clippy::unused_async, reason = "with many servers it will wait")]
     pub async fn members(&self) -> Result<Vec<Member>> {
         let wire = self.wire()?;
 
@@ -155,7 +162,10 @@ impl ChannelSender {
             .help("Declare it with `WebSocket::presence()`."));
         }
 
-        Ok(hub::members(&wire))
+        match cluster::current()? {
+            Some(cluster) => cluster.members(&wire).await,
+            None => Ok(hub::members(&wire)),
+        }
     }
 
     /// The name of the channel in the browser.

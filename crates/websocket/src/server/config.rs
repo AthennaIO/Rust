@@ -51,6 +51,11 @@ pub struct WebSocketConfig {
     /// them are dropped, and the client receives an error.
     #[default(100)]
     pub max_messages_per_second: usize,
+
+    /// The store of the cache, as `redis`, that connects the channels of many servers. Without
+    /// it, or with a store in memory, they live in this server alone.
+    #[env("WEBSOCKET_STORE")]
+    pub store: Option<String>,
 }
 
 impl Default for WebSocketConfig {

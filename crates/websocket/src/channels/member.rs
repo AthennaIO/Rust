@@ -93,6 +93,12 @@ impl Member {
         })
     }
 
+    /// Read what another server wrote.
+    #[cfg(feature = "redis")]
+    pub(crate) fn from_text(text: &str) -> Option<Self> {
+        Self::from_json(&serde_json::from_str(text).ok()?)
+    }
+
     pub(crate) fn checked(self) -> Result<Self> {
         match self.problem {
             Some(problem) => Err(Exception::new(format!(

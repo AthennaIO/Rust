@@ -1,5 +1,11 @@
 //! The channels: groups of connections with a name, in the protocol of Pusher.
 
+#[cfg(not(feature = "redis"))]
+#[path = "alone.rs"]
+mod cluster;
+#[cfg(feature = "redis")]
+mod cluster;
+mod connection;
 pub(crate) mod context;
 mod grant;
 mod hub;

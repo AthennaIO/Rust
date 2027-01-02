@@ -3,7 +3,8 @@
 > **TL;DR** A channel is a group of connections with a name, as `orders.7`. Declare it with
 > `WebSocket::channel()` and a `join` that says who may enter, after a `.middleware("auth")`.
 > `WebSocket::to()` sends an event to everyone in it, and in the browser
-> `socket.channel('orders.7')` receives it.
+> `socket.channel('orders.7')` receives it. With many servers, turn on the feature `redis` and set
+> `WEBSOCKET_STORE`.
 
 - [Introduction](#introduction)
 - [Installation](#installation)
@@ -15,6 +16,7 @@
 - [Taking Someone Out](#taking-someone-out)
 - [React](#react)
 - [When the Connection Falls](#when-the-connection-falls)
+- [Many Servers](#many-servers)
 - [Configuration](#configuration)
 - [Testing](#testing)
 
@@ -28,8 +30,8 @@ A page opens one connection and enters as many channels as it needs. When you wa
 conversation with only one page instead, as the audio of a call, see the
 [WebSocket server](server.md).
 
-The channels live in the memory of one server. With two servers, an event reaches only who is
-connected to the one that sent it.
+The channels live in the memory of one server. With more than one, [connect them](#many-servers)
+through Redis.
 
 ## Installation
 
@@ -313,16 +315,54 @@ socket.onReconnect(() => reload())
 A page that does not read its messages in time is disconnected, and comes back the same way. So
 a slow phone never holds your code nor the others.
 
+## Many Servers
+
+Each connection belongs to one server, so the others need a way to reach it. Turn on the feature
+`redis`, and give the channels a [store of the cache](../../cache/guide/cache.md) that lives in
+Redis:
+
+```shell
+WEBSOCKET_STORE=redis
+REDIS_URL=redis://127.0.0.1:6379
+```
+
+Your code stays the same. The events, the whispers, the presence, a logout and `disconnect()` now
+reach every server with the same `APP_KEY` and the same store. A command, a scheduled task or a
+worker of a queue is another process, so it needs this to send to the browsers, even with a
+single server.
+
+When Redis does not answer, each server goes on alone, and the error goes to the log:
+
+- `send()` reaches who is in the same server and never fails for it. The others receive the event
+  when Redis comes back, if that takes less than a minute.
+- A server that lost an event of the others closes its connections, a few at a time. The browsers
+  come back by themselves and `onReconnect` runs, so read the data of the page again there. When
+  nothing was lost, as when the connection with Redis falls for a moment, nobody is disconnected.
+  A Redis that comes back without its data counts as a loss.
+- A presence channel shows the people of the same server.
+- `disconnect()` returns an error, as someone may still be connected to another server. The order
+  waits there, and goes when Redis comes back.
+
+A server that dies leaves the presence channels after about 30 seconds.
+
+What someone **must** receive, as a receipt, goes by email or a notification, through a queue: even
+with everything up, the page may be closed.
+
+> [!NOTE]
+> Who can read the Redis sees the events and who is in each channel. Two applications that share a
+> Redis never hear each other, as the names there come from the `APP_KEY`.
+
 ## Configuration
 
 The channels use the section `websocket`, as [the server](server.md#configuration) does, and
-three options of their own:
+four options of their own:
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `path` | `/websocket` | Where the channels answer. Change the `url` of the client too. |
 | `max_channels` | `100` | How many channels a connection may be in. |
 | `max_messages_per_second` | `100` | How many messages a page may send. The others are dropped. |
+| `store` | `WEBSOCKET_STORE` | The store that connects many servers. Without it, or with a store in memory, there is one. |
 
 The channels speak the protocol of Pusher, so its clients for other languages may connect too,
 with a function of yours that asks to enter.
@@ -356,6 +396,9 @@ TestRequest::new().join("orders.7").await.assert_refused(403);
 
 After a logout or a `disconnect()`, `order.assert_disconnected().await` checks that the server
 closed the connection.
+
+With `websocket.store`, turn it into memory, so no test needs a Redis:
+`Config::set("cache.stores.redis", StoreConfig::memory())?`.
 
 To know only if something was sent, nobody needs to be in the channel:
 
