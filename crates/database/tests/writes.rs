@@ -29,6 +29,36 @@ async fn count(table: &str) -> i64 {
         .unwrap()
 }
 
+/// The SQL of every statement from now on.
+fn statements() -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+    let sql: std::sync::Arc<std::sync::Mutex<Vec<String>>> = std::sync::Arc::default();
+    let kept = sql.clone();
+
+    Database::listen(move |query: &athenna_database::QueryExecuted| {
+        kept.lock().unwrap().push(query.sql.clone());
+    });
+    sql
+}
+
+/// Until a statement that starts as the pattern waits for the lock of another.
+async fn wait_for_lock(pattern: &str) {
+    for _ in 0..500 {
+        let waits: i64 = Database::raw(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?",
+        )
+        .bind(pattern)
+        .scalar()
+        .await
+        .unwrap();
+
+        if waits > 0 {
+            return;
+        }
+
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 async fn names(table: &str) -> Vec<String> {
     Database::table(table)
         .order_by("id")
@@ -335,7 +365,7 @@ async fn create_or_update_at_the_same_time_changes_the_row_without_inserting_ano
         .await
         .unwrap();
 
-    let tasks: Vec<_> = (1..=20)
+    let tasks: Vec<_> = (1..=50)
         .map(|age| {
             let table = table.clone();
 
@@ -352,7 +382,94 @@ async fn create_or_update_at_the_same_time_changes_the_row_without_inserting_ano
         task.await.unwrap().unwrap();
     }
 
+    let age: i32 = Database::table(&table).pluck("age").await.unwrap().unwrap();
+
     assert_eq!(count(&table).await, 1);
+    assert!((1..=50).contains(&age));
+
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn create_or_update_locks_a_row_that_another_request_changed_while_it_waited() {
+    setup();
+
+    let table = table("id serial PRIMARY KEY, name text NOT NULL, age int").await;
+
+    Database::table(&table)
+        .create(json!({ "name": "Ana", "age": 0 }))
+        .await
+        .unwrap();
+
+    // The other request changes the row and keeps its lock until the commit.
+    let other = Database::start_transaction().await.unwrap();
+
+    other
+        .table(&table)
+        .filter(col("name").eq("Ana"))
+        .update(json!({ "age": 1 }))
+        .await
+        .unwrap();
+
+    let sql = statements();
+    let waiting = {
+        let table = table.clone();
+
+        tokio::spawn(async move {
+            Database::table(&table)
+                .filter(col("name").eq("Ana"))
+                .create_or_update(json!({ "age": 2 }))
+                .await
+        })
+    };
+
+    wait_for_lock(&format!("UPDATE \"{table}\"%")).await;
+    other.commit().await.unwrap();
+
+    let record = waiting.await.unwrap().unwrap();
+    let locked = sql
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|sql| sql.starts_with("SELECT tableoid") && sql.ends_with("FOR UPDATE"));
+
+    assert_eq!(record.get::<i32>("age").unwrap(), 2);
+    assert!(locked);
+    assert_eq!(count(&table).await, 1);
+
+    common::drop(&table).await;
+}
+
+#[tokio::test]
+async fn create_or_update_changes_the_row_that_another_request_inserted_first() {
+    let table = users().await;
+    let other = Database::start_transaction().await.unwrap();
+
+    other
+        .table(&table)
+        .create(json!({ "name": "Ana", "email": "ana@example.com" }))
+        .await
+        .unwrap();
+
+    let waiting = {
+        let table = table.clone();
+
+        tokio::spawn(async move {
+            Database::table(&table)
+                .filter(col("email").eq("ana@example.com"))
+                .create_or_update(json!({ "name": "Lima", "email": "ana@example.com" }))
+                .await
+        })
+    };
+
+    // Its insert waits for the unique index, until the other one commits.
+    wait_for_lock(&format!("INSERT INTO \"{table}\"%")).await;
+    other.commit().await.unwrap();
+
+    let record = waiting.await.unwrap().unwrap();
+
+    assert_eq!(record.get::<String>("name").unwrap(), "Lima");
+    assert_eq!(names(&table).await, ["Lima"]);
 
     common::drop(&table).await;
 }

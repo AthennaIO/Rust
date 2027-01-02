@@ -24,9 +24,6 @@ const BATCH_ROWS: usize = 1_000;
 /// The most values of one statement in PostgreSQL.
 const MAX_VALUES: usize = 65_535;
 
-/// How many times `create_or_update()` updates a row that other requests keep changing.
-const RACES: usize = 5;
-
 /// A future of a write, boxed so it can be a field of `IntoFuture`.
 type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, DatabaseError>> + Send + 'a>>;
 
@@ -98,7 +95,8 @@ impl QueryBuilder {
     /// Change the first row that matches the filters, or insert the row when none does. When
     /// another request inserts the same row at the same time, its row is changed instead,
     /// as `updateOrCreate` of Laravel: give the columns of the filters a unique index, or two
-    /// requests at the same time may both insert.
+    /// requests at the same time may both insert. When another request changes the row at the
+    /// same time, this one waits for it and then changes the row too.
     ///
     /// # Errors
     ///
@@ -126,32 +124,18 @@ impl QueryBuilder {
             .iter()
             .map(|(column, value)| (column.clone(), Expr::Value(value.clone())))
             .collect();
-        let update = || -> Result<Statement, DatabaseError> {
-            let sql = compile::update(self.checked()?, "create_or_update", &sets, Rows::First)?;
+        let update = compile::update(self.checked()?, "create_or_update", &sets, Rows::First)?;
 
-            Ok(self.statement(sql))
-        };
+        if let Some(record) = self.write(self.statement(update)).await?.into_iter().next() {
+            return Ok(record);
+        }
 
         // An `UPDATE` sees the rows of its start: a row that another request changed while
-        // this one waited for its lock is left out, so it runs again while the row is there.
-        for race in 1..=RACES {
-            if let Some(record) = self.write(update()?).await?.into_iter().next() {
-                return Ok(record);
-            }
-
-            if !self.clone().use_write_connection().exists().await? {
-                break;
-            }
-
-            if race == RACES {
-                return Err(DatabaseError::Query {
-                    code: None,
-                    message: format!(
-                        "other requests changed the row {RACES} times while \
-                         `create_or_update()` waited for it: try again"
-                    ),
-                });
-            }
+        // this one waited for its lock is left out.
+        if self.clone().use_write_connection().exists().await?
+            && let Some(record) = self.update_locked(&sets).await?
+        {
+            return Ok(record);
         }
 
         let rows = [row];
@@ -161,11 +145,45 @@ impl QueryBuilder {
         }
 
         // Another request inserted it first: change its row.
-        if let Some(record) = self.write(update()?).await?.into_iter().next() {
+        if let Some(record) = self.update_locked(&sets).await? {
             return Ok(record);
         }
 
         self.insert_or_its_error(&rows).await
+    }
+
+    /// Lock the first row that matches, then change it, in a transaction, as
+    /// `update_or_create` of Django: the change starts after the lock, so it sees the row
+    /// as the last request left it. `None` when no row matches any more.
+    async fn update_locked(
+        &self,
+        sets: &[(String, Expr)],
+    ) -> Result<Option<Record>, DatabaseError> {
+        let lock = self.statement(compile::lock_first(self.checked()?, "create_or_update")?);
+        let change = |row: Record| -> Result<Statement, DatabaseError> {
+            let oid: String = row.get("tableoid")?;
+            let ctid: String = row.get("ctid")?;
+            let rows = Rows::At(&oid, &ctid);
+            let sql = compile::update(self.checked()?, "create_or_update", sets, rows)?;
+
+            Ok(self.statement(sql))
+        };
+
+        match &self.target {
+            Target::Connection(connection) => {
+                let connection = connection.clone()?;
+                let inside = connection.clone();
+
+                connection
+                    .transaction(|| locked(inside.clone(), lock.clone(), &change))
+                    .await
+            }
+            Target::Transaction(connection, scope) => {
+                let body = locked(connection.clone(), lock, &change);
+
+                crate::transaction::within(scope.clone(), body).await
+            }
+        }
     }
 
     /// Insert the row only when no row matches the filters, and nothing when the insert
@@ -681,6 +699,19 @@ async fn run_all(
     }
 
     Ok((records, changed))
+}
+
+/// Run the lock, then the change of the row it locked, in the transaction of the task.
+async fn locked(
+    connection: crate::Connection,
+    lock: Statement,
+    change: impl FnOnce(Record) -> Result<Statement, DatabaseError>,
+) -> Result<Option<Record>, DatabaseError> {
+    let Some(row) = connection.fetch(lock).await?.into_iter().next() else {
+        return Ok(None);
+    };
+
+    Ok(connection.fetch(change(row)?).await?.into_iter().next())
 }
 
 /// How many values an expression of `set()` binds.

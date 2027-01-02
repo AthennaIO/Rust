@@ -541,11 +541,13 @@ pub(crate) fn returning_values(query: &Query) -> Result<usize, DatabaseError> {
 
 /// Which rows an `UPDATE` changes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Rows {
+pub(crate) enum Rows<'a> {
     /// Every row that matches.
     Every,
     /// The first row that matches, in the order of the query, locked until the change.
     First,
+    /// The row of [`lock_first()`], by its `tableoid` and its `ctid`.
+    At(&'a str, &'a str),
 }
 
 /// An `UPDATE` that returns the rows after the change, with the columns of `select()`
@@ -554,7 +556,7 @@ pub(crate) fn update(
     query: &Query,
     method: &str,
     sets: &[(String, Expr)],
-    rows: Rows,
+    rows: Rows<'_>,
 ) -> Result<Sql, DatabaseError> {
     let table = writable(query, method)?;
     let mut sql = Sql::default();
@@ -587,6 +589,14 @@ pub(crate) fn update(
             orders(&mut sql, &query.orders)?;
             sql.push(" LIMIT 1 FOR UPDATE)");
         }
+        // Sent as text: the driver has no type of its own for an `oid` or a `tid`.
+        Rows::At(oid, ctid) => {
+            sql.push(" WHERE tableoid = ");
+            sql.value(Value::Text(oid.into()));
+            sql.push("::text::oid AND ctid = ");
+            sql.value(Value::Text(ctid.into()));
+            sql.push("::text::tid");
+        }
     }
 
     if ordered {
@@ -598,6 +608,21 @@ pub(crate) fn update(
         sql.push(" RETURNING ");
         selection(&mut sql, &query.columns)?;
     }
+
+    Ok(sql)
+}
+
+/// Lock the first row that matches, in the order of the query, until the end of the
+/// transaction: its `tableoid` and its `ctid`, for [`Rows::At`].
+pub(crate) fn lock_first(query: &Query, method: &str) -> Result<Sql, DatabaseError> {
+    let table = writable(query, method)?;
+    let mut sql = Sql::default();
+
+    sql.push("SELECT tableoid::text AS tableoid, ctid::text AS ctid FROM ");
+    sql.push(&name::aliased(table)?);
+    conditions(&mut sql, &query.conditions)?;
+    orders(&mut sql, &query.orders)?;
+    sql.push(" LIMIT 1 FOR UPDATE");
 
     Ok(sql)
 }

@@ -788,8 +788,9 @@ inserted or changed, and with no column to change, a row that is there stays as 
 `create_or_update()` changes the first row that matches the filters, or inserts the row when
 none does, and returns it. It tries the `UPDATE` first and inserts only when no row matched,
 so without a unique index on the columns of the filters, two requests at the same time may
-both insert. Prefer `upsert()` when
-you need one atomic statement:
+both insert. When another request changes the row at the same time, it waits for it, then
+locks the row in a transaction and changes it. Prefer
+`upsert()` when you need one atomic statement:
 
 ```rust no_run
 # use athenna::prelude::*;

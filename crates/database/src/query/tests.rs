@@ -714,6 +714,39 @@ mod writes {
     }
 
     #[test]
+    fn a_row_that_another_request_changed_is_locked_and_changed_by_its_ctid() {
+        let query = table("users")
+            .filter(col("email").eq("ana@example.com"))
+            .order_by("id");
+        let sets = [("name".to_string(), Expr::Value(Value::Text("Ana".into())))];
+        let lock = compile::lock_first(&query.query, "create_or_update").map(|sql| sql.text);
+        let change = compile::update(
+            &query.query,
+            "create_or_update",
+            &sets,
+            Rows::At("16384", "(0,7)"),
+        )
+        .map(|sql| (sql.text, sql.values));
+
+        assert_eq!(
+            lock.unwrap_or_default(),
+            r#"SELECT tableoid::text AS tableoid, ctid::text AS ctid FROM "users" WHERE "email" = ? ORDER BY "id" ASC LIMIT 1 FOR UPDATE"#
+        );
+        assert_eq!(
+            change.unwrap_or_default(),
+            (
+                r#"UPDATE "users" SET "name" = ? WHERE tableoid = ?::text::oid AND ctid = ?::text::tid RETURNING *"#
+                    .to_string(),
+                vec![
+                    Value::Text("Ana".into()),
+                    Value::Text("16384".into()),
+                    Value::Text("(0,7)".into()),
+                ]
+            )
+        );
+    }
+
+    #[test]
     fn a_create_refuses_a_column_as_the_value_of_a_set() {
         let create = table("users")
             .create(json!({ "name": "Ana" }))
