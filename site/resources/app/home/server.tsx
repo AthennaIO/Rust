@@ -237,16 +237,16 @@ function Board() {
 
 /** What Athenna does in each request of the measure, as `benchmarks/athenna` leaves it. */
 const ON = [
-  [ShieldCheck, 'Security headers', 'the ones that protect a JSON, in every answer'],
-  [Fingerprint, 'Request id', 'in every answer, and in a span that gives it to every log'],
+  [ShieldCheck, 'Security headers', 'The ones that protect a JSON, in every answer.'],
+  [Fingerprint, 'Request id', 'In every answer, and in a span that gives it to every log.'],
   [
     ListChecks,
     'Validation',
-    'of every path and of the body of each write, with the error of each field'
+    'Of every path and of the body of each write, with the error of each field.'
   ],
-  [Hourglass, 'Time limits', '30 seconds for the method, and no slow client holds a connection'],
-  [Ruler, 'Size limits', 'for the body, the headers and each part of the path'],
-  [LifeBuoy, 'Safe failures', 'a panic becomes an answer 500, and the server goes on']
+  [Hourglass, 'Time limits', '30 seconds for the method, and no slow client holds a connection.'],
+  [Ruler, 'Size limits', 'For the body, the headers and each part of the path.'],
+  [LifeBuoy, 'Safe failures', 'A panic becomes an answer 500, and the server goes on.']
 ] as const
 
 function State() {
@@ -303,9 +303,13 @@ function Proof() {
           <dt>On in Athenna</dt>
           <dd>
             <ul>
-              {ON.map(([, title, text]) => (
+              {ON.map(([icon, title, text]) => (
                 <li key={title}>
-                  <b>{title}</b>: {text}.
+                  <Glyph of={icon} />
+                  <span>
+                    <b>{title}</b>
+                    {text}
+                  </span>
                 </li>
               ))}
             </ul>

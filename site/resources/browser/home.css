@@ -1963,15 +1963,38 @@ html:not(.moves) .used li {
 }
 .proof .all {
   grid-column: 1 / -1;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
 }
-.proof :is(dt, b) {
+.proof dt {
+  margin-bottom: 4px;
   color: var(--fg);
-  font-weight: 600;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 .proof dd ul {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 40px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 32px;
+  margin-top: 14px;
+  font-size: 15px;
+}
+.proof li {
+  display: flex;
+  gap: 10px;
+}
+.proof li b {
+  display: block;
+  color: var(--fg);
+  font-weight: 600;
+}
+.proof .glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: var(--ok);
 }
 .proof p {
   margin-top: 16px;
