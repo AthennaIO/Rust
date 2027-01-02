@@ -42,6 +42,16 @@ cargo xtask check                      # everything CI runs
 cargo xtask                            # list the other tasks
 ```
 
+## Sponsors
+
+### Diamond
+
+<a href="https://onetik.io"><img src="site/public/images/onetik.webp" alt="OneTik" height="60"></a>
+&nbsp;&nbsp;
+<a href="https://zapapi.io"><img src="site/public/images/zapapi.webp" alt="Zap API" height="60"></a>
+
+Your name or your company can be here too: [become a sponsor](https://github.com/sponsors/jlenon7).
+
 ## License
 
 [MIT](LICENSE.md)

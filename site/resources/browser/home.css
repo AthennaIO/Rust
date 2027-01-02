@@ -665,6 +665,17 @@ html:not(.moves) .used li {
 .back .spon .inter {
   font-size: 29px;
 }
+.back .spon .company {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.back .spon .company a {
+  min-height: 84px;
+  font-size: 18px;
+}
+.back .spon .company img {
+  width: 32px;
+  height: 32px;
+}
 /* agents */
 .agents {
   overflow: clip;

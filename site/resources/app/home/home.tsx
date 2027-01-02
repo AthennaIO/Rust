@@ -331,7 +331,7 @@ export function Home(numbers: HomeProps) {
               <h2>Sponsors</h2>
               <p className="lead">The companies behind Athenna. Yours can be here too.</p>
             </div>
-            <Sponsors />
+            <Sponsors company />
           </div>
         </section>
         <section className="end">
