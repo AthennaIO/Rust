@@ -1,6 +1,8 @@
 //! The rules and the skills, which live in the folder `skills` of this crate.
 
-/// The block of `AGENTS.md`.
+use super::reader::{RULE, Settings};
+
+/// The block of `AGENTS.md`, without the part about the reader.
 pub(super) const RULES: &str = include_str!("../../skills/rules.md");
 
 /// Puts a file of the folder `skills` in the program, with its path.
@@ -8,6 +10,14 @@ macro_rules! skill {
     ($path:literal) => {
         ($path, include_str!(concat!("../../skills/", $path)))
     };
+}
+
+/// The block of `AGENTS.md` for the project.
+pub(super) fn rules(settings: &Settings) -> String {
+    match settings.reader {
+        true => RULES.replacen("### How to work", &format!("{RULE}\n### How to work"), 1),
+        false => RULES.to_string(),
+    }
 }
 
 /// Each file with its path. The files of one skill stay together.

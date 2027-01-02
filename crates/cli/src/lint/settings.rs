@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use super::finding::Rule;
 use super::language::Language;
+use crate::agents;
 
 /// `[package.metadata.athenna.lint]`, or `[workspace.metadata.athenna.lint]`.
 #[derive(Debug, Clone, Deserialize)]
@@ -94,6 +95,7 @@ pub(crate) struct Project {
     /// Whether a package has a library, whose docs may have examples.
     pub(crate) has_library: bool,
     pub(crate) settings: Settings,
+    pub(crate) agents: agents::Settings,
 }
 
 impl Project {
@@ -111,15 +113,18 @@ impl Project {
         let metadata: Value = serde_json::from_slice(&output.stdout)?;
         let root = PathBuf::from(metadata["workspace_root"].as_str().unwrap_or_default());
         let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
-        let settings = std::iter::once(&metadata["metadata"])
-            .chain(packages.iter().map(|package| &package["metadata"]))
-            .map(|metadata| &metadata["athenna"]["lint"])
-            .find(|lint| lint.is_object());
+        let settings = |name: &str| {
+            std::iter::once(&metadata["metadata"])
+                .chain(packages.iter().map(|package| &package["metadata"]))
+                .map(|metadata| &metadata["athenna"][name])
+                .find(|table| table.is_object())
+                .cloned()
+        };
 
         Ok(Self {
-            settings: settings
-                .cloned()
-                .map_or_else(|| Ok(Settings::default()), Settings::read)?,
+            settings: settings("lint").map_or_else(|| Ok(Settings::default()), Settings::read)?,
+            agents: settings("agents")
+                .map_or_else(|| Ok(agents::Settings::default()), agents::Settings::read)?,
             packages: packages
                 .iter()
                 .filter_map(|package| read_package(package, &root))

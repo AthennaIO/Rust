@@ -14,6 +14,7 @@
 - [Reading the Guide](#reading-the-guide)
 - [Skills](#skills)
     - [Your Own Skills](#your-own-skills)
+- [The Reader](#the-reader)
 - [Asking Before Deciding](#asking-before-deciding)
 - [Docs of Your Project](#docs-of-your-project)
 - [All the Commands](#all-the-commands)
@@ -62,6 +63,7 @@ That is all. The next time your agent opens the project, it already knows the ru
 | `AGENTS.md` | The rules, in a block between two marks. The rest of the file is yours. |
 | `.agents/skills/` | The [skills](#skills), which an agent opens only when it needs one. |
 | `.claude/skills/` | A link to each skill, for Claude Code. |
+| `.claude/agents/`, `.codex/agents/` | The [reader](#the-reader), a cheaper helper of your agent. |
 | `.agents/athenna.json` | What was written, so an update knows what you changed. |
 
 Add all of them to Git, so the whole team and every agent follow the same rules.
@@ -148,6 +150,41 @@ Only a manager refunds more than 500.
 ```shell
 ln -s ../../.agents/skills/shop-refunds .claude/skills/shop-refunds
 ```
+
+## The Reader
+
+To understand a part of a project, an agent reads a lot of code, and pays for all of it with the
+price of a large model. `athenna-reader` is a helper in a small model: it finds and reads the
+code, and gives back a short answer with the file and the line of each fact. Your agent starts
+it by itself, and your tool shows it while it works.
+
+| Tool | Model |
+| --- | --- |
+| Claude Code | Haiku |
+| Codex | GPT-6 Luna |
+| OpenCode | The one that you choose |
+
+It uses the account that your tool already has, and it does not change your code. In Codex this
+is only an instruction, because Codex has no read-only mode for one helper.
+
+It is cheaper, and it is slower. In our tests with Claude Code, 12 questions about a large
+project cost 68% less on average with Sonnet as the main model, and took 40 seconds and not 18.
+For a small lookup, the agent still reads the code itself. If you prefer the speed, turn it off in `Cargo.toml` and run `athenna agents` again:
+
+```toml
+[workspace.metadata.athenna.agents] # or `[package.metadata.athenna.agents]`
+reader = false
+```
+
+In OpenCode each person connects other providers, so there is no reader until you choose a cheap
+model. `opencode models` lists the ones that you have:
+
+```toml
+[workspace.metadata.athenna.agents]
+opencode_model = "google/gemini-2.5-flash"
+```
+
+The file goes to Git, so choose a model that the whole team has.
 
 ## Asking Before Deciding
 

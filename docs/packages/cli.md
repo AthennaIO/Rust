@@ -39,6 +39,12 @@ Approved on 2027-01-01, and new: Node.js had neither.
 - `guide` reads the folder `guide` of each package of Athenna that `cargo metadata` finds in the project, so it shows the version in use and needs no internet. The pages are not inside the program, whose version may be another one. Only the four pages about this command are, because the project does not depend on it.
 - It shows a page in parts: first the summary and the sections, then only the section asked. It leaves out the lines that only the compiler needs, and turns the links between pages into names that it takes.
 - `agents` writes a block between two marks in `AGENTS.md`, the skills in `.agents/skills`, which most of the tools read, and a link to each one in `.claude/skills`. It creates no `CLAUDE.md`, because Claude Code reads `AGENTS.md` when there is none, and only warns when the one that exists does not import it.
+- `agents` also writes `athenna-reader`, a helper in a small model that finds and reads code (approved on 2027-01-01): `.claude/agents` with Haiku, `.codex/agents` with GPT-6 Luna, and `.opencode/agents` only with `opencode_model`, because each person has other providers there. `reader = false` in `[workspace.metadata.athenna.agents]` turns it off.
+  - It is a helper of each tool, and not a command that calls a model, because the sandbox of Codex blocks the internet for commands. The person also sees it work.
+  - The idea comes from the plugin `shunt` of Spotify, which blocks long reads and sends them to a small model. Here nothing is blocked.
+  - Claude Code decides by the description of the helper. With a soft one it was never used, and with this one in 12 of 12 questions and in none of 6 small lookups. Codex follows the rule of `AGENTS.md`.
+  - 12 questions about this repository, with Sonnet: US$0.144 and 18 s without it, US$0.046 and 40 s with it.
+  - OpenCode 1.18 ignores the list `permissions` of its new documentation, so the file uses the map `permission`, which was tested.
 - `.agents/athenna.json` has the SHA-256 of each file written. A file that somebody changed stays, and `--force` replaces it. It goes in the Git of the project.
 - A skill is about one choice, gives the answer and sends to the section of the guide. The tests refuse one that sends to a section that does not exist, and `cargo test --doc` compiles its examples, in `crates/athenna/src/skills.rs`.
 - The rules on how to work follow the ideas of Andrej Karpathy on coding with agents, in our own words.

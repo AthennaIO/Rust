@@ -5,7 +5,8 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::files::{Change, Files, claude_ignores_rules, with_block};
-use super::skills::{RULES, SKILLS};
+use super::reader::{self, Settings};
+use super::skills::{RULES, SKILLS, rules};
 use crate::guide;
 
 const OLD: &[(&str, &str)] = &[
@@ -17,7 +18,7 @@ const OLD: &[(&str, &str)] = &[
 fn run(folder: &TempDir, skills: &[(&str, &str)], force: bool) -> Vec<(String, Change)> {
     let mut files = Files::open(folder.path(), force).unwrap();
 
-    files.write_rules().unwrap();
+    files.write_rules(RULES).unwrap();
     files.write_skills(skills).unwrap();
     files.close().unwrap()
 }
@@ -153,6 +154,63 @@ fn a_skill_has_a_name_and_says_when_to_use_it() {
         assert!(header.contains("\ndescription: Use "), "{path}");
         assert!(RULES.contains(name), "the rules do not name {name}");
     }
+}
+
+fn settings(text: &str) -> athenna_common::Result<Settings> {
+    Settings::read(serde_json::from_str(text).unwrap())
+}
+
+#[test]
+fn each_tool_has_a_reader_that_only_reads() {
+    let all = settings(r#"{"opencode_model":"google/gemini-2.5-flash"}"#).unwrap();
+    let files = reader::files(&all);
+    let [(_, claude), (_, codex), (_, opencode)] = &files[..] else {
+        panic!("{files:?}");
+    };
+
+    assert!(claude.contains("\ntools: Read, Grep, Glob\nmodel: haiku\n---\n"));
+    assert!(codex.contains("\nmodel = \"gpt-6-luna\"\n"));
+    assert!(opencode.contains("\nmodel: google/gemini-2.5-flash\npermission:\n  \"*\": deny\n"));
+    assert!(
+        files
+            .iter()
+            .all(|(_, text)| text.contains("You only read."))
+    );
+    assert_eq!(
+        files.iter().map(|(path, _)| *path).collect::<Vec<_>>(),
+        reader::PATHS
+    );
+}
+
+#[test]
+fn opencode_has_no_reader_without_a_model() {
+    let files = reader::files(&Settings::default());
+
+    assert_eq!(files.len(), 2);
+    assert!(rules(&Settings::default()).contains("athenna-reader"));
+    assert!(settings(r#"{"opencode_model":"gemini"}"#).is_err());
+    assert!(settings(r#"{"opencode_model":"a/b\npermission: {}"}"#).is_err());
+}
+
+#[test]
+fn a_project_turns_the_reader_off() {
+    let folder = TempDir::new().unwrap();
+    let off = settings(r#"{"reader":false}"#).unwrap();
+    let path = ".claude/agents/athenna-reader.md";
+    let run = |settings: &Settings| {
+        let mut files = Files::open(folder.path(), false).unwrap();
+
+        files.write_rules(&rules(settings)).unwrap();
+        files.write_readers(&reader::files(settings)).unwrap();
+        files.write_skills(OLD).unwrap();
+        files.close().unwrap()
+    };
+
+    run(&Settings::default());
+    assert!(text(&folder, "AGENTS.md").contains("athenna-reader"));
+    assert!(run(&off).contains(&(path.to_string(), Change::Deleted)));
+    assert!(!folder.path().join(path).exists());
+    assert!(!text(&folder, "AGENTS.md").contains("athenna-reader"));
 }
 
 /// The skills send the agent to the guide, and a section may change its name.

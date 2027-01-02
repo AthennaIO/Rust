@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use athenna_common::prelude::*;
 use sha2::{Digest, Sha256};
 
-use super::skills::RULES;
+use super::reader;
 
 const START: &str = "<!-- athenna:start: written by `athenna agents`, which replaces it -->";
 const END: &str = "<!-- athenna:end -->";
@@ -50,10 +50,10 @@ impl Files {
     }
 
     /// Write the block of `AGENTS.md`, and nothing outside of it.
-    pub(super) fn write_rules(&mut self) -> Result<()> {
+    pub(super) fn write_rules(&mut self, rules: &str) -> Result<()> {
         let path = "AGENTS.md";
         let text = read(&self.root.join(path))?.unwrap_or_default();
-        let new = with_block(&text, RULES)?;
+        let new = with_block(&text, rules)?;
 
         if new != text {
             self.write(path, &new)?;
@@ -63,10 +63,19 @@ impl Files {
         Ok(())
     }
 
+    /// Write the helpers of each tool. It comes before the skills, which delete the old files.
+    pub(super) fn write_readers(&mut self, files: &[(&str, String)]) -> Result<()> {
+        for (path, text) in files {
+            self.write_file(path, text)?;
+        }
+
+        Ok(())
+    }
+
     /// Write each file of the skills, as `athenna-testing/SKILL.md`, and link the folders.
     pub(super) fn write_skills(&mut self, skills: &[(&str, &str)]) -> Result<()> {
         for (path, text) in skills {
-            self.write_skill(&format!("{SKILLS}/{path}"), text)?;
+            self.write_file(&format!("{SKILLS}/{path}"), text)?;
         }
 
         self.delete_old()?;
@@ -96,7 +105,7 @@ impl Files {
         Ok(self.changes)
     }
 
-    fn write_skill(&mut self, path: &str, text: &str) -> Result<()> {
+    fn write_file(&mut self, path: &str, text: &str) -> Result<()> {
         let current = read(&self.root.join(path))?;
 
         if current.as_deref().map(sha256) == Some(sha256(text)) {
@@ -135,7 +144,10 @@ impl Files {
 
         for (path, hash) in old {
             // The record is a file of the project, so it may say anything.
-            if !path.starts_with(&format!("{SKILLS}/athenna-")) || !is_inside(&path) {
+            let is_ours = path.starts_with(&format!("{SKILLS}/athenna-"))
+                || reader::PATHS.contains(&path.as_str());
+
+            if !is_ours || !is_inside(&path) {
                 continue;
             }
 

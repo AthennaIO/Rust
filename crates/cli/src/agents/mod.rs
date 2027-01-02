@@ -3,9 +3,11 @@
 //!
 //! - `AGENTS.md` has a block of Athenna between two marks. The rest belongs to the project.
 //! - `.agents/skills` has the skills, and `.claude/skills` has a link to each one.
+//! - `.claude/agents`, `.codex/agents` and `.opencode/agents` have the reader, a helper.
 //! - `.agents/athenna.json` remembers what was written, to know what somebody changed.
 
 mod files;
+mod reader;
 mod skills;
 #[cfg(test)]
 mod tests;
@@ -15,6 +17,7 @@ use athenna_common::prelude::*;
 
 use crate::lint::Project;
 use files::{Change, Files};
+pub(crate) use reader::Settings;
 pub(crate) use skills::skill;
 
 /// Write the rules and the skills of Athenna for coding agents. Run it again after an update.
@@ -32,7 +35,8 @@ impl Command for AgentsCommand {
         let project = Project::find(&std::env::current_dir()?)?;
         let mut files = Files::open(&project.root, self.force)?;
 
-        files.write_rules()?;
+        files.write_rules(&skills::rules(&project.agents))?;
+        files.write_readers(&reader::files(&project.agents))?;
         files.write_skills(skills::SKILLS)?;
 
         let changes = files.close()?;
