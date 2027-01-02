@@ -44,6 +44,22 @@ Approved on 2027-01-01, and new: Node.js had neither.
 - The rules on how to work follow the ideas of Andrej Karpathy on coding with agents, in our own words.
 - A person is asked only about what costs much when it is wrong: money, data, permission, deleting and messages to customers. The agent writes the docs of the project, in `docs/business` and `docs/architecture`, in the same change as the code. Nobody fills a form (decided on 2027-01-01).
 
+### `athenna map`
+
+Approved on 2027-01-01, and new: Node.js did not have it.
+
+- It shows where each thing of a project is, so an agent opens only the files that it needs. It uses no AI, compiles nothing and writes no file: it reads the code each time, so it is never old.
+- `athenna map` is the whole project, one line for each thing. With a route, a function, a type, a table or a command, it shows what that one uses and who uses it, until the routes and the commands. Any other text filters the lines.
+- It follows the types that the code writes: fields, `Inject`, `Ioc::get`, parameters and what the functions return. It has no compiler behind it, so a call whose type is not written is shown as a doubt, with the functions that it may be. It is never a guess, and never left out in silence.
+- It also says what does not exist, as "calls other services: nothing". Without it, the agents opened the files to be sure.
+- The ways go 6 functions deep. The totals and "reached from" have no limit.
+- What a reader of code cannot follow is a doubt too: a macro of the project, a generic type, a function in a parameter, or a table, a query, a command or an address that only exists when it runs. One thing stays out without a doubt: a call with a very common name, as `create()`, on a value that came from a library.
+- The middlewares of every request, with `global` or from `Server::middleware()`, are in the way of each route.
+- Text is the default, because a person reads it too. `--json` is for programs, and costs an agent about the same.
+- We measured it with Claude Sonnet on a generated project of 24 services, written as the guide teaches, where the map had no doubts. The answers were as right without the map, so what changes is the price:
+  - 3 questions about what depends on what, 4 times each: 107 thousand tokens on average without the map, 30 thousand with the text and 27 thousand with the JSON.
+  - A change in the code and its docs, 17 times each, with the map only in the rules: 23% cheaper and 18% faster, with about the same tokens.
+
 ### `athenna review`
 
 Approved on 2027-01-01, and new: Node.js did not have it.

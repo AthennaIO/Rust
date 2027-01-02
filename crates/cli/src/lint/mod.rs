@@ -28,7 +28,7 @@ pub use command::LintCommand;
 use finding::{Finding, Rule};
 pub(crate) use settings::Project;
 use settings::Settings;
-use source::Source;
+pub(crate) use source::Source;
 
 /// The folders of a package that have code.
 const FOLDERS: [&str; 4] = ["src", "tests", "examples", "benches"];
@@ -122,7 +122,7 @@ fn read(project: &Project) -> Result<Vec<Source>> {
 }
 
 /// Add the `.rs` files of a folder and of the folders inside it.
-fn collect(folder: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
+pub(crate) fn collect(folder: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
     if !folder.is_dir() {
         return Ok(());
     }
@@ -141,7 +141,7 @@ fn collect(folder: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
 }
 
 /// The path from the root, with `/` in every system.
-fn relative(path: &Path, root: &Path) -> String {
+pub(crate) fn relative(path: &Path, root: &Path) -> String {
     let path = path.strip_prefix(root).unwrap_or(path);
     let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
 

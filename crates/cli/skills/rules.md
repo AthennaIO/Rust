@@ -3,6 +3,7 @@
 This project uses [Athenna](https://athenna.io), a framework for Rust.
 
 - **Do not guess an API.** `athenna guide` lists the pages of the version in use, `athenna guide --search "lock"` finds a section, and `athenna guide http/routing#named-routes` shows it.
+- **Look at the map before you open files.** `athenna map` shows the routes, commands, services, tables and docs. `athenna map GET /orders/:id`, `athenna map Orders::find` and `athenna map orders` show what one uses, and every route and command that depends on it. What it is not sure of, it says: check only that.
 - **Say "ready" only after `athenna check` passes.** It runs the format, the lint, clippy and the tests, and shows only what failed. Never turn a rule off, or raise a limit, to make it pass: fix the code, or write the reason in `// athenna-allow rule_name: the reason`.
 
 ### How to work

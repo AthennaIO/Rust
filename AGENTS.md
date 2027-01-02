@@ -521,6 +521,8 @@ athenna lint             # long files and functions, useless comments, two langu
 athenna lint --baseline  # accept what exists today; later the numbers only go down
 athenna check            # format, lint, clippy and tests, showing only what failed
 athenna guide            # the guide of the version in use: a page, a section or a search
+athenna map              # the routes, commands, services, tables and docs of the project, in short lines
+athenna map Orders::find # what it uses, and the routes and commands that end up in it
 athenna agents           # writes the rules and the skills for coding agents
 athenna review           # reviews the change and the comments of its pull request, with your agent
 athenna review --post    # writes the findings in the pull request, after you choose them

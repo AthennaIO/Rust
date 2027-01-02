@@ -2,7 +2,7 @@
 
 > The `athenna` command: checks a project, creates new ones and runs the `make:*` generators.
 
-Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna agents`, `athenna review` and `athenna inspect`.
+Part of the [Athenna Framework](https://athenna.io). Today it has `athenna lint`, `athenna check`, `athenna guide`, `athenna map`, `athenna agents`, `athenna review` and `athenna inspect`.
 
 ## Use
 
@@ -16,6 +16,8 @@ athenna check            # format, lint, clippy and tests, showing only what fai
 athenna guide            # the pages of the guide, in the version that the project uses
 athenna guide http/routing#named-routes # only one section
 athenna guide --search "lock"           # the sections that have a word
+athenna map              # the routes, commands, services, tables and docs of the project, in short lines
+athenna map Orders::find # what it uses, and the routes and commands that end up in it
 athenna agents           # the rules and the skills for coding agents; run it after an update
 athenna review           # reviews the change and the comments of its pull request, with your agent
 athenna review --post    # writes the findings in the pull request, after you choose them
