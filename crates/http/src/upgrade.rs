@@ -194,6 +194,39 @@ where
     Route::socket(path, name_of::<H>(), handler)
 }
 
+/// Keep the path of a route out of the prefixes of its groups, and the route out of OpenAPI.
+/// `H` is the handler that `route:list` shows.
+#[doc(hidden)]
+pub fn rooted<H>(route: Route) -> Route {
+    route.rooted(name_of::<H>())
+}
+
+/// Add routes that belong to none of the open groups.
+#[doc(hidden)]
+pub fn outside_groups<T>(routes: impl FnOnce() -> T) -> T {
+    crate::router::outside_groups(routes)
+}
+
+/// Give an error to the handler of errors, in a connection that stays open.
+#[doc(hidden)]
+pub async fn report(ctx: &Context, error: Exception) {
+    crate::dispatch::report(ctx.clone(), error).await;
+}
+
+/// Wait for a step, and turn its panic into an error.
+#[doc(hidden)]
+pub async fn caught<T>(step: impl Future<Output = Result<T>>) -> Result<T> {
+    crate::dispatch::caught(step).await
+}
+
+/// The JSON of an error as the client may see it.
+#[doc(hidden)]
+pub fn shown(error: &Exception) -> Value {
+    let debug = athenna_config::Config::get::<athenna_config::App>().debug;
+
+    crate::exception_handler::body_of(error, debug)
+}
+
 /// The host and the port of the request, after the trusted proxies.
 #[doc(hidden)]
 pub fn host<S: RouteSchema>(ctx: &Context<S>) -> &str {

@@ -5,7 +5,8 @@
 - Crate: `athenna-websocket`
 - Crates underneath: tokio-tungstenite for the protocol, rustls and rustls-platform-verifier for the TLS of the client
 - Depends on: [common](common.md), and the server on [config](config.md), [http](http.md) and [ioc](ioc.md)
-- Guide: [WebSocket Client](../../crates/websocket/guide/websocket.md) and [WebSocket Server](../../crates/websocket/guide/server.md)
+- Guide: [WebSocket Client](../../crates/websocket/guide/websocket.md) , [WebSocket Server](../../crates/websocket/guide/server.md) and [WebSocket Channels](../../crates/websocket/guide/channels.md)
+- Library of the browser: `@athenna/websocket-browser`, in `js/websocket-browser`
 
 The Node.js version has no WebSocket, so nothing is ported.
 
@@ -14,7 +15,7 @@ The Node.js version has no WebSocket, so nothing is ported.
 Approved on 2027-01-01.
 
 - It is a package of its own, and not part of `http`, as in other frameworks. It consumes, serves and has channels, and the three use the same `Socket`.
-- The parts, in order: the client, the server, the channels, and the channels of many servers through Redis. The first two are written.
+- The parts, in order: the client, the server, the channels, and the channels of many servers through Redis. The first three are written.
 - The server runs in the port and in the process of `http`, with routes of its own. The middlewares refuse before the connection opens. Only the site itself may connect from a browser, unless the configuration allows other origins.
 - A browser opens a connection with its session, or with a signed URL that opens once when it has a token, and each channel has an authorization of its own.
 - The channels speak the protocol of Pusher, and the browser uses a JavaScript library of Athenna.
@@ -44,6 +45,21 @@ Approved on 2027-01-01.
 - The log of the request is written at the 101, and another one at the end, with the method `WS`, the code of the close and the duration.
 - `.websocket()` of a `TestRequest` goes through the same code, over a connection in memory.
 
+### Channels
+
+Approved on 2027-01-01.
+
+- The feature `channels` is off by default, and the one of the facade brings `websocket` and `http`.
+- `WebSocket::channel()` is private, `presence()` shows who is in it, and `public()` is the only one that lets everyone in. The browser enters a public one without asking, so `public()` returns nothing to chain: a middleware there would protect nothing. A name that nobody declared is refused, also as a public one.
+- The middleware says who the person is and the `join` if the person may enter. Each channel is a `POST` of `http` under it, `<path>/channels/orders/:id`, so the middlewares, the groups, the rate limits and `route:list` are the ones of the routes, and the router finds two channels with the same name. The prefix of a group is left out, as the browser does not know it. `orders.new` wins over `orders.:id`, as in the routes.
+- The browser asks by HTTP because it cannot send the header `Authorization` when it opens a WebSocket. The answer has a signature, HMAC-SHA256 with a key derived from `APP_KEY`, of the connection, the channel and the member, which lasts one minute.
+- The browser sends to the server by a route or by the channel, with `.on()`, as Lenon decided. A struct with `#[derive(Validate)]` is checked before the method, with the feature `validator`. `request()` waits for an answer, which is the event `athenna:reply`, of ours, as Pusher has none.
+- An error of a method goes to the handler of errors and the connection stays open. A message that is not a JSON of the protocol closes it with 1011, as in a route.
+- A message to a channel never waits for a browser. With 256 messages waiting, the connection closes with 4200 and the browser connects again. This goes to the handler of errors too.
+- Past `max_messages_per_second`, the messages are dropped, with one error in each second.
+- `WebSocket::to()` fails for a channel that nobody declared, as it is a mistake of the code. `send()` and `members()` are async, so the channels of many servers need no change in a project.
+- The library is not Laravel Echo nor pusher-js, but pusher-js is in its tests, to prove the protocol.
+
 ## Security
 
 - No error and no `{:?}` has the query of a URL, a header or the content of a message.
@@ -59,5 +75,7 @@ Approved on 2027-01-01.
 
 ## Left out for now
 
-- A limit of messages in a time.
+- The channels of many servers, through Redis, and taking a person out of a channel before the connection ends, as in a logout.
+- Sending an event of the package `event`, or through a queue, to a channel. Both have no code yet.
+- A limit of messages in a time for `WebSocket::route()`.
 - Compression, WebSocket over HTTP/2, a proxy of `HTTPS_PROXY` and opening again a lost connection.

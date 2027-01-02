@@ -26,6 +26,12 @@
 // Without the client and the server, nothing opens a connection.
 #![cfg_attr(not(any(feature = "client", feature = "server")), allow(dead_code))]
 
+// Only the messages of the channels are validated.
+#[cfg(all(feature = "validator", not(feature = "channels")))]
+use athenna_validator as _;
+
+#[cfg(feature = "channels")]
+mod channels;
 #[cfg(feature = "client")]
 mod connect;
 #[cfg(feature = "client")]
@@ -42,6 +48,20 @@ mod sender;
 mod server;
 mod socket;
 
+#[cfg(feature = "channels")]
+pub use channels::context::ChannelContext;
+#[cfg(feature = "channels")]
+pub use channels::join::{JoinAnswer, JoinHandler};
+#[cfg(feature = "channels")]
+pub use channels::member::Member;
+#[cfg(feature = "channels")]
+pub use channels::on::MessageHandler;
+#[cfg(feature = "channels")]
+pub use channels::route::ChannelRoute;
+#[cfg(feature = "channels")]
+pub use channels::send::ChannelSender;
+#[cfg(all(feature = "testing", feature = "channels"))]
+pub use channels::testing::{ChannelRequest, TestChannel};
 #[cfg(feature = "client")]
 pub use connect::PendingSocket;
 pub use error::WebSocketError;
@@ -82,6 +102,10 @@ pub struct WebSocket;
 
 /// Everything a project needs to use this crate, in one import.
 pub mod prelude {
+    #[cfg(feature = "channels")]
+    pub use crate::{ChannelContext, ChannelRoute, ChannelSender, Member};
+    #[cfg(all(feature = "testing", feature = "channels"))]
+    pub use crate::{ChannelRequest, TestChannel};
     pub use crate::{Socket, SocketSender, WebSocket, WebSocketError};
     #[cfg(all(feature = "testing", feature = "server"))]
     pub use crate::{SocketRequest, TestSocket};

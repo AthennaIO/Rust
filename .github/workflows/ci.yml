@@ -17,3 +17,16 @@ jobs:
       - run: rustup show
       - uses: taiki-e/install-action@nextest
       - run: cargo xtask check
+
+  # The library of the browser, against a real server.
+  websocket-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup show
+      - run: cargo build -p athenna-websocket --example channels --features channels,validator
+      - run: npm ci && npm run check && npm test && npm run build
+        working-directory: js/websocket-browser

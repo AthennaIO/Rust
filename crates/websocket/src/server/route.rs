@@ -17,6 +17,7 @@ pub(crate) struct Settings {
     pub(crate) protocols: Vec<String>,
     pub(crate) max_message_size: Option<usize>,
     pub(crate) ping_interval: Option<Duration>,
+    pub(crate) waiting: Option<usize>,
 }
 
 /// The settings of a route, which the functions after `route()` still change.
@@ -28,7 +29,7 @@ impl Shared {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn change(&self, change: impl FnOnce(&mut Settings)) {
+    pub(crate) fn change(&self, change: impl FnOnce(&mut Settings)) {
         change(&mut self.0.write().unwrap_or_else(PoisonError::into_inner));
     }
 }
@@ -99,7 +100,7 @@ impl WebSocket {
 #[derive(Clone)]
 pub struct SocketRoute {
     route: Route,
-    settings: Shared,
+    pub(crate) settings: Shared,
 }
 
 impl SocketRoute {

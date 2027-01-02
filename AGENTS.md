@@ -532,7 +532,7 @@ athenna inspect GET /orders/:id  # reads one route from the door to the answer, 
 ```rust
 use athenna::prelude::*;
 
-// The client of a service, as the live voice of an AI. The channels come next.
+// The client of a service, as the live voice of an AI.
 let mut socket = WebSocket::connect("wss://api.example.com/live")
     .header("Authorization", format!("Bearer {key}"))
     .await?;
@@ -566,6 +566,20 @@ pub async fn live(&self, ctx: Context, mut socket: Socket) -> Result<()> {
 let mut socket = TestRequest::new().get("/orders/7/live").websocket().await; // in memory
 
 socket.assert_receives(json!({ "saved": "hello" })).await; // and `assert_refused(401)`
+
+// The channels, with the feature `channels`: the middleware says who it is, `join` if it may
+// enter. In the browser, `@athenna/websocket-browser`: `socket.channel('orders.7').on('paid', ..)`.
+WebSocket::channel("orders.:id", OrderChannel::join) // `Result<bool>`, or `Option<Member>`
+    .middleware("auth")
+    .on("move", OrderChannel::moved); // `(&self, ctx: ChannelContext, data: Move)`, validated
+WebSocket::presence("rooms.:id", RoomChannel::join).middleware("auth");
+
+WebSocket::to("orders.7").except(&ctx).send("paid", json!({ "total": 42 })).await?;
+
+let mut order = TestRequest::new().authorize("Bearer token").join("orders.7").await;
+
+order.assert_receives("paid", json!({ "total": 42 })).await;
+WebSocket::assert_sent("orders.7", "paid", json!({ "total": 42 }));
 ```
 
 ## Guide
@@ -574,5 +588,5 @@ The pages for who uses Athenna live in `crates/<crate>/guide/`, and `guide/menu.
 
 - Write like the Laravel docs: "You may…", short sections, a colon before each example, tables for lists of methods.
 - The first example of a page shows `use athenna::prelude::*;`, the next ones hide it with `# `.
-- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `WebSocket::fake(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
+- An example with `#[section(`, `#[config]`, `#[provider]`, `#[command(`, `Ioc::check(`, `Ioc::list(`, `Ioc::has(`, `Artisan::commands_info(`, `Artisan::has_command(`, `CommandLogger::fake(`, `CommandPrompt::fake(`, `TestCommand::set_artisan_path(`, `Artisan::route(`, `ConsoleKernel::register_exception_handler(`, `Route::register(`, `Route::list(`, `Route::fallback(`, `Route::url(`, `Route::signed_url(`, `Route::temporary_signed_url(`, `Server::listen(`, `Server::get_routes(`, `Server::get_swagger`, `Server::session_store(`, `TestRequest::`, `HttpKernel::register_exception_handler(`, `Database::listen(`, `WebSocket::fake(`, `WebSocket::channel(`, `WebSocket::presence(`, `WebSocket::public(`, `#[middleware`, `#[interceptor`, `#[terminator`, `Server::middleware(`, `Server::intercept(`, `Server::terminate(`, `#[athenna::main]`, `#[routes`, `Ignite::` or `Server::aws_lambda(` is ```` ```rust standalone_crate ````: the examples share one program, and these register something for all of it, or read every route. `Route::get(` alone only adds a route, which no other example reads.
 - Only neutral names in examples: Ana, Lima, example.com.

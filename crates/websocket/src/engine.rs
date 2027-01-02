@@ -18,8 +18,8 @@ use crate::sender::Outgoing;
 use crate::socket::Ending;
 use crate::{Message, Socket, WebSocketError};
 
-/// The messages that wait in each direction. After them, the one that sends waits.
-const WAITING: usize = 16;
+/// The messages that wait in each direction, in a connection of a route or of the client.
+pub(crate) const WAITING: usize = 16;
 
 /// How long the other side has to answer a close.
 const CLOSE_WAIT: Duration = Duration::from_secs(5);
@@ -41,6 +41,8 @@ pub(crate) const LOST_CODE: u16 = 1006;
 pub(crate) struct Options {
     pub(crate) max_message_size: usize,
     pub(crate) ping_interval: Duration,
+    /// The messages that wait to leave. After them, the one that sends waits.
+    pub(crate) waiting: usize,
 }
 
 impl Options {
@@ -73,7 +75,7 @@ pub(crate) fn start<S>(
 where
     S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {
-    let (outgoing, to_send) = mpsc::channel(WAITING);
+    let (outgoing, to_send) = mpsc::channel(options.waiting);
     let (received, incoming) = mpsc::channel(WAITING);
     let (ending, ended) = watch::channel(None);
 

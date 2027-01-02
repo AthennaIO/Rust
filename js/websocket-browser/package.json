@@ -1,0 +1,56 @@
+{
+  "name": "@athenna/websocket-browser",
+  "version": "0.1.0",
+  "description": "Receive and send messages in the channels of an Athenna server, in the browser.",
+  "license": "MIT",
+  "author": "The Athenna Framework",
+  "homepage": "https://athenna.io",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "tsc",
+    "format": "prettier --write src test",
+    "test": "node --test 'test/*.test.ts'",
+    "prepack": "npm run build"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "arrowParens": "avoid",
+    "trailingComma": "none",
+    "printWidth": 100
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.3",
+    "pusher-js": "^8.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  }
+}

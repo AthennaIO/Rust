@@ -42,6 +42,7 @@ The menu of the guide, in the order a reader goes through it. Each page lives in
     - [Throttle](../crates/throttle/guide/throttle.md)
     - [WebSocket Client](../crates/websocket/guide/websocket.md)
     - [WebSocket Server](../crates/websocket/guide/server.md)
+    - [WebSocket Channels](../crates/websocket/guide/channels.md)
 - ## Security
     - [CORS and Security Headers](../crates/http/guide/security-headers.md)
     - [Encryption](../crates/crypt/guide/encryption.md)

@@ -16,7 +16,7 @@ use super::config::WebSocketConfig;
 use super::handler::SocketHandler;
 use super::handshake;
 use super::route::{Settings, Shared};
-use crate::engine::{self, Options, SHORTEST_INTERVAL};
+use crate::engine::{self, Options, SHORTEST_INTERVAL, WAITING};
 use crate::{Socket, SocketSender, WebSocketError};
 
 static OPEN: AtomicUsize = AtomicUsize::new(0);
@@ -77,6 +77,7 @@ fn options(settings: &Settings, config: &WebSocketConfig) -> Options {
             .ping_interval
             .unwrap_or(config.ping_interval)
             .max(SHORTEST_INTERVAL),
+        waiting: settings.waiting.unwrap_or(WAITING),
     }
 }
 

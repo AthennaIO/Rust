@@ -20,6 +20,7 @@ const SOON: Duration = Duration::from_secs(5);
 const OPTIONS: Options = Options {
     max_message_size: 16 * 1024 * 1024,
     ping_interval: Duration::from_secs(30),
+    waiting: engine::WAITING,
 };
 
 /// Gives the requests of `TestRequest` the `.websocket()`, which opens a WebSocket in place

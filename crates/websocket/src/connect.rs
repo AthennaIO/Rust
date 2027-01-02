@@ -56,6 +56,7 @@ impl WebSocket {
             options: Options {
                 max_message_size: MAX_MESSAGE_SIZE,
                 ping_interval: PING_INTERVAL,
+                waiting: crate::engine::WAITING,
             },
         }
     }

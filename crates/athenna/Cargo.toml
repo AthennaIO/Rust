@@ -21,7 +21,7 @@ default = ["core"]
 # `view` enables `athenna-http/view`. The `?` means "only if it is enabled too".
 #
 # Every package at once, but `test`, which only `[dev-dependencies]` should have.
-full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "aws-lambda", "core", "database", "postgres", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry", "websocket"]
+full = ["common", "csv", "yaml", "http-client", "config", "ioc", "crypt", "logger", "slack", "discord", "telegram", "storage", "s3", "cache", "redis", "throttle", "validator", "view", "artisan", "http", "swagger", "aws-lambda", "core", "database", "postgres", "queue", "event", "cron", "otel", "mcp", "vite", "mail", "resource", "sentry", "websocket", "channels"]
 common = ["dep:athenna-common"]
 # Helpers of `common` that need a larger library.
 csv = ["common", "athenna-common?/csv"]
@@ -46,7 +46,7 @@ cache = ["dep:athenna-cache", "athenna-http?/cache"]
 redis = ["cache", "athenna-cache?/redis", "athenna-http?/redis"]
 # It keeps its counters in a store of `cache`.
 throttle = ["dep:athenna-throttle", "cache"]
-validator = ["dep:athenna-validator", "athenna-http?/validator"]
+validator = ["dep:athenna-validator", "athenna-http?/validator", "athenna-websocket?/validator"]
 view = ["dep:athenna-view", "athenna-http?/view", "athenna-mail?/view"]
 artisan = ["dep:athenna-artisan", "athenna-http?/artisan"]
 http = ["dep:athenna-http", "athenna-core?/http", "athenna-otel?/http", "athenna-vite?/http", "athenna-websocket?/server"]
@@ -68,6 +68,8 @@ resource = ["dep:athenna-resource"]
 sentry = ["dep:athenna-sentry"]
 # `WebSocket::connect()`, and with `http`, `WebSocket::route()` too.
 websocket = ["dep:athenna-websocket", "athenna-websocket/client", "common"]
+# `WebSocket::channel()`, the groups of connections, with the library of the browser.
+channels = ["websocket", "http", "athenna-websocket/channels"]
 
 [dependencies]
 athenna-common = { workspace = true, optional = true }

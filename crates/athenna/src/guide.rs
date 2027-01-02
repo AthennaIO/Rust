@@ -295,16 +295,14 @@ page!(
     "../../websocket/guide/websocket.md"
 );
 page!(
-    all(
-        feature = "websocket",
-        feature = "http",
-        feature = "cache",
-        feature = "test",
-        feature = "config",
-        feature = "common"
-    ),
+    all(feature = "full", feature = "test"),
     WebSocketServer,
     "../../websocket/guide/server.md"
+);
+page!(
+    all(feature = "full", feature = "test"),
+    WebSocketChannels,
+    "../../websocket/guide/channels.md"
 );
 
 // Security

@@ -1121,7 +1121,7 @@ pub(crate) async fn report(ctx: Context, error: Exception) {
 }
 
 /// Wait for a step, and turn its panic into an error, as a 500.
-async fn caught<T>(step: impl Future<Output = Result<T>>) -> Result<T> {
+pub(crate) async fn caught<T>(step: impl Future<Output = Result<T>>) -> Result<T> {
     AssertUnwindSafe(step)
         .catch_unwind()
         .await

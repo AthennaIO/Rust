@@ -1,0 +1,39 @@
+//! The channels: groups of connections with a name, in the protocol of Pusher.
+
+pub(crate) mod context;
+mod grant;
+mod hub;
+pub(crate) mod join;
+pub(crate) mod member;
+pub(crate) mod on;
+mod pattern;
+mod protocol;
+mod registry;
+pub(crate) mod route;
+pub(crate) mod send;
+mod session;
+#[cfg(feature = "testing")]
+pub(crate) mod testing;
+
+/// Who may enter a channel, and who is seen in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Public,
+    Private,
+    Presence,
+}
+
+impl Kind {
+    /// What Pusher writes before the name.
+    pub(crate) fn prefix(self) -> &'static str {
+        match self {
+            Self::Public => "",
+            Self::Private => "private-",
+            Self::Presence => "presence-",
+        }
+    }
+
+    pub(crate) fn wire(self, name: &str) -> String {
+        format!("{}{name}", self.prefix())
+    }
+}

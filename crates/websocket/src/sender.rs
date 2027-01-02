@@ -65,6 +65,16 @@ impl SocketSender {
         self.ending.borrow().clone()
     }
 
+    /// Send without waiting. It is `false` when too many messages already wait.
+    #[cfg(feature = "channels")]
+    pub(crate) fn try_give(&self, message: Message) -> bool {
+        // A connection that ended is not a slow one.
+        !matches!(
+            self.outgoing.try_send(Outgoing::Message(message)),
+            Err(mpsc::error::TrySendError::Full(_))
+        )
+    }
+
     /// Close after what was already sent, and wait for the end.
     pub(crate) async fn close(&self, code: u16, reason: &str) {
         let close = Outgoing::Close(code, reason.to_string());

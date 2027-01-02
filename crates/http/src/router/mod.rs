@@ -83,6 +83,8 @@ struct Definition {
     fallback: bool,
     /// The route of a WebSocket, which `route:list` shows as `WS`.
     socket: bool,
+    /// If the prefixes of the groups stay out of its path, as the browser does not know them.
+    rooted: bool,
 }
 
 /// The limits of a route, when it changes the ones of `http`.
@@ -157,6 +159,7 @@ impl Definition {
             rate_limit_none: false,
             fallback: false,
             socket: false,
+            rooted: false,
         }
     }
 
@@ -229,6 +232,10 @@ impl Definition {
     }
 
     fn url(&self) -> String {
+        if self.rooted {
+            return path::join(&[], &self.path);
+        }
+
         let prefixes: Vec<String> = self.prefixes.iter().rev().cloned().collect();
 
         path::join(&prefixes, &self.path)
@@ -462,6 +469,16 @@ impl Route {
         definition.doc.hidden = true;
 
         add(definition)
+    }
+
+    /// Keep the path as it is in a group, whose middlewares still run.
+    pub(crate) fn rooted(self, handler: String) -> Self {
+        change(self.id, |route| {
+            route.handler.name = handler;
+            route.rooted = true;
+            route.doc.hidden = true;
+        });
+        self
     }
 
     /// Answer the `GET` and `HEAD` requests that no route and no file of `public/` has,
@@ -2068,6 +2085,15 @@ fn add(definition: Definition) -> Route {
     }
 
     Route { id }
+}
+
+/// Add routes that belong to none of the open groups.
+pub(crate) fn outside_groups<T>(routes: impl FnOnce() -> T) -> T {
+    let open = OPEN.take();
+    let result = routes();
+
+    OPEN.set(open);
+    result
 }
 
 fn change(id: usize, change: impl FnOnce(&mut Definition)) {

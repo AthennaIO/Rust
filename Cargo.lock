@@ -793,6 +793,7 @@ version = "0.1.0"
 dependencies = [
  "athenna-common",
  "athenna-config",
+ "athenna-crypt",
  "athenna-http",
  "athenna-ioc",
  "athenna-logger",

@@ -37,6 +37,20 @@ pub struct WebSocketConfig {
     /// How many connections this server keeps open. Past them, a new one answers 503.
     #[default]
     pub max_connections: Option<usize>,
+
+    /// Where the socket of the channels answers. The library of the browser uses the same
+    /// path when nobody changes it.
+    #[default("/websocket".to_string())]
+    pub path: String,
+
+    /// How many channels a connection may be in.
+    #[default(100)]
+    pub max_channels: usize,
+
+    /// How many messages a connection of the channels may send in a second. The ones past
+    /// them are dropped, and the client receives an error.
+    #[default(100)]
+    pub max_messages_per_second: usize,
 }
 
 impl Default for WebSocketConfig {
